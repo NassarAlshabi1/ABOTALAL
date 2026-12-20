@@ -50,8 +50,9 @@ fun ParallelSessionSelector(
             }
         }
         Text(
-            text = "كل جلسة تسجيل دخول API إضافي على الراوتر. الافتراضي 4 محافظ؛ " +
-                "زدها فقط إن تحمّل راوترك، فبعض الراوترات الصغيرة لا تستفيد من أكثر من ذلك.",
+            text = "كل جلسة تسجيل دخول API إضافي يجهد معالج الراوتر. الافتراضي جلستان " +
+                "مناسب للراوتر الضعيف؛ لا تزد عن ذلك إلا بعد قياس الحمل (/tool profile) " +
+                "أثناء دفعة تجريبية صغيرة.",
             fontFamily = CairoFontFamily,
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant

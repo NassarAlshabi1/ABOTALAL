@@ -170,7 +170,10 @@ data class ParallelBatchConfig(
     companion object {
         const val MIN_SESSIONS = 1
         const val MAX_SESSIONS = 8
-        const val DEFAULT_SESSIONS = 4
+        // Weak-router default (owner hardware is small): 2 pool sessions plus
+        // the main session. Faster hardware can raise it to 8 in the UI;
+        // a previously saved preference is left untouched.
+        const val DEFAULT_SESSIONS = 2
     }
 }
 
