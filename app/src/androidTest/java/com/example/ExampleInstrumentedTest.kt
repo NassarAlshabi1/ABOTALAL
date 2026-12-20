@@ -15,8 +15,10 @@ import org.junit.runner.RunWith
 class ExampleInstrumentedTest {
   @Test
   fun useAppContext() {
-    // Context of the app under test.
+    // Context of the app under test. The expected value is the applicationId from
+    // app/build.gradle.kts, not the namespace ("com.example"): targetContext carries the
+    // applicationId, so asserting the namespace failed on every device.
     val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-    assertEquals("com.example", appContext.packageName)
+    assertEquals("com.marina.flutter", appContext.packageName)
   }
 }
