@@ -8,7 +8,6 @@ import com.example.ui.components.ParallelSessionSelector
 import java.util.Locale
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
 import android.graphics.LinearGradient
@@ -18,6 +17,7 @@ import android.graphics.Typeface
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Rect as AndroidRect
 import android.graphics.RectF as AndroidRectF
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -62,18 +62,29 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.model.HotspotUser
 import com.example.data.model.UserManagerUser
 import com.example.util.CardPrintLayout
+import com.example.util.VoucherBackgroundStore
+import com.example.util.VoucherHtmlPdfExporter
+import com.example.util.VoucherHtmlPrinter
+import com.example.util.VoucherHtmlTemplate
+import com.example.util.VoucherHtmlWebViews
+import com.example.util.VoucherRenderer
 import com.example.ui.viewmodel.MikroTikViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import java.io.FileOutputStream
-import java.io.InputStream
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -157,8 +168,22 @@ fun VoucherPrinterScreen(
 
     // 3. Design Canvas Customizations
     var designTheme by remember { mutableStateOf(CardDesignTheme.CLASSIC_BLUE) }
-    var customImageUri by remember { mutableStateOf<Uri?>(null) }
     var customImageBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    // HTML stage: renderer choice (HTML default, Canvas fallback), the
+    // persisted background image and its overlay shade. All three survive
+    // closing the app via VoucherBackgroundStore preferences/filesDir.
+    val backgroundStore = remember { VoucherBackgroundStore(context) }
+    var voucherRenderer by remember { mutableStateOf(backgroundStore.renderer()) }
+    var bgOverlay by remember { mutableStateOf(backgroundStore.overlayOpacity()) }
+    var bgState by remember { mutableStateOf(VoucherBackgroundStore.State.NONE) }
+    var bgDataUri by remember { mutableStateOf<String?>(null) }
+    var importingBg by remember { mutableStateOf(false) }
+
+    // PDF export (HTML path): progress, cancellation and the result dialog.
+    var exportProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var exportResult by remember { mutableStateOf<VoucherHtmlPdfExporter.Result?>(null) }
+    var exportJob by remember { mutableStateOf<Job?>(null) }
 
     // Coordinates percentages (0.0f to 1.0f) representing placement on visual voucher
     var usernameX by remember { mutableStateOf(0.5f) }
@@ -198,22 +223,99 @@ fun VoucherPrinterScreen(
         matchPasswordWithUsername = matchPasswordWithUsername
     )
 
-    // Loaded Image Picker launcher (Fully functional custom uploads!)
+    // HTML snapshot of the same style: identical positions/sizes/colours,
+    // so HTML preview/print/PDF and the Canvas fallback show the same card.
+    // Font sizes use the Canvas renderer's slider x 0.7 point rule.
+    val htmlStyle = VoucherHtmlTemplate.Style(
+        brand = "شبكة NetCraft",
+        gradientColors = VoucherPrintRenderer.gradientColors(designTheme)
+            .map { argbToHex(it) },
+        textColor = argbToHex(textDesignColor.toArgb()),
+        brandColor = if (designTheme == CardDesignTheme.MINIMAL_WHITE) "#000000" else "#FFFFFF",
+        detailsColor = if (designTheme == CardDesignTheme.MINIMAL_WHITE) "#444444" else "#FFFFFF",
+        columns = columnsCount,
+        cardsPerPage = limitPerPage,
+        xUser = usernameX,
+        yUser = usernameY,
+        xPass = passwordX,
+        yPass = passwordY,
+        xDetails = detailsX,
+        yDetails = detailsY,
+        sizeUserPt = usernameFontSize * 0.7f,
+        sizePassPt = passwordFontSize * 0.7f,
+        sizeDetailsPt = detailsFontSize * 0.7f,
+        showPassword = !matchPasswordWithUsername,
+        backgroundDataUri = if (designTheme == CardDesignTheme.CUSTOM_IMAGE) bgDataUri else null,
+        overlayOpacity = bgOverlay
+    )
+
+    fun htmlCards(vouchers: List<TempVoucher>): List<VoucherHtmlTemplate.Card> =
+        vouchers.map { voucher ->
+            VoucherHtmlTemplate.Card(
+                username = voucher.username,
+                password = voucher.password,
+                profile = voucher.profile.ifBlank { selectedProfile },
+                priceText = CardPrintLayout.formatPrice(selectedProfilePrice)
+            )
+        }
+
+    // Reload the persisted background into UI state (bitmap for Canvas,
+    // capped data URI for HTML). Missing/corrupt falls back to gradient.
+    suspend fun refreshBackground() {
+        val state = backgroundStore.state()
+        bgState = state
+        if (state == VoucherBackgroundStore.State.READY) {
+            customImageBitmap = withContext(Dispatchers.IO) { backgroundStore.loadBitmap() }
+            bgDataUri = withContext(Dispatchers.IO) { backgroundStore.loadDataUri() }
+        } else {
+            customImageBitmap = null
+            bgDataUri = null
+        }
+    }
+
+    // Restore the saved template background on entry.
+    LaunchedEffect(Unit) {
+        refreshBackground()
+        when (bgState) {
+            VoucherBackgroundStore.State.READY -> designTheme = CardDesignTheme.CUSTOM_IMAGE
+            VoucherBackgroundStore.State.MISSING_OR_CORRUPT -> AppFeedback.warning(
+                "صورة خلفية القالب المحفوظة مفقودة أو تالفة؛ عاد التصميم إلى التدرّج. " +
+                    "استورد الصورة من جديد لاستعادتها.",
+                long = true
+            )
+            VoucherBackgroundStore.State.NONE -> Unit
+        }
+    }
+
+    // Modern Photo Picker: no broad storage permission, image-only.
+    // Import validates type/size/dimensions, applies EXIF orientation,
+    // strips EXIF/GPS by re-encoding, and stores an optimised copy in
+    // filesDir (durable) — see VoucherBackgroundStore.
     val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            customImageUri = uri
-            try {
-                val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
-                if (inputStream != null) {
-                    val originalBitmap = BitmapFactory.decodeStream(inputStream)
-                    customImageBitmap = originalBitmap
-                    designTheme = CardDesignTheme.CUSTOM_IMAGE
-                    AppFeedback.success("تم تحميل قالب الكرت المخصص بنجاح!")
+            importingBg = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    backgroundStore.importFrom(uri)
                 }
-            } catch (e: Exception) {
-                AppFeedback.error("فشل في قراءة الصورة: ${e.localizedMessage}")
+                importingBg = false
+                when (result) {
+                    is VoucherBackgroundStore.ImportResult.Success -> {
+                        refreshBackground()
+                        designTheme = CardDesignTheme.CUSTOM_IMAGE
+                        AppFeedback.success(
+                            "تم استيراد صورة الخلفية وحفظها في تخزين التطبيق الدائم " +
+                                "(${result.imported.widthPx}×${result.imported.heightPx}، " +
+                                "${result.imported.storedBytes / 1024}KB) " +
+                                "بعد إزالة بيانات EXIF/الموقع.",
+                            long = true
+                        )
+                    }
+                    is VoucherBackgroundStore.ImportResult.Rejected ->
+                        AppFeedback.error(result.messageAr, long = true)
+                }
             }
         }
     }
@@ -623,24 +725,91 @@ fun VoucherPrinterScreen(
                         )
                     }
 
-                    // Import Custom image button
+                    // Import background image via the system Photo Picker
+                    // (no broad storage permission). The optimised copy is
+                    // stored durably in filesDir and restored on entry;
+                    // cacheDir holds only a regenerable thumbnail.
                     Button(
-                        onClick = { imagePickerLauncher.launch("image/*") },
+                        onClick = {
+                            imagePickerLauncher.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
+                        enabled = !importingBg,
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2F1FF), contentColor = Color(0xFF0061A4)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("استيراد صورة مخصصة من استوديو الهاتف لقالب الكرت كخلفية", fontWeight = FontWeight.Bold)
+                        if (importingBg) {
+                            CircularProgressIndicator(
+                                color = Color(0xFF0061A4), modifier = Modifier.size(20.dp), strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("جاري معالجة الصورة وحفظها...", fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                if (bgState == VoucherBackgroundStore.State.READY) {
+                                    "استبدال صورة خلفية قالب الطباعة"
+                                } else {
+                                    "استيراد صورة خلفية لقالب الطباعة من الاستوديو"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
-                    if (designTheme == CardDesignTheme.CUSTOM_IMAGE && customImageBitmap != null) {
+                    if (bgState == VoucherBackgroundStore.State.READY) {
                         Text(
-                            text = "تم تحميل قالب خارجي مخصص بنجاح",
+                            text = "صورة الخلفية محفوظة في تخزين التطبيق الدائم وتبقى بعد إغلاقه، " +
+                                "وتظهر في المعاينة وPDF والطباعة. تُزال بيانات EXIF/الموقع عند الاستيراد.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF10B981),
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                            color = Color(0xFF10B981)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "تعتيم الخلفية لقراءة النص:",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.width(130.dp)
+                            )
+                            Slider(
+                                value = bgOverlay,
+                                onValueChange = {
+                                    bgOverlay = it
+                                    backgroundStore.setOverlayOpacity(it)
+                                },
+                                valueRange = 0f..0.85f,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                String.format(Locale.US, "%.0f%%", bgOverlay * 100),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                backgroundStore.remove()
+                                scope.launch { refreshBackground() }
+                                if (designTheme == CardDesignTheme.CUSTOM_IMAGE) {
+                                    designTheme = CardDesignTheme.CLASSIC_BLUE
+                                }
+                                AppFeedback.info("أُزيلت صورة الخلفية؛ عاد التصميم إلى التدرّج.")
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("إزالة صورة الخلفية والعودة إلى التدرّج", fontWeight = FontWeight.Bold)
+                        }
+                    } else if (bgState == VoucherBackgroundStore.State.MISSING_OR_CORRUPT) {
+                        Text(
+                            text = "صورة الخلفية المحفوظة مفقودة أو تالفة؛ يُستخدم التدرّج حالياً. استورد الصورة من جديد.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
 
@@ -653,18 +822,34 @@ fun VoucherPrinterScreen(
                     Text("المعاينة والتصميم المباشر (تعديل دقة وموضع الخطوط):", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     val previewSample = generatedVouchersList.firstOrNull()
                         ?: TempVoucher("NETCRAFT-101", "653412", selectedProfile, "", false)
-                    val livePreviewBitmap = remember(previewSample, voucherStyle) {
-                        VoucherPrintRenderer.renderCardBitmap(previewSample, voucherStyle)
+                    if (voucherRenderer == VoucherRenderer.HTML) {
+                        // Same template/markup as sheet, print and PDF.
+                        val singleHtml = remember(previewSample, htmlStyle, selectedProfile, selectedProfilePrice) {
+                            VoucherHtmlTemplate.renderSingleCard(
+                                htmlCards(listOf(previewSample)).first(), htmlStyle
+                            )
+                        }
+                        VoucherHtmlPreview(
+                            html = singleHtml,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(CardPrintLayout.VOUCHER_CARD_ASPECT)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    } else {
+                        val livePreviewBitmap = remember(previewSample, voucherStyle) {
+                            VoucherPrintRenderer.renderCardBitmap(previewSample, voucherStyle)
+                        }
+                        Image(
+                            bitmap = livePreviewBitmap.asImageBitmap(),
+                            contentDescription = "معاينة الكرت كما سيُطبع",
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(CardPrintLayout.VOUCHER_CARD_ASPECT)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
                     }
-                    Image(
-                        bitmap = livePreviewBitmap.asImageBitmap(),
-                        contentDescription = "معاينة الكرت كما سيُطبع",
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(CardPrintLayout.VOUCHER_CARD_ASPECT)
-                            .clip(RoundedCornerShape(16.dp))
-                    )
                     if (generatedVouchersList.isEmpty()) {
                         Text(
                             "المعاينة ببيانات توضيحية؛ بعد التوليد تظهر هنا الكروت الفعلية، وبعد الإرسال للراوتر تبقى الناجحة فقط قابلة للطباعة.",
@@ -1062,15 +1247,91 @@ fun VoucherPrinterScreen(
                     }
                 }
 
-                // Native Print & Save PDF Button (100% Real!)
+                // Renderer choice: HTML is the default for vouchers; the
+                // Canvas renderer stays as a selectable fallback (no old
+                // renderer is deleted). The choice persists across restarts.
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "محرك معاينة وطباعة القسائم:",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                voucherRenderer = VoucherRenderer.HTML
+                                backgroundStore.setRenderer(VoucherRenderer.HTML)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (voucherRenderer == VoucherRenderer.HTML) {
+                                    Color(0xFF0061A4)
+                                } else {
+                                    Color(0xFFE2E8F0)
+                                },
+                                contentColor = if (voucherRenderer == VoucherRenderer.HTML) {
+                                    Color.White
+                                } else {
+                                    Color.Black
+                                }
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("HTML (الافتراضي)", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = {
+                                voucherRenderer = VoucherRenderer.CANVAS
+                                backgroundStore.setRenderer(VoucherRenderer.CANVAS)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (voucherRenderer == VoucherRenderer.CANVAS) {
+                                    Color(0xFF0061A4)
+                                } else {
+                                    Color(0xFFE2E8F0)
+                                },
+                                contentColor = if (voucherRenderer == VoucherRenderer.CANVAS) {
+                                    Color.White
+                                } else {
+                                    Color.Black
+                                }
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Canvas (احتياطي)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        if (voucherRenderer == VoucherRenderer.HTML) {
+                            "قالب HTML واحد للمعاينة وPDF والطباعة بخط Cairo، دون JavaScript. " +
+                                "الدفعات الكبيرة تُعالج أجزاءً متتابعة (حتى " +
+                                "${VoucherHtmlTemplate.MAX_PAGES_PER_DOCUMENT} صفحات في الجزء) لحماية الذاكرة."
+                        } else {
+                            "المرسّم الحالي Canvas كما كان؛ يبقى احتياطاً حتى التحقق من HTML على جهاز وطابعة فعليين."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Print button: routed by the selected renderer. Both use a
+                // snapshot of the succeeded-only list + the exact style the
+                // preview is showing (P0: failed cards were already removed).
                 Button(
                     onClick = {
                         if (!pushedToRouter) {
                             AppFeedback.warning("يجب توليد وإضافة الكروت إلى السيرفر أولاً قبل الطباعة.", long = true)
+                        } else if (voucherRenderer == VoucherRenderer.HTML) {
+                            VoucherHtmlPrinter.print(
+                                context = context,
+                                cards = htmlCards(generatedVouchersList.toList()),
+                                style = htmlStyle,
+                                jobName = "NetCraft Cards",
+                                onNotice = { AppFeedback.info(it, long = true) },
+                                onError = { AppFeedback.error(it, long = true) }
+                            )
                         } else {
-                            // Snapshot of the succeeded-only list + the exact
-                            // style the preview is showing (P0: failed cards
-                            // were already removed from this list).
                             val printerHelper = VoucherPDFPrinter(
                                 context = context,
                                 vouchers = generatedVouchersList.toList(),
@@ -1091,6 +1352,167 @@ fun VoucherPrinterScreen(
                     Icon(Icons.Filled.Print, contentDescription = null, tint = Color.White)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("بدء عملية الطباعة وتصدير كملف PDF", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+
+                // Direct PDF export to Downloads (HTML path): sequential
+                // parts with progress/cancellation, unique file names, then
+                // open/share. Canvas keeps the print dialog's save-as-PDF.
+                if (voucherRenderer == VoucherRenderer.HTML) {
+                    OutlinedButton(
+                        onClick = {
+                            if (!pushedToRouter) {
+                                AppFeedback.warning("يجب توليد وإضافة الكروت إلى السيرفر أولاً قبل التصدير.", long = true)
+                            } else {
+                                val cardsSnapshot = htmlCards(generatedVouchersList.toList())
+                                val styleSnapshot = htmlStyle
+                                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
+                                    .format(Date())
+                                exportProgress = 0 to 1
+                                exportJob = scope.launch {
+                                    val result = VoucherHtmlPdfExporter.export(
+                                        context = context,
+                                        cards = cardsSnapshot,
+                                        style = styleSnapshot,
+                                        baseName = "NetCraft_Vouchers_$stamp",
+                                        onProgress = { done, total ->
+                                            exportProgress = done to total
+                                        }
+                                    )
+                                    exportProgress = null
+                                    exportResult = result
+                                }
+                            }
+                        },
+                        enabled = generatedVouchersList.isNotEmpty() && pushedToRouter &&
+                            !isGeneratingAndAdding && exportProgress == null,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("حفظ PDF في مجلد التنزيلات", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Export progress + cancellation.
+                exportProgress?.let { (done, total) ->
+                    AlertDialog(
+                        onDismissRequest = {},
+                        title = { Text("تصدير PDF إلى التنزيلات") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    if (total > 1) {
+                                        "يُصدَّر على أجزاء متتابعة لحماية الذاكرة: " +
+                                            "اكتمل $done من $total جزء."
+                                    } else {
+                                        "جاري إنشاء ملف PDF..."
+                                    }
+                                )
+                                if (total > 1) {
+                                    LinearProgressIndicator(
+                                        progress = { done.toFloat() / total.coerceAtLeast(1) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        },
+                        confirmButton = {},
+                        dismissButton = {
+                            TextButton(onClick = { exportJob?.cancel() }) {
+                                Text("إلغاء التصدير")
+                            }
+                        }
+                    )
+                }
+
+                // Export result: open/share the saved part(s).
+                exportResult?.let { result ->
+                    val (title, message, uris) = when (result) {
+                        is VoucherHtmlPdfExporter.Result.Success -> Triple(
+                            "تم حفظ PDF في التنزيلات",
+                            result.fileNames.joinToString("\n"),
+                            result.uris
+                        )
+                        is VoucherHtmlPdfExporter.Result.Cancelled -> Triple(
+                            "أُلغي التصدير",
+                            if (result.fileNames.isEmpty()) {
+                                "لم يُحفظ أي جزء."
+                            } else {
+                                "حُفظت الأجزاء المكتملة قبل الإلغاء:\n" +
+                                    result.fileNames.joinToString("\n")
+                            },
+                            result.uris
+                        )
+                        is VoucherHtmlPdfExporter.Result.Failure -> Triple(
+                            "فشل تصدير PDF",
+                            result.messageAr + if (result.fileNames.isEmpty()) {
+                                "\nيمكنك الحفظ من حوار الطباعة (حفظ كـ PDF) بدلاً من ذلك."
+                            } else {
+                                "\nالأجزاء المحفوظة قبل الفشل:\n" +
+                                    result.fileNames.joinToString("\n")
+                            },
+                            result.uris
+                        )
+                    }
+                    AlertDialog(
+                        onDismissRequest = { exportResult = null },
+                        title = { Text(title) },
+                        text = { Text(message) },
+                        confirmButton = {
+                            if (uris.isNotEmpty()) {
+                                TextButton(onClick = {
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uris.first(), "application/pdf")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent.createChooser(intent, "فتح ملف PDF")
+                                        )
+                                    }.onFailure {
+                                        AppFeedback.error("تعذّر فتح ملف PDF؛ لا يوجد قارئ PDF مثبت.")
+                                    }
+                                }) { Text("فتح") }
+                            }
+                        },
+                        dismissButton = {
+                            Row {
+                                if (uris.isNotEmpty()) {
+                                    TextButton(onClick = {
+                                        val intent = if (uris.size == 1) {
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                type = "application/pdf"
+                                                putExtra(Intent.EXTRA_STREAM, uris.first())
+                                            }
+                                        } else {
+                                            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                                type = "application/pdf"
+                                                putParcelableArrayListExtra(
+                                                    Intent.EXTRA_STREAM, ArrayList(uris)
+                                                )
+                                            }
+                                        }
+                                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent.createChooser(intent, "مشاركة ملف PDF")
+                                            )
+                                        }.onFailure {
+                                            AppFeedback.error("تعذّرت مشاركة ملف PDF.")
+                                        }
+                                    }) { Text("مشاركة") }
+                                }
+                                TextButton(onClick = { exportResult = null }) {
+                                    Text("إغلاق")
+                                }
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -1154,6 +1576,37 @@ fun VoucherPrinterScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                             )
                         }
+                    } else if (voucherRenderer == VoucherRenderer.HTML) {
+                        // HTML sheet preview: first printed page only, from
+                        // the same template as print/PDF (one WebView bounds
+                        // memory; every page still prints/exports).
+                        val totalPages = VoucherHtmlTemplate.pageCount(
+                            generatedVouchersList.size, limitPerPage
+                        )
+                        Text(
+                            "معاينة الصفحة الأولى من $totalPages بمحرك HTML " +
+                                "(${generatedVouchersList.size} كرت). " +
+                                "تُطبع وتُصدَّر كل الصفحات عند التأكيد.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val sheetHtml = remember(
+                            generatedVouchersList.toList(), htmlStyle,
+                            selectedProfile, selectedProfilePrice
+                        ) {
+                            VoucherHtmlTemplate.renderSheetPage(
+                                htmlCards(generatedVouchersList.toList()), htmlStyle
+                            )
+                        }
+                        VoucherHtmlPreview(
+                            html = sheetHtml,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(
+                                    CardPrintLayout.A4_WIDTH_PT / CardPrintLayout.A4_HEIGHT_PT
+                                )
+                                .border(1.dp, Color(0xFFDDE3EA))
+                        )
                     } else {
                         val previewVouchers = generatedVouchersList.take(MAX_PREVIEW_VOUCHERS)
                         if (previewVouchers.size < generatedVouchersList.size) {
@@ -1361,7 +1814,8 @@ data class VoucherCardStyle(
 object VoucherPrintRenderer {
 
     /** Gradient stops per theme — the same colours preview and print use. */
-    private fun gradientColors(theme: CardDesignTheme): IntArray = when (theme) {
+    /** Shared with the HTML style mapper so both renderers use identical colours. */
+    fun gradientColors(theme: CardDesignTheme): IntArray = when (theme) {
         CardDesignTheme.CLASSIC_BLUE ->
             intArrayOf(0xFF0F2027.toInt(), 0xFF203A43.toInt(), 0xFF2C5364.toInt())
         CardDesignTheme.ROYAL_GOLD ->
@@ -1709,4 +2163,40 @@ class VoucherPDFPrinter(
             .build()
         printManager.print("NetCraft Cards", printAdapter, attributes)
     }
+}
+
+/** ARGB int -> "#RRGGBB" for the HTML template's validated colour variables. */
+private fun argbToHex(argb: Int): String =
+    String.format(Locale.US, "#%06X", argb and 0xFFFFFF)
+
+/**
+ * Non-interactive HTML preview (single card or A4 sheet) in the hardened
+ * WebView: JavaScript disabled, only the asset font is served. Reloads
+ * only when the generated document actually changes.
+ */
+@Composable
+private fun VoucherHtmlPreview(html: String, modifier: Modifier = Modifier) {
+    var webViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.destroy()
+            webViewRef = null
+        }
+    }
+    AndroidView(
+        factory = { ctx ->
+            VoucherHtmlWebViews.create(ctx).also { webView ->
+                webViewRef = webView
+                webView.tag = html
+                VoucherHtmlWebViews.loadHtml(webView, html)
+            }
+        },
+        update = { webView ->
+            if (webView.tag != html) {
+                webView.tag = html
+                VoucherHtmlWebViews.loadHtml(webView, html)
+            }
+        },
+        modifier = modifier
+    )
 }
