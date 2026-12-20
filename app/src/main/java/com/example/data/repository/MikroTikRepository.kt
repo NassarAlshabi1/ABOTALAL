@@ -1861,7 +1861,7 @@ class MikroTikRepository(
                         )
                     }
                     counter++
-                    delay(3000) // update stats & heartbeat every 3 seconds
+                    delay(5000) // weak-router friendly: stats/heartbeat every 5s, foreground only
                 }
             } finally {
                 if (tickerJob === coroutineContext[Job]) {
