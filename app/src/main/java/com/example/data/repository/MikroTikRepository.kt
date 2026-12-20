@@ -3874,8 +3874,9 @@ class MikroTikRepository(
                 return@launchSessionBound
             }
             val q = query.trim()
-            if (q.isEmpty()) {
-                deliverIfCurrent(generation) { onSuccess(emptyList()) }
+            val queryError = com.example.util.RouterOsInputValidation.searchQueryError(q)
+            if (queryError != null) {
+                deliverIfCurrent(generation) { onError(queryError) }
                 return@launchSessionBound
             }
             try {
@@ -4767,6 +4768,8 @@ class MikroTikRepository(
             val api: MikroTikNativeApi? = capturedApi
             if (api != null) {
                 try {
+                    com.example.util.RouterOsInputValidation.htmlDirectoryError(dirName)
+                        ?.let { throw java.io.IOException(it) }
                     val profiles = api.execute("/ip/hotspot/profile/print")
                     val firstId = profiles.firstOrNull()?.get(".id")
                         ?: throw java.io.IOException("الراوتر لم يرجع أي بروفايل هوتسبوت لتطبيق المجلد عليه")
@@ -4973,6 +4976,8 @@ class MikroTikRepository(
             val api: MikroTikNativeApi? = capturedApi
             if (api != null) {
                 try {
+                    com.example.util.RouterOsInputValidation.pingTargetError(cleanTarget, count)
+                        ?.let { throw java.io.IOException(it) }
                     val res = api.executeStrict("/ping", "=address=$cleanTarget", "=count=$count")
                     val output = if (res.isNotEmpty()) {
                         res.joinToString("\n") { row ->
