@@ -256,19 +256,27 @@ object TelegramHelper {
             val array = JSONArray(jsonStr)
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
+                // Strict decrypt: a corrupt saved token is an explicit
+                // state (tokenDecryptFailed), not a silent blank, and the
+                // bot must not claim to be connected with it.
+                val decrypted = CryptoManager.decryptStrict(obj.optString("token"))
                 list.add(
                     TelegramBotItem(
                         id = obj.optString("id"),
                         name = obj.optString("name"),
-                        token = CryptoManager.decrypt(obj.optString("token")),
+                        token = decrypted.getOrDefault(""),
                         chatId = obj.optString("chatId"),
                         isDefault = obj.optBoolean("isDefault"),
-                        isConnected = obj.optBoolean("isConnected"),
-                        botUsername = obj.optString("botUsername")
+                        isConnected = obj.optBoolean("isConnected") && decrypted.isSuccess,
+                        botUsername = obj.optString("botUsername"),
+                        tokenDecryptFailed = decrypted.isFailure
                     )
                 )
             }
         } catch (e: Exception) {
+            // Unparseable stored JSON: keep a raw backup before any later
+            // save overwrites it, so the bots are recoverable by hand.
+            backupCorruptValue(prefs, KEY_BOTS_JSON, jsonStr)
             return defaultInitialBots()
         }
         return if (list.isEmpty()) defaultInitialBots() else list
@@ -276,9 +284,19 @@ object TelegramHelper {
 
     fun saveBots(context: Context, bots: List<TelegramBotItem>): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // Raw stored tokens by bot id, so a token that failed to decrypt
+        // can be preserved verbatim instead of being erased by a blank.
+        val storedRawTokens = readStoredRawTokens(prefs)
         val array = JSONArray()
         bots.forEach { bot ->
-            val encryptedToken = CryptoManager.encrypt(bot.token)
+            val encryptedToken = if (
+                TelegramBotLogic.shouldPreserveStoredToken(bot.tokenDecryptFailed, bot.token)
+            ) {
+                // No explicit replacement entered: keep the ciphertext.
+                storedRawTokens[bot.id] ?: ""
+            } else {
+                CryptoManager.encrypt(bot.token)
+            }
             if (encryptedToken == null) {
                 OperationTelemetry.record(
                     event = OperationTelemetry.Event.CRYPTO_RESULT,
@@ -301,6 +319,37 @@ object TelegramHelper {
         }
         prefs.edit { putString(KEY_BOTS_JSON, array.toString()) }
         return true
+    }
+
+    private fun readStoredRawTokens(
+        prefs: android.content.SharedPreferences
+    ): Map<String, String> {
+        val jsonStr = prefs.getString(KEY_BOTS_JSON, null) ?: return emptyMap()
+        return try {
+            val array = JSONArray(jsonStr)
+            buildMap {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    put(obj.optString("id"), obj.optString("token"))
+                }
+            }
+        } catch (e: Exception) {
+            backupCorruptValue(prefs, KEY_BOTS_JSON, jsonStr)
+            emptyMap()
+        }
+    }
+
+    /** Stashes an unparseable stored value under `<key>_corrupt_backup`
+     *  (first corrupt copy wins) before it can be overwritten. */
+    private fun backupCorruptValue(
+        prefs: android.content.SharedPreferences,
+        key: String,
+        raw: String
+    ) {
+        val backupKey = key + "_corrupt_backup"
+        if (!prefs.contains(backupKey)) {
+            prefs.edit { putString(backupKey, raw) }
+        }
     }
 
     fun loadSettings(context: Context): TelegramNotificationSettings {

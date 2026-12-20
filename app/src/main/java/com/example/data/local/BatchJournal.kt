@@ -174,9 +174,22 @@ interface BatchJournalDao {
     @Query("DELETE FROM batch_journal WHERE state != 'IN_PROGRESS' AND updatedAt < :cutoffMs")
     suspend fun pruneFinishedBefore(cutoffMs: Long): Int
 
-    /** Re-encryption sweep only (LegacyCardSecretReencryptor). */
-    @Query("SELECT * FROM batch_journal")
-    suspend fun getAllForReencryption(): List<BatchJournalEntity>
+    /** Re-encryption sweep only (LegacyCardSecretReencryptor): legacy rows
+     *  (not enc:v2:, non-blank) as raw stored strings. */
+    @Query(
+        "SELECT batchId, cardsJson AS storedSecret FROM batch_journal " +
+            "WHERE cardsJson != '' AND cardsJson NOT LIKE 'enc:v2:%'"
+    )
+    suspend fun getLegacySecretsForReencryption(): List<LegacyBatchSecretRow>
+
+    /** Compare-and-swap on the exact stored value read: 0 rows means a
+     *  newer write won and must not be overwritten. updatedAt is left
+     *  alone — re-encryption is not a journal state change. */
+    @Query(
+        "UPDATE batch_journal SET cardsJson = :newValue " +
+            "WHERE batchId = :batchId AND cardsJson = :expectedOld"
+    )
+    suspend fun reencryptSecretCas(batchId: String, expectedOld: String, newValue: String): Int
 }
 
 /** Persisted maintenance-wizard state (single row, id=1) so leaving/killing

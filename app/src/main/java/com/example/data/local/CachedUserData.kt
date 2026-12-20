@@ -204,9 +204,35 @@ interface CacheDao {
     )
 
     // --- Re-encryption sweep (LegacyCardSecretReencryptor only) ---
-    @Query("SELECT * FROM cached_hotspot_users")
-    suspend fun getAllHotspotUsersForReencryption(): List<CachedHotspotUser>
+    // Only legacy rows (plaintext or v1, i.e. not current enc:v2:) with a
+    // non-blank secret are selected, as raw stored strings; updates are
+    // compare-and-swap on the exact value read so a concurrent newer write
+    // is never overwritten (0 rows updated = newer write won).
+    @Query(
+        "SELECT routerKey, id, password AS storedSecret FROM cached_hotspot_users " +
+            "WHERE password != '' AND password NOT LIKE 'enc:v2:%'"
+    )
+    suspend fun getLegacyHotspotSecretsForReencryption(): List<LegacyHotspotSecretRow>
 
-    @Query("SELECT * FROM cached_usermanager_users")
-    suspend fun getAllUserManagerUsersForReencryption(): List<CachedUserManagerUser>
+    @Query(
+        "UPDATE cached_hotspot_users SET password = :newValue " +
+            "WHERE routerKey = :routerKey AND id = :id AND password = :expectedOld"
+    )
+    suspend fun reencryptHotspotSecretCas(
+        routerKey: String, id: String, expectedOld: String, newValue: String
+    ): Int
+
+    @Query(
+        "SELECT routerKey, username, password AS storedSecret FROM cached_usermanager_users " +
+            "WHERE password != '' AND password NOT LIKE 'enc:v2:%'"
+    )
+    suspend fun getLegacyUserManagerSecretsForReencryption(): List<LegacyUserManagerSecretRow>
+
+    @Query(
+        "UPDATE cached_usermanager_users SET password = :newValue " +
+            "WHERE routerKey = :routerKey AND username = :username AND password = :expectedOld"
+    )
+    suspend fun reencryptUserManagerSecretCas(
+        routerKey: String, username: String, expectedOld: String, newValue: String
+    ): Int
 }

@@ -86,9 +86,21 @@ interface GeneratedBatchDao {
     @Query("DELETE FROM generated_batches WHERE batchId = :batchId")
     suspend fun deleteById(batchId: String)
 
-    /** Re-encryption sweep only (LegacyCardSecretReencryptor). */
-    @Query("SELECT * FROM generated_batches")
-    suspend fun getAllForReencryption(): List<GeneratedBatchEntity>
+    /** Re-encryption sweep only (LegacyCardSecretReencryptor): legacy rows
+     *  (not enc:v2:, non-blank) as raw stored strings. */
+    @Query(
+        "SELECT batchId, cardsJson AS storedSecret FROM generated_batches " +
+            "WHERE cardsJson != '' AND cardsJson NOT LIKE 'enc:v2:%'"
+    )
+    suspend fun getLegacySecretsForReencryption(): List<LegacyBatchSecretRow>
+
+    /** Compare-and-swap on the exact stored value read: 0 rows means a
+     *  newer write won and must not be overwritten. */
+    @Query(
+        "UPDATE generated_batches SET cardsJson = :newValue " +
+            "WHERE batchId = :batchId AND cardsJson = :expectedOld"
+    )
+    suspend fun reencryptSecretCas(batchId: String, expectedOld: String, newValue: String): Int
 }
 
 /** Serializes the exact cards of a batch into the entity's cardsJson column. */

@@ -189,7 +189,12 @@ data class TelegramBotItem(
     val chatId: String,
     val isDefault: Boolean = false,
     val isConnected: Boolean = false,
-    val botUsername: String = ""
+    val botUsername: String = "",
+    /** True when a saved token exists but could not be decrypted (corrupt /
+     *  lost Keystore key). [token] is then blank, but the stored ciphertext
+     *  must not be erased by a later save — only an explicitly entered new
+     *  token replaces it. Not persisted as a field; re-derived on load. */
+    val tokenDecryptFailed: Boolean = false
 )
 
 data class TelegramNotificationSettings(

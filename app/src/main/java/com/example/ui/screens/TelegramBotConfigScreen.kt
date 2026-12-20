@@ -101,6 +101,9 @@ fun TelegramBotConfigScreen(
             updatedList[idx] = updatedList[idx].copy(
                 name = name, token = token, chatId = chat,
                 botUsername = username, isConnected = connected,
+                // Entering a replacement token resolves the corrupt state;
+                // a blank keeps it (stored ciphertext is preserved on save).
+                tokenDecryptFailed = updatedList[idx].tokenDecryptFailed && token.isBlank(),
             )
             savedBots = updatedList
             secretStorageWarning = !TelegramHelper.saveBots(context, updatedList)
@@ -224,6 +227,14 @@ fun TelegramBotConfigScreen(
                         fontFamily = CairoFontFamily
                     )
                 }
+                if (currentBot.tokenDecryptFailed && botToken.isBlank()) {
+                    Text(
+                        text = "تعذر فك تشفير التوكن المحفوظ لهذا البوت (قد يكون تالفاً أو فُقد مفتاح التشفير). لن يُمحى التوكن المحفوظ عند الحفظ؛ أدخل توكناً جديداً صراحةً لاستبداله.",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        fontFamily = CairoFontFamily
+                    )
+                }
                 // Tab Selection Row
                 TabRow(
                     selectedTabIndex = selectedTab,
@@ -305,10 +316,21 @@ fun TelegramBotConfigScreen(
                         isSendingTestMsg = isSendingTestMsg,
                         isInstallingScript = isInstallingScript,
                         onTestConnection = {
+                            // Capture bot + token fingerprint: if the user
+                            // edits the token or switches bots while the
+                            // probe runs, its result belongs to the old
+                            // token and must not be published or persisted.
+                            val capture = TelegramBotLogic.captureProbe(currentBot.id, botToken)
+                            val tokenAtStart = botToken
                             scope.launch {
                                 isTestingConnection = true
-                                val res = TelegramHelper.testBotDetailed(botToken)
+                                val res = TelegramHelper.testBotDetailed(tokenAtStart)
                                 isTestingConnection = false
+                                if (!TelegramBotLogic.isProbeStillCurrent(capture, currentBot.id, botToken)) {
+                                    testResultDialogText =
+                                        "تغيّر التوكن أو البوت أثناء الفحص؛ أُهملت نتيجة الفحص السابق. افحص التوكن الحالي من جديد."
+                                    return@launch
+                                }
                                 testResultDialogText = res.message
                                 botIsConnected = res.ok
                                 if (res.ok && res.botUsername.isNotBlank()) {
@@ -321,10 +343,17 @@ fun TelegramBotConfigScreen(
                             }
                         },
                         onFetchChatId = {
+                            val capture = TelegramBotLogic.captureProbe(currentBot.id, botToken)
+                            val tokenAtStart = botToken
                             scope.launch {
                                 isFetchingChatId = true
-                                val res = TelegramHelper.fetchChatCandidates(botToken)
+                                val res = TelegramHelper.fetchChatCandidates(tokenAtStart)
                                 isFetchingChatId = false
+                                if (!TelegramBotLogic.isProbeStillCurrent(capture, currentBot.id, botToken)) {
+                                    testResultDialogText =
+                                        "تغيّر التوكن أو البوت أثناء الجلب؛ أُهملت المحادثات السابقة. حاول من جديد بالتوكن الحالي."
+                                    return@launch
+                                }
                                 if (res.ok) {
                                     chatCandidates = res.candidates
                                 } else {
@@ -1018,16 +1047,19 @@ private fun AlertToggleCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
+                // These alerts are not implemented yet: render honestly as
+                // disabled (gray) regardless of the saved preference value,
+                // never in the enabled blue.
                 Surface(
                     shape = CircleShape,
-                    color = if (checked) Color(0xFF0088CC).copy(alpha = 0.15f) else Color(0xFFF1F5F9),
+                    color = Color(0xFFF1F5F9),
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (checked) Color(0xFF0088CC) else Color.Gray,
+                            tint = Color.Gray,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -1038,13 +1070,21 @@ private fun AlertToggleCard(
                         text = title,
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        color = Color.Gray
                     )
                     Text(
                         text = subtitle,
                         fontFamily = CairoFontFamily,
                         fontSize = 11.sp,
                         color = Color.Gray
+                    )
+                    Text(
+                        text = "غير مفعّل بعد في هذا الإصدار",
+                        fontFamily = CairoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB45309)
                     )
                 }
             }

@@ -160,94 +160,102 @@ class DesignsViewModel(
         _selectedId.update { designId }
     }
 
-    fun saveDesign(design: Design) {
-        viewModelScope.launch {
-            _isMutating.update { true }
+    /**
+     * Atomically reserves the mutation slot BEFORE launching: two rapid
+     * calls (double tap, save+delete) can no longer both pass a stale
+     * "not mutating" check and run concurrently — the second is refused
+     * with honest feedback. The slot is released when the job completes
+     * (including cancellation), never left stuck.
+     */
+    private fun launchMutation(
+        operation: String,
+        failureMessage: String,
+        telemetryOperation: OperationTelemetry.Operation,
+        block: suspend () -> DesignOperationFeedback,
+    ) {
+        if (!_isMutating.compareAndSet(false, true)) {
+            _feedback.update {
+                DesignOperationFeedback.Failed(operation, "توجد عملية تصميم جارية؛ انتظر اكتمالها")
+            }
+            return
+        }
+        val job = viewModelScope.launch {
             try {
-                designDao.insertDesign(design)
-                // Only after the write succeeds: reflect selection and clear
-                // the draft if it was this design's draft.
-                if (_draftDesign.value?.id == design.id) {
-                    _draftDesign.update { null }
-                }
-                if (_selectedId.value != design.id) {
-                    _selectedId.update { design.id }
-                } else {
-                    _selectedDesign.update { design }
-                }
-                _feedback.update { DesignOperationFeedback.Saved(design.id) }
+                _feedback.update { block() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Draft is kept so the user can retry; failure is surfaced.
-                recordDesignFailure(OperationTelemetry.Operation.DESIGN_SAVE, e)
-                _feedback.update {
-                    DesignOperationFeedback.Failed("save", "تعذر حفظ التصميم؛ لم تُفقد تعديلاتك")
-                }
-            } finally {
-                _isMutating.update { false }
+                recordDesignFailure(telemetryOperation, e)
+                _feedback.update { DesignOperationFeedback.Failed(operation, failureMessage) }
             }
+        }
+        job.invokeOnCompletion { _isMutating.update { false } }
+    }
+
+    fun saveDesign(design: Design) {
+        launchMutation(
+            operation = "save",
+            failureMessage = "تعذر حفظ التصميم؛ لم تُفقد تعديلاتك",
+            telemetryOperation = OperationTelemetry.Operation.DESIGN_SAVE,
+        ) {
+            designDao.insertDesign(design)
+            // Only after the write succeeds: reflect selection and clear
+            // the draft if it was this design's draft. On failure the
+            // draft is kept so the user can retry.
+            if (_draftDesign.value?.id == design.id) {
+                _draftDesign.update { null }
+            }
+            if (_selectedId.value != design.id) {
+                _selectedId.update { design.id }
+            } else {
+                _selectedDesign.update { design }
+            }
+            DesignOperationFeedback.Saved(design.id)
         }
     }
 
     fun deleteDesign(designId: String) {
-        viewModelScope.launch {
-            _isMutating.update { true }
-            try {
-                designDao.deleteDesignById(designId)
-                val wasSelected = _selectedId.value == designId
-                if (_draftDesign.value?.id == designId) {
-                    _draftDesign.update { null }
-                }
-                if (wasSelected) {
-                    _selectedDesign.update { null }
-                    // Move to the next remaining design if any and no draft
-                    // is being edited; otherwise stay unselected. If this
-                    // was the last design, the list honestly stays empty —
-                    // no default is recreated.
-                    val next = if (_draftDesign.value == null) {
-                        _designs.value.firstOrNull { it.id != designId }
-                    } else null
-                    _selectedId.update { next?.id }
-                }
-                _feedback.update { DesignOperationFeedback.Deleted(designId) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                recordDesignFailure(OperationTelemetry.Operation.DESIGN_DELETE, e)
-                _feedback.update {
-                    DesignOperationFeedback.Failed("delete", "تعذر حذف التصميم")
-                }
-            } finally {
-                _isMutating.update { false }
+        launchMutation(
+            operation = "delete",
+            failureMessage = "تعذر حذف التصميم",
+            telemetryOperation = OperationTelemetry.Operation.DESIGN_DELETE,
+        ) {
+            designDao.deleteDesignById(designId)
+            val wasSelected = _selectedId.value == designId
+            if (_draftDesign.value?.id == designId) {
+                _draftDesign.update { null }
             }
+            if (wasSelected) {
+                _selectedDesign.update { null }
+                // Move to the next remaining design if any and no draft
+                // is being edited; otherwise stay unselected. If this
+                // was the last design, the list honestly stays empty —
+                // no default is recreated.
+                val next = if (_draftDesign.value == null) {
+                    _designs.value.firstOrNull { it.id != designId }
+                } else null
+                _selectedId.update { next?.id }
+            }
+            DesignOperationFeedback.Deleted(designId)
         }
     }
 
     fun createNewDesign(name: String? = null) {
-        viewModelScope.launch {
-            _isMutating.update { true }
-            try {
-                val count = designDao.getDesignCount()
-                val newDesign = defaultDesign(
-                    id = UUID.randomUUID().toString(),
-                    name = name ?: "تصميم_${count + 1}"
-                )
-                designDao.insertDesign(newDesign)
-                _draftDesign.update { null }
-                _selectedId.update { newDesign.id }
-                _selectedDesign.update { newDesign }
-                _feedback.update { DesignOperationFeedback.Created(newDesign.id) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                recordDesignFailure(OperationTelemetry.Operation.DESIGN_CREATE, e)
-                _feedback.update {
-                    DesignOperationFeedback.Failed("create", "تعذر إنشاء تصميم جديد")
-                }
-            } finally {
-                _isMutating.update { false }
-            }
+        launchMutation(
+            operation = "create",
+            failureMessage = "تعذر إنشاء تصميم جديد",
+            telemetryOperation = OperationTelemetry.Operation.DESIGN_CREATE,
+        ) {
+            val count = designDao.getDesignCount()
+            val newDesign = defaultDesign(
+                id = UUID.randomUUID().toString(),
+                name = name ?: "تصميم_${count + 1}"
+            )
+            designDao.insertDesign(newDesign)
+            _draftDesign.update { null }
+            _selectedId.update { newDesign.id }
+            _selectedDesign.update { newDesign }
+            DesignOperationFeedback.Created(newDesign.id)
         }
     }
 

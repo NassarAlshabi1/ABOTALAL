@@ -103,6 +103,26 @@ class AesGcmSecretCodec(
     fun isEncrypted(stored: String): Boolean =
         stored.startsWith(PREFIX_V2) || stored.startsWith(PREFIX_V1)
 
+    /**
+     * Strict variant of the legacy (v1/no-AAD) decrypt for saved router
+     * passwords and bot tokens: a value that claims to be encrypted but
+     * cannot be decrypted is an explicit [Result.failure] ("corrupt stored
+     * secret"), never an empty string indistinguishable from "no password
+     * saved". Blank and legacy plaintext still succeed. Callers must show
+     * the corrupt state and must not overwrite the stored value with a
+     * blank derived from the failure — only an explicitly typed new secret
+     * (or explicit deletion) may replace it.
+     */
+    fun decryptLegacyStrict(stored: String?): Result<String> {
+        if (stored.isNullOrBlank()) return Result.success(stored ?: "")
+        if (!isEncrypted(stored)) return Result.success(stored) // legacy plaintext
+        return try {
+            Result.success(decryptFromStorage(stored, aad = ""))
+        } catch (e: CardSecretCryptoException) {
+            Result.failure(e)
+        }
+    }
+
     companion object {
         const val PREFIX_V1 = "enc:v1:"
         const val PREFIX_V2 = "enc:v2:"
@@ -220,24 +240,41 @@ object CryptoManager {
         }
     }
 
-    /** Decrypts a value produced by [encrypt]. Legacy plaintext (no prefix) is
-     *  returned unchanged so pre-migration data still opens. Never throws;
-     *  returns "" on decrypt failure (existing callers treat that as
-     *  "re-enter the secret"). Card-secret paths must use [decryptCardSecret]
-     *  instead, which fails loudly. */
-    fun decrypt(stored: String?): String {
-        if (stored.isNullOrBlank()) return stored ?: ""
-        if (!codec.isEncrypted(stored)) return stored // legacy plaintext
-        return try {
-            codec.decryptFromStorage(stored, aad = "")
-        } catch (e: Exception) {
+    /**
+     * Strict decrypt for saved router passwords / bot tokens. Failure means
+     * the stored value is corrupt (wrong/lost Keystore key, tampered): the
+     * caller must surface that state explicitly and must not persist a
+     * blank over it. See [AesGcmSecretCodec.decryptLegacyStrict].
+     */
+    fun decryptStrict(stored: String?): Result<String> {
+        val result = codec.decryptLegacyStrict(stored)
+        if (result.isFailure) {
             OperationTelemetry.record(
                 event = OperationTelemetry.Event.CRYPTO_RESULT,
                 operation = OperationTelemetry.Operation.CRYPTO_DECRYPT,
                 outcome = OperationTelemetry.Outcome.FAILURE,
                 errorClass = OperationTelemetry.ErrorClass.CRYPTO
             )
-            ""
         }
+        return result
     }
+
+    /** Decrypts a value produced by [encrypt]. Legacy plaintext (no prefix) is
+     *  returned unchanged so pre-migration data still opens. Never throws;
+     *  returns "" on decrypt failure (existing callers treat that as
+     *  "re-enter the secret"). New code must use [decryptStrict] so a corrupt
+     *  stored secret is never mistaken for an absent one; card-secret paths
+     *  must use [decryptCardSecret], which fails loudly. */
+    fun decrypt(stored: String?): String = decryptStrict(stored).getOrDefault("")
+}
+
+/**
+ * Guard against destroying a corrupt-but-maybe-recoverable stored secret:
+ * when decrypting the saved value failed, the UI only has a blank, and
+ * persisting that blank would erase the ciphertext forever. A save may
+ * replace it only with an explicitly entered new secret.
+ */
+object CorruptSecretGuard {
+    fun refuseBlankOverwrite(storedDecryptFailed: Boolean, incomingPlain: String): Boolean =
+        storedDecryptFailed && incomingPlain.isBlank()
 }

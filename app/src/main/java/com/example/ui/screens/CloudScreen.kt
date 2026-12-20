@@ -502,7 +502,7 @@ fun CloudScreen(
                         }
 
                         Text(
-                            text = "حفظ واستعادة إعدادات الراوتر المشفرة مباشرة على سيرفرات مايكروتيك السحابية",
+                            text = "رفع نسخة احتياطية مشفرة من إعدادات الراوتر إلى سحابة مايكروتيك وحذفها. الاستعادة من النسخة السحابية غير متاحة داخل التطبيق حالياً.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontFamily = CairoFontFamily

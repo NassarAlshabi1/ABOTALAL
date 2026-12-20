@@ -93,29 +93,136 @@ class BatchJournalCardsConverter {
         StoredCardsJson(CryptoManager.decryptCardSecret(stored, CardSecretAad.BATCH_JOURNAL_CARDS))
 }
 
+/** Raw stored-secret row projections for the re-encryption sweep. The
+ *  secret column is read as the stored String (no converter), so legacy
+ *  plaintext / v1 values are distinguishable from current v2 ciphertext.
+ *  Never log [storedSecret]. */
+data class LegacyHotspotSecretRow(val routerKey: String, val id: String, val storedSecret: String)
+data class LegacyUserManagerSecretRow(val routerKey: String, val username: String, val storedSecret: String)
+data class LegacyBatchSecretRow(val batchId: String, val storedSecret: String)
+
+/** One row that could not be re-encrypted. [rowId] names the row (never the
+ *  secret value) so the failure is actionable instead of silent. */
+data class LegacyReencryptFailure(val table: String, val rowId: String, val reason: String)
+
+data class LegacyReencryptReport(
+    val reencrypted: Int,
+    /** Rows whose stored value changed under us (a newer write won); the
+     *  sweep left them untouched instead of overwriting with stale data. */
+    val skippedChanged: Int,
+    val failures: List<LegacyReencryptFailure>,
+)
+
 /**
- * First-access re-encryption for any legacy plaintext that reached the
- * database without the v8→v9 migration (e.g. a restored pre-v9 backup
- * opened by a build that then upgraded in place is already handled by the
- * migration; this covers rows written by older code paths sharing the DB).
+ * First-access re-encryption for legacy card secrets that reached the
+ * database without the v8→v9 migration (plaintext, or v1 ciphertext without
+ * column AAD). Covers rows written by older code paths sharing the DB.
  *
- * Reading through the DAOs decrypts/converts; writing the same entities back
- * stores ciphertext. Already-encrypted rows are simply re-encrypted with a
- * fresh IV, so this is idempotent. Call once after opening the database,
- * before hydrating UI state. Throws on decrypt failure (fail closed) —
- * callers must surface the error, not proceed with empty/partial data.
+ * B10/B16 contract (the previous version rewrote EVERY row through
+ * REPLACE inserts, so a concurrent newer write could be silently rolled
+ * back, and one bad row aborted the sweep midway):
+ *  - Only legacy rows are selected (stored value not `enc:v2:` and not
+ *    blank); current rows are never read or rewritten.
+ *  - Each row is updated with a compare-and-swap on the exact stored value
+ *    that was read (`UPDATE ... SET secret=:new WHERE pk AND secret=:old`),
+ *    touching only the secret column. If a newer write landed first, the
+ *    CAS matches 0 rows and the newer value wins — no lost update, and
+ *    other columns are never rolled back.
+ *  - A failing row (undecryptable v1, Keystore unavailable) does not stop
+ *    the rest; failures are collected, named by table+row id, and thrown
+ *    together at the end (fail closed — callers must surface them).
+ *
+ * AAD note: ciphertext is bound to its COLUMN ([CardSecretAad]), not to the
+ * individual row. Row-bound AAD is not achievable with Room TypeConverters
+ * (the converter sees only the value, never the row key), so binding to the
+ * row would require a storage-format/schema redesign and a migration that
+ * re-encrypts every row — deliberately not done here; the CAS above is the
+ * lost-update fix, and column AAD still stops cross-table/column copying.
  */
 object LegacyCardSecretReencryptor {
+
     suspend fun reencryptAll(
         cacheDao: CacheDao,
         generatedBatchDao: GeneratedBatchDao,
         batchJournalDao: BatchJournalDao
-    ) {
-        val hotspot = cacheDao.getAllHotspotUsersForReencryption()
-        if (hotspot.isNotEmpty()) cacheDao.insertHotspotUsers(hotspot)
-        val um = cacheDao.getAllUserManagerUsersForReencryption()
-        if (um.isNotEmpty()) cacheDao.insertUserManagerUsers(um)
-        generatedBatchDao.getAllForReencryption().forEach { generatedBatchDao.insert(it) }
-        batchJournalDao.getAllForReencryption().forEach { batchJournalDao.upsert(it) }
+    ): LegacyReencryptReport {
+        var reencrypted = 0
+        var skippedChanged = 0
+        val failures = mutableListOf<LegacyReencryptFailure>()
+
+        suspend fun <T> sweep(
+            table: String,
+            aad: String,
+            rows: List<T>,
+            rowId: (T) -> String,
+            stored: (T) -> String,
+            casUpdate: suspend (T, String) -> Int,
+        ) {
+            for (row in rows) {
+                try {
+                    val old = stored(row)
+                    // Decrypt with the old format (plaintext passes through,
+                    // v1 has no AAD), re-encrypt as v2 bound to the column.
+                    val plain = CryptoManager.decryptCardSecret(old, aad)
+                    val newValue = CryptoManager.encryptCardSecret(plain, aad)
+                    if (casUpdate(row, newValue) == 1) reencrypted++ else skippedChanged++
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failures += LegacyReencryptFailure(
+                        table = table,
+                        rowId = rowId(row),
+                        reason = e.message ?: e.javaClass.simpleName,
+                    )
+                }
+            }
+        }
+
+        sweep(
+            table = "cached_hotspot_users",
+            aad = CardSecretAad.CACHED_HOTSPOT_PASSWORD,
+            rows = cacheDao.getLegacyHotspotSecretsForReencryption(),
+            rowId = { "${it.routerKey}/${it.id}" },
+            stored = { it.storedSecret },
+        ) { row, newValue ->
+            cacheDao.reencryptHotspotSecretCas(row.routerKey, row.id, row.storedSecret, newValue)
+        }
+        sweep(
+            table = "cached_usermanager_users",
+            aad = CardSecretAad.CACHED_UM_PASSWORD,
+            rows = cacheDao.getLegacyUserManagerSecretsForReencryption(),
+            rowId = { "${it.routerKey}/${it.username}" },
+            stored = { it.storedSecret },
+        ) { row, newValue ->
+            cacheDao.reencryptUserManagerSecretCas(row.routerKey, row.username, row.storedSecret, newValue)
+        }
+        sweep(
+            table = "generated_batches",
+            aad = CardSecretAad.GENERATED_BATCH_CARDS,
+            rows = generatedBatchDao.getLegacySecretsForReencryption(),
+            rowId = { it.batchId },
+            stored = { it.storedSecret },
+        ) { row, newValue ->
+            generatedBatchDao.reencryptSecretCas(row.batchId, row.storedSecret, newValue)
+        }
+        sweep(
+            table = "batch_journal",
+            aad = CardSecretAad.BATCH_JOURNAL_CARDS,
+            rows = batchJournalDao.getLegacySecretsForReencryption(),
+            rowId = { it.batchId },
+            stored = { it.storedSecret },
+        ) { row, newValue ->
+            batchJournalDao.reencryptSecretCas(row.batchId, row.storedSecret, newValue)
+        }
+
+        val report = LegacyReencryptReport(reencrypted, skippedChanged, failures)
+        if (failures.isNotEmpty()) {
+            throw com.example.util.CardSecretCryptoException(
+                "تعذر إعادة تشفير ${failures.size} صفاً قديماً (أُعيد تشفير $reencrypted، " +
+                    "وتُرك $skippedChanged لتغيّره أثناء العمل): " +
+                    failures.joinToString("؛ ") { "${it.table}/${it.rowId}: ${it.reason}" }
+            )
+        }
+        return report
     }
 }

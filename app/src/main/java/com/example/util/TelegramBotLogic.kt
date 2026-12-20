@@ -20,6 +20,43 @@ object TelegramBotLogic {
     fun onTokenEdited(previousToken: String, newToken: String, current: BotIdentity): BotIdentity =
         if (newToken == previousToken) current else BotIdentity(isConnected = false, botUsername = "")
 
+    /**
+     * SHA-256 fingerprint of a token (hex, truncated). Lets async probe
+     * results be matched to the token they were started for without keeping
+     * or logging the token itself.
+     */
+    fun tokenFingerprint(token: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(token.trim().toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(16)
+    }
+
+    /** Identity captured when an async bot probe (test / fetch chats) starts. */
+    data class ProbeCapture(val botId: String, val tokenFingerprint: String)
+
+    fun captureProbe(botId: String, token: String): ProbeCapture =
+        ProbeCapture(botId, tokenFingerprint(token))
+
+    /**
+     * A probe result may be published (connected flag, verified username,
+     * chat candidates, persistence) only if the user is still looking at
+     * the same bot with the same token as when the probe started. Editing
+     * the token or switching bots mid-flight makes the result stale: it
+     * must be dropped, never applied to the new token/bot.
+     */
+    fun isProbeStillCurrent(capture: ProbeCapture, currentBotId: String, currentToken: String): Boolean =
+        capture.botId == currentBotId &&
+            capture.tokenFingerprint == tokenFingerprint(currentToken)
+
+    /**
+     * When the saved token could not be decrypted, the UI holds a blank.
+     * Persisting that blank (e.g. because the user edited the bot name)
+     * would erase the stored ciphertext forever; it must be preserved
+     * until the user explicitly enters a replacement token.
+     */
+    fun shouldPreserveStoredToken(tokenDecryptFailed: Boolean, currentToken: String): Boolean =
+        tokenDecryptFailed && currentToken.isBlank()
+
     /** One chat seen in getUpdates, as a candidate for explicit user selection. */
     data class ChatCandidate(
         val chatId: String,

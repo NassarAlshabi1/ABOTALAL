@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.netCraftColors
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 
 /**
@@ -53,7 +54,19 @@ internal class FeedbackEvent(
 
 /** App-singleton feedback bus. Safe to call from any thread. */
 object AppFeedback {
-    internal val events = Channel<FeedbackEvent>(Channel.UNLIMITED)
+    /**
+     * Bounded queue (B40): snackbars display one at a time for seconds
+     * each, so an unbounded channel let a burst of events (e.g. a failing
+     * batch) queue stale messages for minutes and grow memory without
+     * limit. At most [QUEUE_CAPACITY] wait; beyond that the OLDEST queued
+     * message is dropped — the newest result is the one still relevant.
+     */
+    const val QUEUE_CAPACITY = 16
+
+    internal fun newEventChannel(): Channel<FeedbackEvent> =
+        Channel(QUEUE_CAPACITY, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    internal val events = newEventChannel()
 
     fun show(
         message: String,
