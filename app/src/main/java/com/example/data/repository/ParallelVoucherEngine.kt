@@ -58,6 +58,16 @@ import java.util.concurrent.atomic.AtomicInteger
  *    started-but-unfinished cards are marked failed-with-unknown-state,
  *    unstarted cards failed-not-sent. Only PROFILE_LINKED cards are ever
  *    printable, cancelled or not.
+ *  * **Every dispatched card is settled.** Each phase tracks `sent`,
+ *    `started` and `recorded` separately and, in a `finally`, settles every
+ *    index that was handed to the channel (or never reached it) but never
+ *    recorded an outcome for that phase — including items still buffered
+ *    in the channel when every worker died or exited, and items left
+ *    buffered by cancellation. `onOutcome` therefore fires for every card,
+ *    so the journal can never silently lag the batch result. The failure
+ *    message distinguishes "never started / never sent to the router"
+ *    (safe to create on resume) from "started, outcome unknown" (must be
+ *    reconciled before any re-write).
  *
  * The engine is transport-agnostic and Android-free so it can be unit
  * tested (and benchmarked) against slow fake sessions.
@@ -281,7 +291,20 @@ class ParallelVoucherEngine(
         private val onProgress: (ParallelBatchProgress) -> Unit
     ) {
         private val outcomes = arrayOfNulls<ParallelCardOutcome>(cards.size)
+        /** Indices a worker actually picked up and began acting on. */
         private val started = ConcurrentHashMap.newKeySet<Int>()
+        /**
+         * Indices for which [record] was called at least once. Tracked
+         * separately from [started]: a card can be started but never
+         * recorded (worker died / cancelled mid-action), and a card can be
+         * recorded without ever starting (settled locally). A card may be
+         * recorded more than once across phases (CREATED, then linked), so
+         * per-phase settlement uses its own recorded set — see [runPhase].
+         */
+        private val recorded = ConcurrentHashMap.newKeySet<Int>()
+        /** Recorded-set of the phase currently running, if any. Phases are
+         *  sequential within a run, so one slot is enough. */
+        @Volatile private var activePhaseRecorded: MutableSet<Int>? = null
         private val allSessions = ConcurrentHashMap.newKeySet<ParallelVoucherSession>()
         private val linkedCount = AtomicInteger(0)
         private val failedCount = AtomicInteger(0)
@@ -327,6 +350,11 @@ class ParallelVoucherEngine(
         private suspend fun record(outcome: ParallelCardOutcome) {
             val previous = outcomes[outcome.index]
             outcomes[outcome.index] = outcome
+            // Mark recorded before delivering: if the caller's sink throws
+            // or is cancelled mid-delivery, phase settlement must not
+            // overwrite this outcome with a synthetic failure.
+            recorded += outcome.index
+            activePhaseRecorded?.add(outcome.index)
             when (previous?.status) {
                 ParallelCardStatus.PROFILE_LINKED -> linkedCount.decrementAndGet()
                 ParallelCardStatus.FAILED -> failedCount.decrementAndGet()
@@ -346,7 +374,12 @@ class ParallelVoucherEngine(
         suspend fun settleUnfinishedAfterCancel() {
             for (index in cards.indices) {
                 val current = outcomes[index]
-                if (current != null && current.status != ParallelCardStatus.PENDING) {
+                // Already recorded with a final status (including cards the
+                // interrupted phase settled in its own finally): leave the
+                // recorded outcome — and its single onOutcome — untouched.
+                if (index in recorded && current != null &&
+                    current.status != ParallelCardStatus.PENDING
+                ) {
                     if (current.status == ParallelCardStatus.CREATED) {
                         record(
                             current.copy(
@@ -509,78 +542,170 @@ class ParallelVoucherEngine(
          * Hands [indices] to the live workers through a bounded channel.
          * A worker whose session died for good exits instead of consuming
          * (and failing) cards healthy workers could still create; if every
-         * worker dies, the producer stops and the unsent remainder is
-         * settled as failed instead of blocking forever.
+         * worker dies, the producer stops instead of blocking forever.
+         *
+         * Settlement guarantee: `sent` (accepted by the channel), `started`
+         * (picked up by a worker in this phase) and `phaseRecorded`
+         * (outcome recorded in this phase) are tracked separately, and the
+         * `finally` settles **every** index not recorded in this phase —
+         * never-sent, sent-but-still-buffered when all workers died or
+         * exited, buffered at cancellation, and started-but-unrecorded.
+         * Settling only `index !in sent` (the old behaviour) silently
+         * dropped buffered items: no `record()`, no `onOutcome`, journal
+         * left PENDING while the batch result reported a generic failure.
+         *
+         * The `finally` runs after [coroutineScope] has joined producer and
+         * workers (structured concurrency waits for children on every exit
+         * path, including cancellation once the aborted sockets unblock
+         * them), so no worker can record concurrently with settlement.
+         * Settlement itself runs in [NonCancellable] because the caller's
+         * journal sink must still be delivered when this phase was cancelled.
          */
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         private suspend fun runPhase(
             workers: List<Worker>,
             indices: List<Int>,
             action: suspend (Worker, Int) -> Unit
-        ) = coroutineScope {
+        ) {
             val liveWorkers = workers.filter { it.session != null }
             val channel = Channel<Int>(capacity = maxOf(1, liveWorkers.size * 2))
             val alive = AtomicInteger(liveWorkers.size)
             val sent = ConcurrentHashMap.newKeySet<Int>()
-
-            val producer = launch {
-                try {
-                    for (index in indices) {
-                        var delivered = false
-                        while (!delivered) {
-                            if (alive.get() == 0) break
-                            delivered = select {
-                                channel.onSend(index) { true }
-                                onTimeout(50) { false }
+            val phaseStarted = ConcurrentHashMap.newKeySet<Int>()
+            val phaseRecorded = ConcurrentHashMap.newKeySet<Int>()
+            activePhaseRecorded = phaseRecorded
+            var cancelledPhase = false
+            try {
+                coroutineScope {
+                    val producer = launch {
+                        try {
+                            for (index in indices) {
+                                var delivered = false
+                                while (!delivered) {
+                                    if (alive.get() == 0) break
+                                    delivered = select {
+                                        channel.onSend(index) { true }
+                                        onTimeout(50) { false }
+                                    }
+                                }
+                                if (!delivered) break
+                                sent += index
+                            }
+                        } finally {
+                            channel.close()
+                        }
+                    }
+                    val jobs = liveWorkers.map { worker ->
+                        async(dispatcher) {
+                            try {
+                                for (index in channel) {
+                                    // Buffered items reach a cancelled worker
+                                    // without suspending; without this check
+                                    // it would keep creating cards after the
+                                    // user cancelled. An item consumed here
+                                    // but rejected by ensureActive was never
+                                    // started, and settlement says so.
+                                    currentCoroutineContext().ensureActive()
+                                    phaseStarted += index
+                                    started += index
+                                    action(worker, index)
+                                    if (worker.session == null) break
+                                }
+                            } finally {
+                                alive.decrementAndGet()
                             }
                         }
-                        if (!delivered) break
-                        sent += index
                     }
-                } finally {
-                    channel.close()
+                    producer.join()
+                    jobs.joinAll()
                 }
-            }
-            val jobs = liveWorkers.map { worker ->
-                async(dispatcher) {
-                    try {
-                        for (index in channel) {
-                            // Buffered items reach a cancelled worker without
-                            // suspending; without this check it would keep
-                            // creating cards after the user cancelled.
-                            currentCoroutineContext().ensureActive()
-                            started += index
-                            action(worker, index)
-                            if (worker.session == null) break
-                        }
-                    } finally {
-                        alive.decrementAndGet()
-                    }
-                }
-            }
-            producer.join()
-            jobs.joinAll()
-            // Anything never handed out (all workers died) is a local
-            // failure, not a silent omission.
-            for (index in indices) {
-                if (index !in sent) {
-                    val current = outcomes[index]
-                    if (current == null || current.status == ParallelCardStatus.CREATED) {
-                        record(
-                            ParallelCardOutcome(
-                                index, cards[index], ParallelCardStatus.FAILED,
-                                error = "توقفت كل جلسات الإنشاء قبل الوصول إلى هذا الكرت؛ " +
-                                    "لم يُرسل" +
-                                    if (current?.status == ParallelCardStatus.CREATED) {
-                                        " لربط الباقة (الكرت موجود غير مربوط)"
-                                    } else {
-                                        ""
-                                    },
-                                routerId = current?.routerId,
-                                attempts = current?.attempts ?: 0
-                            )
+            } catch (e: CancellationException) {
+                // Preserve cancellation semantics: settle in the finally,
+                // then let it propagate so the caller still aborts sessions
+                // and runs settleUnfinishedAfterCancel for cards outside
+                // this phase (which skips everything recorded here).
+                cancelledPhase = true
+                throw e
+            } finally {
+                try {
+                    withContext(NonCancellable) {
+                        settlePhaseRemainder(
+                            indices, sent, phaseStarted, phaseRecorded, cancelledPhase
                         )
                     }
+                } finally {
+                    activePhaseRecorded = null
+                }
+            }
+        }
+
+        /**
+         * Records a FAILED outcome (hence an `onOutcome`) for every phase
+         * index that recorded nothing in this phase. The message keeps the
+         * three states apart so resume never re-writes a card whose router
+         * state is unknown without reconciliation first:
+         * started-but-unrecorded ⇒ outcome unknown; sent/buffered or
+         * never-sent but unstarted ⇒ nothing reached the router in this
+         * phase; CREATED-but-unstarted in the assign phase ⇒ the card
+         * exists unlinked and only the link is missing.
+         */
+        private suspend fun settlePhaseRemainder(
+            indices: List<Int>,
+            sent: Set<Int>,
+            phaseStarted: Set<Int>,
+            phaseRecorded: Set<Int>,
+            cancelledPhase: Boolean
+        ) {
+            val reason = if (cancelledPhase) {
+                "أُلغيت الدفعة"
+            } else {
+                "توقفت كل جلسات الإنشاء"
+            }
+            for (index in indices) {
+                if (index in phaseRecorded) continue
+                val current = outcomes[index]
+                // Defensive: a final status can only have been recorded in
+                // this phase (phase indices enter as null or CREATED).
+                if (current?.status == ParallelCardStatus.PROFILE_LINKED ||
+                    current?.status == ParallelCardStatus.FAILED
+                ) {
+                    continue
+                }
+                val error = when {
+                    current?.status == ParallelCardStatus.CREATED &&
+                        index in phaseStarted ->
+                        "$reason بعد بدء ربط الباقة ولم تُعرف نتيجة الربط؛ " +
+                            "الكرت موجود على الراوتر وقد يكون مربوطاً فعلاً ولن يُطبع — " +
+                            "تحقق أو استأنف من سجل الدفعة قبل أي إعادة حتى لا يتكرر الربط"
+                    current?.status == ParallelCardStatus.CREATED ->
+                        "$reason قبل بدء ربط الباقة؛ لم يبدأ ربط الباقة والكرت موجود " +
+                            "على الراوتر غير مربوط ولن يُطبع — استأنف الدفعة من سجلها " +
+                            "لربطه دون تكرار"
+                    index in phaseStarted ->
+                        "$reason أثناء إرسال الكرت ولم تُعرف نتيجته؛ حالة الراوتر " +
+                            "غير مؤكدة — تحقق أو استأنف من سجل الدفعة قبل إعادة " +
+                            "الإنشاء حتى لا يتكرر الكرت"
+                    index in sent ->
+                        "$reason وبقي الكرت في قائمة الانتظار؛ لم يبدأ إرساله " +
+                            "ولم يُرسل إلى الراوتر، فيمكن إنشاؤه عند الاستئناف دون مصالحة"
+                    else ->
+                        "$reason قبل الوصول إلى هذا الكرت؛ لم يبدأ إرساله " +
+                            "ولم يُرسل إلى الراوتر، فيمكن إنشاؤه عند الاستئناف دون مصالحة"
+                }
+                // One card's journal-sink failure must not starve the rest
+                // of their settlement; the outcome is already stored before
+                // onOutcome is invoked, so the batch result stays truthful.
+                try {
+                    record(
+                        ParallelCardOutcome(
+                            index, cards[index], ParallelCardStatus.FAILED,
+                            error = error,
+                            routerId = current?.routerId,
+                            attempts = current?.attempts ?: 0
+                        )
+                    )
+                } catch (_: Exception) {
+                    // Continue settling the remaining indices.
                 }
             }
         }

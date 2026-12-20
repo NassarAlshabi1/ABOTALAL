@@ -41,6 +41,8 @@ class ParallelVoucherEngineTest {
         val transientAfterApply = ConcurrentHashMap.newKeySet<String>()
         /** Throw transient WITHOUT applying the add. */
         val transientBeforeApply = ConcurrentHashMap.newKeySet<String>()
+        /** Throw transient WITHOUT applying the profile link. */
+        val transientAssigns = ConcurrentHashMap.newKeySet<String>()
         val openFailuresRemaining = AtomicInteger(0)
         val sessionsOpened = AtomicInteger(0)
         val sessionsAborted = AtomicInteger(0)
@@ -105,6 +107,9 @@ class ParallelVoucherEngineTest {
             if (router.latencyMs > 0) Thread.sleep(router.latencyMs)
             if (card.username in router.trapAssigns) {
                 throw VoucherTrapException("failure: no such profile (fake trap)")
+            }
+            if (router.transientAssigns.remove(card.username)) {
+                throw VoucherTransientException("connection reset during assign (fake)")
             }
             val existing = router.users[card.username]
                 ?: throw VoucherTrapException("failure: no such user (fake trap)")
@@ -336,6 +341,145 @@ class ParallelVoucherEngineTest {
         assertTrue(failed.outcomes.all { it.status == ParallelCardStatus.FAILED })
         assertTrue(failed.outcomes.all { it.error.contains("تعذر فتح جلسة") })
     }
+
+    @Test
+    fun `workers dying with a full channel still settle every buffered card`() = runBlocking {
+        // Regression (B05): 2 workers, channel capacity 4. Slow adds let the
+        // producer fill the channel; both workers then die on their first
+        // card (transient failure, no replacement budget) and exit with
+        // items still buffered. Those buffered cards used to get no
+        // record()/onOutcome at all (settlement covered only unsent items),
+        // leaving the journal PENDING behind a generic batch failure.
+        val router = FakeRouter(latencyMs = 150)
+        val batch = cards(12)
+        router.transientBeforeApply += batch.map { it.username }
+        val outcomeIndices = ConcurrentHashMap.newKeySet<Int>()
+        val outcomeCalls = AtomicInteger(0)
+
+        val result = ParallelVoucherEngine().run(
+            cards = batch,
+            config = ParallelBatchConfig(
+                sessionCount = 2,
+                maxSessionReplacementsPerWorker = 0,
+                retryDelayMs = 0
+            ),
+            knownProfiles = setOf("p1"),
+            sessionFactory = { FakeSession(router) },
+            onOutcome = { outcome ->
+                outcomeCalls.incrementAndGet()
+                outcomeIndices += outcome.index
+            }
+        )
+
+        // Only the two started cards ever reached the router.
+        assertEquals(2, batch.sumOf { router.addCount(it.username) })
+        assertEquals(12, result.outcomes.size)
+        assertTrue(result.outcomes.all { it.status == ParallelCardStatus.FAILED })
+        assertTrue(result.printable.isEmpty())
+        // onOutcome reached every card exactly once, buffered included.
+        assertEquals((0 until 12).toSet(), outcomeIndices)
+        assertEquals(12, outcomeCalls.get())
+        // Started cards are unknown-state; buffered/unsent cards say plainly
+        // they never started and were never sent (safe to create on resume).
+        assertEquals(2, result.outcomes.count { it.error.contains("غير مؤكدة") })
+        assertEquals(10, result.outcomes.count { it.error.contains("لم يُرسل") })
+        assertTrue(
+            result.outcomes.filter { it.error.contains("لم يُرسل") }
+                .all { it.error.contains("لم يبدأ") }
+        )
+    }
+
+    @Test
+    fun `workers dying during assign settle created cards left buffered`() = runBlocking {
+        // Same B05 hole in phase 2: cards already recorded CREATED sit
+        // buffered in the assign channel when every worker dies. They must
+        // end FAILED (created, unlinked, not printable) with an onOutcome,
+        // not stay CREATED in the journal.
+        val router = FakeRouter(latencyMs = 30)
+        val batch = cards(12)
+        router.transientAssigns += batch.map { it.username }
+        val finalOutcomes = ConcurrentHashMap<Int, ParallelCardStatus>()
+        val outcomeCalls = AtomicInteger(0)
+
+        val result = ParallelVoucherEngine().run(
+            cards = batch,
+            config = ParallelBatchConfig(
+                sessionCount = 2,
+                maxSessionReplacementsPerWorker = 0,
+                retryDelayMs = 0
+            ),
+            knownProfiles = setOf("p1"),
+            sessionFactory = { FakeSession(router) },
+            onOutcome = { outcome ->
+                outcomeCalls.incrementAndGet()
+                finalOutcomes[outcome.index] = outcome.status
+            }
+        )
+
+        assertEquals(12, batch.sumOf { router.addCount(it.username) })
+        // Only the two started links were attempted.
+        assertEquals(2, batch.sumOf { router.assignCount(it.username) })
+        assertTrue(result.outcomes.all { it.status == ParallelCardStatus.FAILED })
+        assertTrue(result.printable.isEmpty())
+        // 12 CREATED + 12 final FAILED deliveries; every card's last
+        // onOutcome is its FAILED settlement.
+        assertEquals(24, outcomeCalls.get())
+        assertEquals((0 until 12).toSet(), finalOutcomes.keys)
+        assertTrue(finalOutcomes.values.all { it == ParallelCardStatus.FAILED })
+        // Buffered/unsent links never started; the card exists unlinked.
+        assertEquals(
+            10,
+            result.outcomes.count { it.error.contains("لم يبدأ ربط الباقة") }
+        )
+    }
+
+    @Test
+    fun `cancellation with buffered items delivers onOutcome for every card once`() =
+        runBlocking {
+            // 4 workers park inside blocking adds while 8 more cards sit
+            // buffered in the channel and the rest unsent. Cancelling must
+            // settle all three groups, exactly one onOutcome per card, and
+            // never start a buffered card after cancellation.
+            val router = FakeRouter()
+            router.blockAddsUntilAbort = true
+            val batch = cards(20)
+            val outcomeIndices = mutableListOf<Int>()
+            var captured: com.example.data.repository.ParallelBatchResult? = null
+            val job = async {
+                captured = ParallelVoucherEngine().run(
+                    cards = batch,
+                    config = ParallelBatchConfig(sessionCount = 4, retryDelayMs = 0),
+                    knownProfiles = setOf("p1"),
+                    sessionFactory = { FakeSession(router) },
+                    onOutcome = { outcome ->
+                        synchronized(outcomeIndices) { outcomeIndices += outcome.index }
+                    }
+                )
+            }
+            // Wait until all four workers are parked inside blocking adds
+            // (channel then holds buffered cards, the rest unsent).
+            var waitedMs = 0
+            while (router.inFlightAdds.get() < 4 && waitedMs < 5_000) {
+                delay(10)
+                waitedMs += 10
+            }
+            assertEquals(4, router.inFlightAdds.get())
+            delay(100) // let the producer top the channel back up
+            job.cancel()
+            job.join()
+            val result = captured!!
+
+            assertTrue(result.cancelled)
+            assertTrue(result.outcomes.all { it.status == ParallelCardStatus.FAILED })
+            assertTrue(result.printable.isEmpty())
+            synchronized(outcomeIndices) {
+                assertEquals((0 until 20).toList(), outcomeIndices.sorted())
+            }
+            // Only the four started cards were ever attempted on the router.
+            assertEquals(4, batch.sumOf { router.addCount(it.username) })
+            assertEquals(4, result.outcomes.count { it.error.contains("غير مؤكدة") })
+            assertEquals(16, result.outcomes.count { it.error.contains("لم يُرسل") })
+        }
 
     @Test
     fun `session count is clamped to the documented range`() {
