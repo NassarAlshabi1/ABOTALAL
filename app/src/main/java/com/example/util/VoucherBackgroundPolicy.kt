@@ -109,8 +109,13 @@ object VoucherBackgroundPolicy {
             max(1, (croppedHeightPx * scale).roundToInt())
     }
 
-    /** Overlay (shade) opacity the UI may store: readable but not opaque. */
-    fun clampOverlay(opacity: Float): Float = opacity.coerceIn(0f, 0.85f)
+    /**
+     * Overlay (shade) opacity the UI may store: readable but not opaque.
+     * NaN-safe (a NaN slider value previously propagated into the CSS
+     * shade and corrupted it, audit P-23); one clamp for HTML and Canvas.
+     */
+    fun clampOverlay(opacity: Float): Float =
+        VoucherPrintPolicy.clampOverlayOpacity(opacity)
 
     /** Base64 length of [byteCount] bytes, for the data-URI size contract. */
     fun base64Length(byteCount: Int): Int = ((byteCount + 2) / 3) * 4

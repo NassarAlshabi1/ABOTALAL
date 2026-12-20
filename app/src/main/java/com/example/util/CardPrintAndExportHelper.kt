@@ -449,26 +449,140 @@ object CardPrintAndExportHelper {
         )
     }
 
+    /**
+     * Every config-key suffix load/save use. Legacy-prefix matching must
+     * check the suffix against this set: a bare prefix match for template
+     * "Default" would also match template "Default_2"'s legacy keys
+     * ("Default_2_columns" starts with "Default_"), so migration/delete
+     * could wipe a different template. The new hex prefix is prefix-free
+     * and needs no such guard, but the same check is harmless there.
+     */
+    private val TEMPLATE_KEY_SUFFIXES: Set<String> = setOf(
+        "auto_fit", "barcode_h_mm", "barcode_padding", "barcode_type",
+        "barcode_vis", "barcode_w_mm", "barcode_x_mm", "barcode_y_mm",
+        "bg_enabled", "bg_preset", "border_color", "border_enabled",
+        "border_size", "card_h_mm", "card_w_mm", "charset",
+        "columns", "custom_bg_path", "digits", "h_margin",
+        "hs_pkg_id", "logo_h_mm", "logo_url", "logo_vis",
+        "logo_w_mm", "logo_x_mm", "logo_y_mm", "move_step",
+        "orientation", "page_margin_mm", "page_note_color", "page_note_enabled",
+        "page_note_size", "page_note_text", "page_note_x", "page_note_y",
+        "page_num_enabled", "page_num_text", "pass_align", "pass_bold",
+        "pass_color", "pass_italic", "pass_size", "pass_title_on",
+        "pass_title_text", "pass_vis", "pass_x_mm", "pass_y_mm",
+        "payment_align", "payment_bold", "payment_color", "payment_italic",
+        "payment_size", "payment_text", "payment_title_on", "payment_vis",
+        "payment_x_mm", "payment_y_mm", "pos_align", "pos_bold",
+        "pos_color", "pos_italic", "pos_size", "pos_text",
+        "pos_title_on", "pos_vis", "pos_x_mm", "pos_y_mm",
+        "price_align", "price_bold", "price_color", "price_italic",
+        "price_size", "price_title_on", "price_title_text", "price_vis",
+        "price_x_mm", "price_y_mm", "prof_align", "prof_bold",
+        "prof_color", "prof_italic", "prof_size", "prof_title_on",
+        "prof_title_text", "prof_vis", "prof_x_mm", "prof_y_mm",
+        "rows", "ser_align", "ser_bold", "ser_color",
+        "ser_italic", "ser_size", "ser_title_on", "ser_title_text",
+        "ser_vis", "ser_x_mm", "ser_y_mm", "show_username",
+        "title_align", "title_bold", "title_color", "title_italic",
+        "title_size", "title_text", "title_vis", "title_x_mm",
+        "title_y_mm", "um_pkg_id", "user_align", "user_bold",
+        "user_color", "user_italic", "user_size", "user_title_on",
+        "user_title_text", "user_vis", "user_x_mm", "user_y_mm",
+        "v_margin"
+    )
+
+    private fun isTemplateConfigKey(key: String, prefix: String): Boolean =
+        key.startsWith(prefix) && key.removePrefix(prefix) in TEMPLATE_KEY_SUFFIXES
+
+    /**
+     * True when another template's legacy keys can hide under
+     * [templateName]'s legacy prefix: same-length Arabic names collided
+     * outright, and "x_user"'s keys ("x_user_vis") are indistinguishable
+     * from template "x"'s ("x" + "_user_vis"). Legacy entries are then
+     * copied on migration but never deleted by this template.
+     */
+    private fun legacyPrefixAmbiguous(
+        templates: List<String>,
+        templateName: String
+    ): Boolean = templates.any { other ->
+        other.trim() != templateName.trim() &&
+            (TemplatePrefKey.legacyCollides(other, templateName) ||
+                TemplatePrefKey.legacyKey(other)
+                    .startsWith(TemplatePrefKey.legacyKey(templateName) + "_"))
+    }
+
     fun deleteTemplate(context: Context, templateName: String) {
         val prefs = context.getSharedPreferences("card_templates_prefs", Context.MODE_PRIVATE)
         val current = getTemplatesList(context).toMutableList()
         current.remove(templateName)
         saveTemplatesList(context, current)
-        // Also clear template specific keys — exact sanitized prefix match so a
-        // template named "A" never deletes the keys of "A_1"/"A 1" as well.
-        val keyPrefix = prefKey(templateName) + "_"
-        val allKeys = prefs.all.keys.filter { it.startsWith(keyPrefix) }
+        // Clear this template's keys under the new collision-free prefix
+        // (exact prefix match: the hex segment makes it prefix-free, so
+        // deleting "A" never deletes "A_1"). Legacy keys are cleared only
+        // when no remaining template shares the legacy prefix — two
+        // same-length Arabic names shared one legacy prefix, and deleting
+        // one must not wipe the other's not-yet-migrated template.
+        val prefixes = mutableListOf(prefKey(templateName) + "_")
+        if (!legacyPrefixAmbiguous(current, templateName)) {
+            prefixes += TemplatePrefKey.legacyKey(templateName) + "_"
+        }
+        val allKeys = prefs.all.keys.filter { key ->
+            prefixes.any { isTemplateConfigKey(key, it) }
+        }
         prefs.edit {
             allKeys.forEach { remove(it) }
         }
     }
 
-    /** SharedPreferences key for a template name — sanitized so spaces/dots in
-     *  design names can never produce colliding or ambiguous pref keys. */
-    private fun prefKey(name: String): String =
-        name.trim().replace(Regex("[^A-Za-z0-9_-]"), "_")
+    /**
+     * SharedPreferences key prefix for a template name. Hex-encoded UTF-8
+     * (see [TemplatePrefKey]): Arabic names keep distinct keys instead of
+     * collapsing to underscores and overwriting each other (audit P-01).
+     */
+    private fun prefKey(name: String): String = TemplatePrefKey.encode(name)
+
+    /**
+     * One-time migration of a template saved under the legacy sanitised
+     * prefix to its collision-free prefix, run before loading. Copies
+     * every legacy entry when no new-prefix entry exists yet, so no saved
+     * template is lost. Legacy entries are removed afterwards only when
+     * this template is their sole owner; when same-length Arabic names
+     * shared a legacy prefix, each copies the shared config to its own
+     * new prefix first (future saves then diverge), and the legacy copy
+     * stays until the last owner migrates or is deleted.
+     */
+    private fun migrateLegacyTemplateKeys(context: Context, templateName: String) {
+        val prefs = context.getSharedPreferences("card_templates_prefs", Context.MODE_PRIVATE)
+        val newPrefix = prefKey(templateName) + "_"
+        val legacyPrefix = TemplatePrefKey.legacyKey(templateName) + "_"
+        if (newPrefix == legacyPrefix) return
+        val all = prefs.all
+        if (all.keys.any { it.startsWith(newPrefix) }) return
+        val legacyEntries = all.filterKeys { isTemplateConfigKey(it, legacyPrefix) }
+        if (legacyEntries.isEmpty()) return
+        val soleLegacyOwner = !legacyPrefixAmbiguous(
+            getTemplatesList(context), templateName
+        )
+        prefs.edit {
+            for ((key, value) in legacyEntries) {
+                val newKey = newPrefix + key.removePrefix(legacyPrefix)
+                when (value) {
+                    is Boolean -> putBoolean(newKey, value)
+                    is Int -> putInt(newKey, value)
+                    is Long -> putLong(newKey, value)
+                    is Float -> putFloat(newKey, value)
+                    is String -> putString(newKey, value)
+                    is Set<*> -> putStringSet(
+                        newKey, value.filterIsInstance<String>().toSet()
+                    )
+                }
+                if (soleLegacyOwner) remove(key)
+            }
+        }
+    }
 
     fun loadTemplateConfig(context: Context, templateName: String): CardTemplateConfig {
+        migrateLegacyTemplateKeys(context, templateName)
         val prefs = context.getSharedPreferences("card_templates_prefs", Context.MODE_PRIVATE)
         val p = prefKey(templateName)
         val cardWMm = prefs.getFloat("${p}_card_w_mm", 65.0f)
@@ -764,6 +878,20 @@ object CardPrintAndExportHelper {
             putString("${p}_logo_url", config.logoUrl)
         }
 
+        // The new-prefix copy is now authoritative. Drop this template's
+        // legacy-prefix entries when it is their sole owner, so a stale
+        // pre-migration config can never resurface; a shared legacy prefix
+        // (same-length Arabic names) is kept until every owner migrates.
+        val legacyPrefix = TemplatePrefKey.legacyKey(config.templateName) + "_"
+        if (!legacyPrefixAmbiguous(getTemplatesList(context), config.templateName)) {
+            val staleKeys = prefs.all.keys.filter {
+                isTemplateConfigKey(it, legacyPrefix)
+            }
+            if (staleKeys.isNotEmpty()) {
+                prefs.edit { staleKeys.forEach { remove(it) } }
+            }
+        }
+
         // Also sync profile link if package specified
         if (config.userManagerPackageId.isNotEmpty()) {
             prefs.edit { putString("${config.userManagerPackageId}_template", config.templateName) }
@@ -892,6 +1020,11 @@ object CardPrintAndExportHelper {
                     "هامش الصفحة كبير جداً لمقاس الورق؛ خُفّض تلقائياً حتى تتسع الكروت."
                 CardPrintLayout.LayoutWarning.SPACING_REDUCED ->
                     "التباعد بين الكروت كبير جداً للشبكة المطلوبة؛ خُفّض تلقائياً حتى تتسع الكروت."
+                CardPrintLayout.LayoutWarning.CARD_TOO_SMALL ->
+                    VoucherPrintPolicy.cardSizeWarning(
+                        layout.cardWidthPt / CardPrintLayout.PT_PER_MM,
+                        layout.cardHeightPt / CardPrintLayout.PT_PER_MM
+                    ) ?: "مقاس الكرت صغير؛ قد يصعب قراءة النص المطبوع."
             }
         }
 
@@ -1080,7 +1213,9 @@ object CardPrintAndExportHelper {
             }
 
             val previewDir = File(context.cacheDir, "previews").apply { mkdirs() }
-            val safeTemplateName = config.templateName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+            // Collision-free file stem: same-length Arabic template names
+            // previously collapsed to the same preview file (audit P-15).
+            val safeTemplateName = TemplatePrefKey.encode(config.templateName)
             val cacheFile = File(previewDir, "preview_$safeTemplateName.pdf")
             try {
                 FileOutputStream(cacheFile).use { fos ->
@@ -1186,6 +1321,9 @@ object CardPrintAndExportHelper {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                // Pending until fully written: a half-written PDF is never
+                // visible in Downloads as if it were complete.
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw java.io.IOException("تعذر إنشاء الملف في مجلد التنزيلات")
@@ -1193,6 +1331,14 @@ object CardPrintAndExportHelper {
                 val stream = resolver.openOutputStream(uri)
                     ?: throw java.io.IOException("تعذر فتح ملف التنزيلات للكتابة")
                 stream.use(write)
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                // Verify the publish actually happened: announcing success
+                // while the row stays pending leaves an invisible file
+                // (audit P-12). On failure delete the row, never orphan it.
+                if (resolver.update(uri, values, null, null) < 1) {
+                    throw java.io.IOException("تعذر نشر الملف في مجلد التنزيلات")
+                }
             } catch (e: Exception) {
                 runCatching { resolver.delete(uri, null, null) }
                 throw e

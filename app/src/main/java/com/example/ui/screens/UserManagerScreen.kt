@@ -330,9 +330,9 @@ fun UserManagerScreen(
                                 }
                             }
 
-                            // Center: نظام اليوزرمانجر
+                            // Center: نظام اليوزر مانجر
                             Text(
-                                text = "نظام اليوزرمانجر",
+                                text = "نظام اليوزر مانجر",
                                 fontFamily = CairoFontFamily,
                                 color = Color(0xFF0C5A60),
                                 fontSize = 16.sp,
@@ -568,7 +568,7 @@ fun UserManagerScreen(
                 }
                 item {
                     Spacer(modifier = Modifier.height(6.dp))
-                    // Header Section: نظام اليوزرمانجر / إجراءات سريعة
+                    // Header Section: نظام اليوزر مانجر / إجراءات سريعة
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -576,7 +576,7 @@ fun UserManagerScreen(
                     ) {
                         Column {
                             Text(
-                                text = "نظام اليوزرمانجر",
+                                text = "نظام اليوزر مانجر",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 21.sp,
                                 fontWeight = FontWeight.Bold,
@@ -848,7 +848,7 @@ fun UserManagerScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "الجلسات النشطة المتصلة عبر اليوزرمانجر (من الراوتر مباشرة):",
+                        text = "الجلسات النشطة المتصلة عبر اليوزر مانجر (من الراوتر مباشرة):",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
                         color = Color(0xFF64748B)
@@ -1197,7 +1197,7 @@ fun UserManagerScreen(
         AlertDialog(
             onDismissRequest = { showAdvancedDialog = false },
             title = {
-                Text("إعدادات اليوزرمانجر المتقدمة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                Text("إعدادات اليوزر مانجر المتقدمة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1257,7 +1257,7 @@ fun UserManagerScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "حفظ نسخة احتياطية من كروت وباقات وقواعد بيانات اليوزرمانجر لحمايتها:",
+                        text = "حفظ نسخة احتياطية من كروت وباقات وقواعد بيانات اليوزر مانجر لحمايتها:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
                         color = Color(0xFF64748B)

@@ -23,8 +23,13 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -148,6 +153,17 @@ object VoucherHtmlPrinter {
     private var activeWebView: WebView? = null
     private var activeJob: PrintJob? = null
 
+    /**
+     * Single-print guard (audit P-11/B20): a second print request while a
+     * queue is active is refused with a message instead of destroying the
+     * first queue's WebView and interleaving its callbacks (double-tap on
+     * the print button was enough to trigger that).
+     */
+    private val busy = AtomicBoolean(false)
+
+    /** True while a print queue is active; UI can disable its button. */
+    fun isPrinting(): Boolean = busy.get()
+
     fun print(
         context: Context,
         cards: List<VoucherHtmlTemplate.Card>,
@@ -156,74 +172,121 @@ object VoucherHtmlPrinter {
         onNotice: (String) -> Unit,
         onError: (String) -> Unit
     ) {
-        val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-        if (printManager == null) {
-            onError("خدمة الطباعة غير متوفرة في هذا الجهاز!")
+        if (!busy.compareAndSet(false, true)) {
+            onError("طباعة جارية الآن؛ انتظر انتهاءها أو إلغاءها قبل بدء طباعة أخرى.")
             return
         }
-        if (cards.isEmpty()) {
-            onError("لا توجد كروت مستهدفة للطباعة!")
-            return
+        try {
+            val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+            if (printManager == null) {
+                finishQueue()
+                onError("خدمة الطباعة غير متوفرة في هذا الجهاز!")
+                return
+            }
+            if (cards.isEmpty()) {
+                finishQueue()
+                onError("لا توجد كروت مستهدفة للطباعة!")
+                return
+            }
+            // Extreme grid: refuse here too, not only in the screen gate,
+            // so no caller can print a millimetre-scale unreadable card.
+            if (VoucherHtmlTemplate.gridBelowHardMinimum(style)) {
+                finishQueue()
+                onError(
+                    VoucherHtmlTemplate.gridWarning(style)
+                        ?: "مقاس الكرت أصغر من الحد الأدنى المقروء."
+                )
+                return
+            }
+            VoucherHtmlTemplate.gridWarning(style)?.let { onNotice(it) }
+            // Chunk the cards now, but render each document only when its
+            // turn comes: building every document up front duplicated the
+            // background data URI in memory for the whole batch (P-11).
+            val chunks = VoucherHtmlTemplate.chunkIntoDocuments(cards, style)
+            if (chunks.size > 1) {
+                onNotice(
+                    "الدفعة كبيرة: ستُطبع على ${chunks.size} أجزاء متتابعة " +
+                        "(حتى ${VoucherHtmlTemplate.MAX_PAGES_PER_DOCUMENT} صفحات في الجزء) " +
+                        "لحماية الذاكرة. أكّد كل جزء من حوار الطباعة."
+                )
+            }
+            printNext(context, printManager, chunks, style, 0, jobName, onNotice, onError)
+        } catch (e: Exception) {
+            finishQueue()
+            onError("تعذّر بدء الطباعة: ${e.localizedMessage ?: "خطأ غير معروف"}")
         }
-        val documents = VoucherHtmlTemplate.chunkIntoDocuments(cards, style)
-            .map { pages -> VoucherHtmlTemplate.renderDocument(pages, style) }
-        if (documents.size > 1) {
-            onNotice(
-                "الدفعة كبيرة: ستُطبع على ${documents.size} أجزاء متتابعة " +
-                    "(حتى ${VoucherHtmlTemplate.MAX_PAGES_PER_DOCUMENT} صفحات في الجزء) " +
-                    "لحماية الذاكرة. أكّد كل جزء من حوار الطباعة."
-            )
-        }
-        printNext(context, printManager, documents, 0, jobName, onNotice, onError)
     }
 
     private fun printNext(
         context: Context,
         printManager: PrintManager,
-        documents: List<String>,
+        chunks: List<List<List<VoucherHtmlTemplate.Card>>>,
+        style: VoucherHtmlTemplate.Style,
         index: Int,
         jobName: String,
         onNotice: (String) -> Unit,
         onError: (String) -> Unit
     ) {
-        if (index >= documents.size) {
-            activeWebView?.destroy()
-            activeWebView = null
-            activeJob = null
+        if (index >= chunks.size) {
+            finishQueue()
             return
+        }
+        // Render this chunk's document on demand (see print()).
+        val html = try {
+            VoucherHtmlTemplate.renderDocument(chunks[index], style)
+        } catch (e: Exception) {
+            finishQueue()
+            onError("تعذّر تجهيز مستند الطباعة: ${e.localizedMessage ?: "خطأ غير معروف"}")
+            return
+        }
+        val handler = Handler(Looper.getMainLooper())
+        val pageSeen = AtomicBoolean(false)
+        val settled = AtomicBoolean(false)
+        // Timeout for onPageFinished + visual-state: without it a page
+        // that never finishes held the queue (and the Activity context)
+        // forever with no message (audit P-11).
+        val timeout = Runnable {
+            if (settled.compareAndSet(false, true)) {
+                activeWebView?.stopLoading()
+                finishQueue()
+                onError(
+                    "انتهت مهلة تجهيز صفحة الطباعة (${PAGE_TIMEOUT_MS / 1000} ثانية)؛ " +
+                        "لم تُطبع الأجزاء المتبقية."
+                )
+            }
         }
         lateinit var webView: WebView
         webView = VoucherHtmlWebViews.create(context) {
+            if (!pageSeen.compareAndSet(false, true)) return@create
             // Page laid out: hand it to the print framework.
             webView.postVisualStateCallback(1L, object : WebView.VisualStateCallback() {
                 override fun onComplete(requestId: Long) {
+                    if (!settled.compareAndSet(false, true)) return
+                    handler.removeCallbacks(timeout)
                     val adapter = webView.createPrintDocumentAdapter(
-                        if (documents.size > 1) "$jobName (${index + 1}/${documents.size})"
+                        if (chunks.size > 1) "$jobName (${index + 1}/${chunks.size})"
                         else jobName
                     )
                     val job = runCatching {
                         printManager.print(jobName, adapter, voucherPrintAttributes())
                     }.getOrNull()
                     if (job == null) {
+                        finishQueue()
                         onError("تعذّر بدء الطباعة.")
-                        activeWebView?.destroy()
-                        activeWebView = null
                         return
                     }
                     activeJob = job
                     awaitJob(job) { completed ->
                         if (completed) {
                             printNext(
-                                context, printManager, documents, index + 1,
+                                context, printManager, chunks, style, index + 1,
                                 jobName, onNotice, onError
                             )
                         } else {
-                            if (documents.size > 1) {
+                            if (chunks.size > 1) {
                                 onNotice("أُلغيت الطباعة؛ لم تُطبع الأجزاء المتبقية.")
                             }
-                            activeWebView?.destroy()
-                            activeWebView = null
-                            activeJob = null
+                            finishQueue()
                         }
                     }
                 }
@@ -237,7 +300,16 @@ object VoucherHtmlPrinter {
             android.view.View.MeasureSpec.makeMeasureSpec(1123, android.view.View.MeasureSpec.EXACTLY)
         )
         webView.layout(0, 0, 794, 1123)
-        VoucherHtmlWebViews.loadHtml(webView, documents[index])
+        handler.postDelayed(timeout, PAGE_TIMEOUT_MS)
+        VoucherHtmlWebViews.loadHtml(webView, html)
+    }
+
+    /** Release the queue and the single-print guard; every exit path. */
+    private fun finishQueue() {
+        activeWebView?.destroy()
+        activeWebView = null
+        activeJob = null
+        busy.set(false)
     }
 
     /** PrintJob has no completion callback; poll its state on the main loop. */
@@ -255,10 +327,16 @@ object VoucherHtmlPrinter {
         }
         handler.postDelayed({ poll() }, 500L)
     }
+
+    /** Page-load + visual-state budget per chunk before giving up. */
+    private const val PAGE_TIMEOUT_MS: Long = 30_000L
 }
 
 /** Sequential PDF export of the HTML voucher path into Downloads. */
 object VoucherHtmlPdfExporter {
+
+    /** Single-export guard: concurrent exports race the name uniquifier. */
+    private val exporting = AtomicBoolean(false)
 
     sealed interface Result {
         data class Success(val uris: List<Uri>, val fileNames: List<String>) : Result
@@ -288,43 +366,64 @@ object VoucherHtmlPdfExporter {
         if (cards.isEmpty()) {
             return Result.Failure("لا توجد كروت لتصديرها.", emptyList(), emptyList())
         }
-        val documents = VoucherHtmlTemplate.chunkIntoDocuments(cards, style)
-            .map { pages -> VoucherHtmlTemplate.renderDocument(pages, style) }
-        val uris = mutableListOf<Uri>()
-        val names = mutableListOf<String>()
-        onProgress(0, documents.size)
-        try {
-            documents.forEachIndexed { index, html ->
-                val tempFile = renderChunkToTempPdf(context, html)
-                    ?: return Result.Failure(
-                        "تعذّر إنشاء ملف PDF (الجزء ${index + 1} من ${documents.size}).",
-                        uris, names
-                    )
-                try {
-                    val desired = if (documents.size > 1) {
-                        "${baseName}_part${index + 1}of${documents.size}.pdf"
-                    } else {
-                        "$baseName.pdf"
-                    }
-                    val (uri, actualName) = withContext(Dispatchers.IO) {
-                        saveToDownloads(context, tempFile, desired)
-                    }
-                    uris += uri
-                    names += actualName
-                } finally {
-                    tempFile.delete()
-                }
-                onProgress(index + 1, documents.size)
-            }
-        } catch (cancelled: CancellationException) {
-            return Result.Cancelled(uris, names)
-        } catch (e: Exception) {
+        if (VoucherHtmlTemplate.gridBelowHardMinimum(style)) {
             return Result.Failure(
-                "فشل تصدير PDF: ${e.localizedMessage ?: "خطأ غير معروف"}",
-                uris, names
+                VoucherHtmlTemplate.gridWarning(style)
+                    ?: "مقاس الكرت أصغر من الحد الأدنى المقروء.",
+                emptyList(), emptyList()
             )
         }
-        return Result.Success(uris, names)
+        if (!exporting.compareAndSet(false, true)) {
+            return Result.Failure(
+                "تصدير PDF جارٍ الآن؛ انتظر انتهاءه قبل بدء تصدير آخر.",
+                emptyList(), emptyList()
+            )
+        }
+        try {
+            // Chunk now, render each document only when its turn comes:
+            // building every document up front duplicated the background
+            // data URI in memory for the whole batch (audit P-11).
+            val chunks = VoucherHtmlTemplate.chunkIntoDocuments(cards, style)
+            val uris = mutableListOf<Uri>()
+            val names = mutableListOf<String>()
+            onProgress(0, chunks.size)
+            try {
+                chunks.forEachIndexed { index, pages ->
+                    currentCoroutineContext().ensureActive()
+                    val html = VoucherHtmlTemplate.renderDocument(pages, style)
+                    val tempFile = renderChunkToTempPdf(context, html)
+                        ?: return Result.Failure(
+                            "تعذّر إنشاء ملف PDF (الجزء ${index + 1} من ${chunks.size}).",
+                            uris, names
+                        )
+                    try {
+                        val desired = if (chunks.size > 1) {
+                            "${baseName}_part${index + 1}of${chunks.size}.pdf"
+                        } else {
+                            "$baseName.pdf"
+                        }
+                        val (uri, actualName) = withContext(Dispatchers.IO) {
+                            saveToDownloads(context, tempFile, desired)
+                        }
+                        uris += uri
+                        names += actualName
+                    } finally {
+                        tempFile.delete()
+                    }
+                    onProgress(index + 1, chunks.size)
+                }
+            } catch (cancelled: CancellationException) {
+                return Result.Cancelled(uris, names)
+            } catch (e: Exception) {
+                return Result.Failure(
+                    "فشل تصدير PDF: ${e.localizedMessage ?: "خطأ غير معروف"}",
+                    uris, names
+                )
+            }
+            return Result.Success(uris, names)
+        } finally {
+            exporting.set(false)
+        }
     }
 
     /** Load one document off-screen and write it via its print adapter. */
@@ -403,7 +502,7 @@ object VoucherHtmlPdfExporter {
      * an existing entry (MediaStore on Android 10+, legacy file below).
      * Returns the shareable Uri and the actual file name used.
      */
-    private fun saveToDownloads(
+    private suspend fun saveToDownloads(
         context: Context,
         source: File,
         desiredName: String
@@ -437,10 +536,17 @@ object VoucherHtmlPdfExporter {
             try {
                 val stream = resolver.openOutputStream(uri)
                     ?: throw java.io.IOException("تعذّر فتح ملف التنزيلات للكتابة")
-                stream.use { out -> FileInputStream(source).use { it.copyTo(out) } }
+                stream.use { out ->
+                    FileInputStream(source).use { copyCancellable(it, out) }
+                }
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
+                // Verify the publish: success must not be announced while
+                // the row stays pending/invisible (audit P-12). The catch
+                // below deletes the row, so no orphan is left behind.
+                if (resolver.update(uri, values, null, null) < 1) {
+                    throw java.io.IOException("تعذّر نشر الملف في مجلد التنزيلات")
+                }
             } catch (e: Exception) {
                 runCatching { resolver.delete(uri, null, null) }
                 throw e
@@ -459,8 +565,14 @@ object VoucherHtmlPdfExporter {
                 File(desiredName).name, existing
             )
             val target = File(downloadsDir, actualName)
-            FileOutputStream(target).use { out ->
-                FileInputStream(source).use { it.copyTo(out) }
+            try {
+                FileOutputStream(target).use { out ->
+                    FileInputStream(source).use { copyCancellable(it, out) }
+                }
+            } catch (e: Exception) {
+                // Never leave a truncated PDF behind under a final name.
+                runCatching { target.delete() }
+                throw e
             }
             val uri = FileProvider.getUriForFile(
                 context, "${context.packageName}.fileprovider", target
@@ -469,5 +581,22 @@ object VoucherHtmlPdfExporter {
         }
     }
 
+    /**
+     * Chunked copy that honours coroutine cancellation between chunks
+     * (plain `copyTo` ran to completion after the operator cancelled,
+     * audit P-12). The caller deletes the partial destination on throw.
+     */
+    private suspend fun copyCancellable(input: InputStream, output: OutputStream) {
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val read = input.read(buffer)
+            if (read < 0) break
+            output.write(buffer, 0, read)
+        }
+        output.flush()
+    }
+
+    private const val COPY_BUFFER_BYTES: Int = 64 * 1024
     private const val CHUNK_TIMEOUT_MS: Long = 90_000L
 }

@@ -188,7 +188,7 @@ fun UserManagerProfilesDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                // Button 1: استيراد باقات اليوزرمانجر (Dark Teal)
+                                // Button 1: استيراد باقات اليوزر مانجر (Dark Teal)
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = Color(0xFF0C5A60),
@@ -218,7 +218,7 @@ fun UserManagerProfilesDialog(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = if (isImporting) "جاري الاستيراد..." else "استيراد باقات اليوزارمنجر",
+                                            text = if (isImporting) "جاري الاستيراد..." else "استيراد باقات اليوزر مانجر",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold,
@@ -330,13 +330,13 @@ fun UserManagerProfilesDialog(
                                             modifier = Modifier.size(48.dp)
                                         )
                                         Text(
-                                            text = "لا توجد باقات حالياً في نظام اليوزرمانجر",
+                                            text = "لا توجد باقات حالياً في نظام اليوزر مانجر",
                                             fontFamily = CairoFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF64748B)
                                         )
                                         Text(
-                                            text = "انقر على 'استيراد باقات اليوزارمنجر' أو 'إضافة باقة' للبدء",
+                                            text = "انقر على 'استيراد باقات اليوزر مانجر' أو 'إضافة باقة' للبدء",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
                                             color = Color(0xFF94A3B8)

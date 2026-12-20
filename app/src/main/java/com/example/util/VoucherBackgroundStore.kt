@@ -104,6 +104,8 @@ class VoucherBackgroundStore(context: Context) {
             .getOrNull()
     }
 
+    // Guarded by STORE_LOCK; @Volatile so the fast-path read is safe.
+    @Volatile
     private var cachedDataUri: Pair<String, String>? = null // file stamp -> uri
 
     /**
@@ -113,22 +115,33 @@ class VoucherBackgroundStore(context: Context) {
      */
     fun loadDataUri(): String? {
         if (state() != State.READY) return null
-        val stamp = "${backgroundFile.lastModified()}:${backgroundFile.length()}"
-        cachedDataUri?.let { (cachedStamp, uri) -> if (cachedStamp == stamp) return uri }
-        val bytes = runCatching { backgroundFile.readBytes() }.getOrNull() ?: return null
-        if (!VoucherBackgroundPolicy.fitsDataUriCap(bytes.size)) return null
-        val uri = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
-        // The template re-validates shape/size before embedding.
-        val safe = VoucherHtmlTemplate.safeBackgroundDataUri(uri) ?: return null
-        cachedDataUri = stamp to safe
-        return safe
+        // Serialised with import/remove so the stamp, the bytes read and
+        // the cache entry can never describe different generations of
+        // the file (audit P-23: cachedDataUri was not thread-safe).
+        synchronized(STORE_LOCK) {
+            val stamp = "${backgroundFile.lastModified()}:${backgroundFile.length()}"
+            cachedDataUri?.let { (cachedStamp, uri) ->
+                if (cachedStamp == stamp) return uri
+            }
+            val bytes = runCatching { backgroundFile.readBytes() }.getOrNull()
+                ?: return null
+            if (!VoucherBackgroundPolicy.fitsDataUriCap(bytes.size)) return null
+            val uri = "data:image/jpeg;base64," +
+                Base64.encodeToString(bytes, Base64.NO_WRAP)
+            // The template re-validates shape/size before embedding.
+            val safe = VoucherHtmlTemplate.safeBackgroundDataUri(uri) ?: return null
+            cachedDataUri = stamp to safe
+            return safe
+        }
     }
 
     fun remove() {
-        runCatching { backgroundFile.delete() }
-        runCatching { thumbnailFile.delete() }
-        cachedDataUri = null
-        prefs.edit().putBoolean(KEY_BG_PRESENT, false).apply()
+        synchronized(STORE_LOCK) {
+            runCatching { backgroundFile.delete() }
+            runCatching { thumbnailFile.delete() }
+            cachedDataUri = null
+            prefs.edit().putBoolean(KEY_BG_PRESENT, false).apply()
+        }
     }
 
     // ---- import --------------------------------------------------------------
@@ -241,27 +254,43 @@ class VoucherBackgroundStore(context: Context) {
         }
         val result = Imported(scaled.width, scaled.height, finalBytes.size)
 
-        // 6) Atomic durable write + cache thumbnail + preference reference.
-        val written = runCatching {
-            durableDir.mkdirs()
-            val tmp = File(durableDir, "background.jpg.tmp")
-            FileOutputStream(tmp).use { it.write(finalBytes) }
-            if (!tmp.renameTo(backgroundFile)) {
-                tmp.copyTo(backgroundFile, overwrite = true)
-                tmp.delete()
-            }
-            writeThumbnail(scaled)
-            true
-        }.getOrDefault(false)
+        // 6) Atomic durable write + cache thumbnail + preference
+        // reference, serialised across store instances (audit P-23):
+        // a unique temp file per import (the old fixed
+        // "background.jpg.tmp" let concurrent imports truncate each
+        // other), fsync before rename, and rename-only publish — the
+        // old copyTo fallback truncated the previous background in
+        // place, so a crash mid-copy destroyed it. A failed publish
+        // now leaves the previous background untouched.
+        val written = synchronized(STORE_LOCK) {
+            runCatching {
+                durableDir.mkdirs()
+                val tmp = File.createTempFile("background-", ".tmp", durableDir)
+                try {
+                    FileOutputStream(tmp).use { out ->
+                        out.write(finalBytes)
+                        out.flush()
+                        out.fd.sync()
+                    }
+                    if (!tmp.renameTo(backgroundFile)) {
+                        throw java.io.IOException("تعذّر نشر صورة الخلفية")
+                    }
+                } finally {
+                    if (tmp.exists()) tmp.delete()
+                }
+                writeThumbnail(scaled)
+                cachedDataUri = null
+                prefs.edit()
+                    .putBoolean(KEY_BG_PRESENT, true)
+                    .putLong(KEY_BG_UPDATED_AT, System.currentTimeMillis())
+                    .apply()
+                true
+            }.getOrDefault(false)
+        }
         scaled.recycle()
         if (!written) {
             return ImportResult.Rejected("تعذّر حفظ الصورة في تخزين التطبيق.")
         }
-        cachedDataUri = null
-        prefs.edit()
-            .putBoolean(KEY_BG_PRESENT, true)
-            .putLong(KEY_BG_UPDATED_AT, System.currentTimeMillis())
-            .apply()
         return ImportResult.Success(result)
     }
 
@@ -279,8 +308,18 @@ class VoucherBackgroundStore(context: Context) {
                     true
                 )
             }
-            FileOutputStream(thumbnailFile).use {
-                thumb.compress(Bitmap.CompressFormat.JPEG, 70, it)
+            // Unique temp + rename, like the durable copy: a concurrent
+            // import must not truncate the thumbnail mid-write.
+            val tmp = File.createTempFile(
+                "thumb-", ".tmp", thumbnailFile.parentFile
+            )
+            try {
+                FileOutputStream(tmp).use {
+                    thumb.compress(Bitmap.CompressFormat.JPEG, 70, it)
+                }
+                if (!tmp.renameTo(thumbnailFile)) tmp.delete()
+            } finally {
+                if (tmp.exists()) tmp.delete()
             }
             if (thumb !== source) thumb.recycle()
         }
@@ -322,6 +361,13 @@ class VoucherBackgroundStore(context: Context) {
     }
 
     private companion object {
+        /**
+         * One lock for every store instance (the screen recreates the
+         * store): import publish, remove and the data-URI cache are
+         * serialised against each other, never against decode work.
+         */
+        val STORE_LOCK = Any()
+
         const val PREFS_NAME = "voucher_template_prefs"
         const val KEY_BG_PRESENT = "background_present"
         const val KEY_BG_UPDATED_AT = "background_updated_at"

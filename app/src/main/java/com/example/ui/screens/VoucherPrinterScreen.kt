@@ -66,6 +66,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.model.HotspotUser
 import com.example.data.model.UserManagerUser
 import com.example.util.CardPrintLayout
+import com.example.util.CredentialStrength
 import com.example.util.VoucherBackgroundStore
 import com.example.util.VoucherHtmlPdfExporter
 import com.example.util.VoucherHtmlPrinter
@@ -115,6 +116,45 @@ data class TempVoucher(
     val bindOnFirstLogin: Boolean
 )
 
+/** Generation inputs the on-screen preview list was built from. */
+private data class VoucherPreviewParams(
+    val mode: VoucherMode,
+    val profile: String,
+    val quantity: Int,
+    val prefix: String,
+    val sequential: Boolean,
+    val usernameLength: Int,
+    val startSeqNum: Int,
+    val matchPasswordWithUsername: Boolean
+)
+
+/**
+ * Immutable snapshot of one voucher batch, frozen when the operator presses
+ * send: mode/profile/price/quantity/prefix/naming, the exact previewed
+ * credentials, and the print template (styles, layout, renderer). Sync and
+ * sending read only this snapshot, controls stay locked while it exists,
+ * and print/export of the batch use its profile/price/template — changing
+ * controls afterwards cannot relabel or reprice the sent batch (audit
+ * G03/H3). Starting a new batch is the explicit way to unlock.
+ */
+private data class VoucherBatchSnapshot(
+    val mode: VoucherMode,
+    val profile: String,
+    val price: Int,
+    val quantity: Int,
+    val prefix: String,
+    val sequential: Boolean,
+    val usernameLength: Int,
+    val startSeqNum: Int,
+    val matchPasswordWithUsername: Boolean,
+    val vouchers: List<TempVoucher>,
+    val htmlStyle: VoucherHtmlTemplate.Style,
+    val voucherStyle: VoucherCardStyle,
+    val columns: Int,
+    val limitPerPage: Int,
+    val renderer: VoucherRenderer
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VoucherPrinterScreen(
@@ -134,6 +174,19 @@ fun VoucherPrinterScreen(
     var selectedMode by remember { mutableStateOf(initialMode) }
     var selectedProfile by remember { mutableStateOf("") }
 
+    // Batch submission state. While a snapshot exists (syncing, sending, or
+    // sent and awaiting print) every generation/design control is locked;
+    // only print/export and "new batch" stay available.
+    var isGeneratingAndAdding by remember { mutableStateOf(false) }
+    var pushedToRouter by remember { mutableStateOf(false) }
+    var sentSnapshot by remember { mutableStateOf<VoucherBatchSnapshot?>(null) }
+    val controlsLocked = isGeneratingAndAdding || sentSnapshot != null
+    // Explicit weak-credential confirmation text (audit G01/G02), if pending.
+    var pendingWeakConfirmation by remember { mutableStateOf<String?>(null) }
+    // Bumped to regenerate the preview list after a batch is cleared.
+    var previewNonce by remember { mutableIntStateOf(0) }
+    var previewParams by remember { mutableStateOf<VoucherPreviewParams?>(null) }
+
     // Real price of the selected profile (UM only carries a price; hotspot
     // profiles have none). Replaces the previously hard-coded "١٠٠٠ د.ع".
     val selectedProfilePrice by remember(selectedProfile, selectedMode, userManagerProfiles) {
@@ -147,6 +200,7 @@ fun VoucherPrinterScreen(
     // Initialize default profile (only when the selection is empty or no longer
     // valid — never clobber the operator's choice on every router sync).
     LaunchedEffect(selectedMode, hotspotProfiles, userManagerProfiles) {
+        if (controlsLocked) return@LaunchedEffect
         val validProfiles = if (selectedMode == VoucherMode.HOTSPOT) hotspotProfiles.map { it.name } else userManagerProfiles.map { it.name }
         if (selectedProfile.isEmpty() || selectedProfile !in validProfiles) {
             if (selectedMode == VoucherMode.HOTSPOT && hotspotProfiles.isNotEmpty()) {
@@ -157,9 +211,11 @@ fun VoucherPrinterScreen(
         }
     }
 
-    // Numbering & Length parameters
+    // Numbering & Length parameters. Defaults are strong and random
+    // (audit G01/G02): sequential naming is an explicit opt-in that
+    // requires a risk confirmation before creation.
     var generationTypeSeq by remember { mutableStateOf(false) } // true = sequential numbers, false = random
-    var usernameLength by remember { mutableStateOf(6) }
+    var usernameLength by remember { mutableStateOf(CredentialStrength.VOUCHER_DEFAULT_USERNAME_LENGTH) }
     var prefixText by remember { mutableStateOf("A") }
     var qtyToGenerate by remember { mutableStateOf(10) }
     var startSeqNum by remember { mutableStateOf(1001) }
@@ -249,15 +305,26 @@ fun VoucherPrinterScreen(
         overlayOpacity = bgOverlay
     )
 
+    // While a batch snapshot exists, preview/print/export render with the
+    // frozen template, layout, renderer and price from send time; live
+    // control values only take over again for the next batch.
+    val effectiveHtmlStyle = sentSnapshot?.htmlStyle ?: htmlStyle
+    val effectiveVoucherStyle = sentSnapshot?.voucherStyle ?: voucherStyle
+    val effectivePrice = sentSnapshot?.price ?: selectedProfilePrice
+    val effectiveColumns = sentSnapshot?.columns ?: columnsCount
+    val effectiveLimitPerPage = sentSnapshot?.limitPerPage ?: limitPerPage
+    val effectiveRenderer = sentSnapshot?.renderer ?: voucherRenderer
+
     fun htmlCards(vouchers: List<TempVoucher>): List<VoucherHtmlTemplate.Card> =
         vouchers.map { voucher ->
             VoucherHtmlTemplate.Card(
                 username = voucher.username,
                 password = voucher.password,
                 // No invented profile: a blank profile stays blank and
-                // the card is excluded from print/export below.
+                // the card is excluded from print/export below. Price comes
+                // from the frozen batch snapshot, not the live selection.
                 profile = voucher.profile,
-                priceText = CardPrintLayout.formatPrice(selectedProfilePrice)
+                priceText = CardPrintLayout.formatPrice(effectivePrice)
             )
         }
 
@@ -272,7 +339,7 @@ fun VoucherPrinterScreen(
         val excluded = mutableListOf<Pair<TempVoucher, String>>()
         for (voucher in vouchers) {
             val reason = VoucherHtmlTemplate.unprintableReason(
-                htmlCards(listOf(voucher)).first(), htmlStyle
+                htmlCards(listOf(voucher)).first(), effectiveHtmlStyle
             )
             if (reason == null) printable += voucher else excluded += voucher to reason
         }
@@ -344,10 +411,9 @@ fun VoucherPrinterScreen(
         }
     }
 
-    // 5. Execution State Pool
+    // 5. Execution State Pool (isGeneratingAndAdding/pushedToRouter/
+    // sentSnapshot are declared with the settings state above).
     val generatedVouchersList = remember { mutableStateListOf<TempVoucher>() }
-    var isGeneratingAndAdding by remember { mutableStateOf(false) }
-    var pushedToRouter by remember { mutableStateOf(false) }
     var generationProgress by remember { mutableStateOf(0f) }
     var syncStatusText by remember { mutableStateOf<String?>(null) }
 
@@ -362,22 +428,28 @@ fun VoucherPrinterScreen(
     // never create a duplicate User Manager card or Hotspot user.
     // Reads the live StateFlow values (not a composition snapshot) so cards
     // that were just synced from the router are always part of the comparison.
-    fun occupiedUsernames(): Set<String> = when (selectedMode) {
+    fun occupiedUsernames(mode: VoucherMode): Set<String> = when (mode) {
         VoucherMode.HOTSPOT -> viewModel.hotspotUsers.value.map { it.name }
         VoucherMode.USER_MANAGER -> viewModel.userManagerUsers.value.map { it.username }
     }.filter { it.isNotBlank() }.toSet()
 
-    fun buildVoucherBatch(quantity: Int, occupied: Set<String>): List<TempVoucher> {
-        val allowedChars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ" // Easy readability, skip 0/O/1/I
+    // Builds a batch purely from explicit parameters (preview inputs or the
+    // frozen snapshot), never from live control state, so what is previewed
+    // is exactly what a later send submits (audit G03/G19).
+    fun buildVoucherBatch(
+        params: VoucherPreviewParams,
+        occupied: Set<String>
+    ): List<TempVoucher> {
+        val allowedChars = CredentialStrength.ALPHANUMERIC_POOL
         val used = occupied.toMutableSet()
-        val result = ArrayList<TempVoucher>(quantity)
-        var nextSequence = startSeqNum
-        repeat(quantity) {
-            val userStr = if (generationTypeSeq) {
+        val result = ArrayList<TempVoucher>(params.quantity)
+        var nextSequence = params.startSeqNum
+        repeat(params.quantity) {
+            val userStr = if (params.sequential) {
                 var candidate: String
                 var attempts = 0
                 do {
-                    candidate = "$prefixText${nextSequence++}"
+                    candidate = "${params.prefix}${nextSequence++}"
                     attempts++
                 } while (candidate in used && attempts < 100_000)
                 candidate
@@ -385,21 +457,26 @@ fun VoucherPrinterScreen(
                 var candidate: String
                 var attempts = 0
                 do {
-                    val randomSeq = (1..usernameLength)
+                    val randomSeq = (1..params.usernameLength)
                         .map { allowedChars[secureRandom.nextInt(allowedChars.length)] }
                         .joinToString("")
-                    candidate = "$prefixText$randomSeq"
+                    candidate = "${params.prefix}$randomSeq"
                     attempts++
                 } while (candidate in used && attempts < 100)
                 // Practically unreachable; guarantees uniqueness even if the
                 // random space is exhausted.
-                if (candidate in used) candidate = "$prefixText${UUID.randomUUID().toString().take(8)}"
+                if (candidate in used) {
+                    candidate = "${params.prefix}${UUID.randomUUID().toString().take(8)}"
+                }
                 candidate
             }
             used.add(userStr)
-            val passStr = if (matchPasswordWithUsername) userStr else {
-                val randomSeq = (1..5).map { ('0' + secureRandom.nextInt(10)) }.joinToString("")
-                randomSeq
+            // Independent password: 6 alphanumeric (30 bits), not the old
+            // 5 digits (16.6 bits) (audit G08).
+            val passStr = if (params.matchPasswordWithUsername) userStr else {
+                (1..CredentialStrength.SEPARATE_PASSWORD_LENGTH)
+                    .map { allowedChars[secureRandom.nextInt(allowedChars.length)] }
+                    .joinToString("")
             }
             result.add(
                 TempVoucher(
@@ -407,7 +484,7 @@ fun VoucherPrinterScreen(
                     password = passStr,
                     // Blank until a real profile is chosen; never an
                     // invented "default" profile (audit B03).
-                    profile = selectedProfile,
+                    profile = params.profile,
                     securityCode = UUID.randomUUID().toString().take(4).uppercase(),
                     bindOnFirstLogin = bindMacOnFirstLogin
                 )
@@ -416,15 +493,273 @@ fun VoucherPrinterScreen(
         return result
     }
 
-    LaunchedEffect(selectedMode, selectedProfile, qtyToGenerate, prefixText, usernameLength, generationTypeSeq, startSeqNum, matchPasswordWithUsername, bindMacOnFirstLogin) {
-        // Never regenerate the on-screen list mid-send: the list being sent
-        // (and later reduced to the succeeded-only printable set) must stay
-        // exactly the batch the router is receiving.
-        if (isGeneratingAndAdding) return@LaunchedEffect
-        pushedToRouter = false
+    fun currentPreviewParams(): VoucherPreviewParams = VoucherPreviewParams(
+        mode = selectedMode,
+        profile = selectedProfile,
+        quantity = qtyToGenerate.coerceIn(0, MAX_VOUCHERS_PER_BATCH),
+        prefix = prefixText,
+        sequential = generationTypeSeq,
+        usernameLength = usernameLength,
+        startSeqNum = startSeqNum,
+        matchPasswordWithUsername = matchPasswordWithUsername
+    )
+
+    // Regenerate the preview list from current inputs and record the exact
+    // parameters it was built from, so send can verify identity.
+    fun regeneratePreview(occupied: Set<String> = occupiedUsernames(selectedMode)) {
+        val params = currentPreviewParams()
         generatedVouchersList.clear()
-        val safeQty = qtyToGenerate.coerceIn(0, MAX_VOUCHERS_PER_BATCH)
-        generatedVouchersList.addAll(buildVoucherBatch(safeQty, occupiedUsernames()))
+        generatedVouchersList.addAll(buildVoucherBatch(params, occupied))
+        previewParams = params
+    }
+
+    LaunchedEffect(selectedMode, selectedProfile, qtyToGenerate, prefixText, usernameLength, generationTypeSeq, startSeqNum, matchPasswordWithUsername, bindMacOnFirstLogin, previewNonce) {
+        // Never regenerate the on-screen list while a batch snapshot exists
+        // (syncing/sending/sent): the previewed credentials are the sent
+        // ones, later reduced to the succeeded-only printable set.
+        if (controlsLocked) return@LaunchedEffect
+        pushedToRouter = false
+        regeneratePreview()
+    }
+
+    // Send entry point. Validates, requires explicit confirmation for a
+    // weak/sequential credential (audit G01/G02), freezes the full batch
+    // snapshot including the exact previewed credentials, then syncs and
+    // sends only that snapshot. If sync reveals collisions, nothing is
+    // sent: preview codes are regenerated, shown, and the operator must
+    // press send again — codes are never silently substituted (G03/G19).
+    fun startSend(confirmedWeak: Boolean) {
+        if (controlsLocked) return
+        val params = currentPreviewParams()
+        val validProfiles = if (params.mode == VoucherMode.HOTSPOT) {
+            viewModel.hotspotProfiles.value.map { it.name }
+        } else {
+            viewModel.userManagerProfiles.value.map { it.name }
+        }
+        if (params.profile.isBlank() || params.profile !in validProfiles) {
+            AppFeedback.info("اختر باقة موجودة على الراوتر أولاً؛ لن تُنشأ كروت بباقة افتراضية.", long = true)
+            return
+        }
+        if (qtyToGenerate !in 1..MAX_VOUCHERS_PER_BATCH) {
+            AppFeedback.info("أدخل عدداً من 1 إلى $MAX_VOUCHERS_PER_BATCH كرت.", long = true)
+            return
+        }
+        if (!params.prefix.matches(Regex("^[A-Za-z0-9_-]*$"))) {
+            AppFeedback.info("البادئة يجب أن تكون أحرفاً إنجليزية أو أرقاماً أو - أو _ فقط.", long = true)
+            return
+        }
+        if (!viewModel.isConnected.value) {
+            AppFeedback.info("اتصل بالراوتر أولاً قبل توليد الكروت.", long = true)
+            return
+        }
+        // The previewed credentials are the sent ones. If inputs changed
+        // faster than the preview effect, regenerate, show the new codes,
+        // and require a fresh press instead of sending unseen codes.
+        if (previewParams != params || generatedVouchersList.size != params.quantity) {
+            regeneratePreview()
+            AppFeedback.info(
+                "أُعيد توليد أكواد المعاينة لتطابق الإعدادات الحالية؛ " +
+                    "راجع الأكواد المعروضة ثم اضغط الإرسال مجدداً. لم يُرسل شيء بعد.",
+                long = true
+            )
+            return
+        }
+        if (!confirmedWeak) {
+            CredentialStrength.assessVoucher(
+                sequential = params.sequential,
+                usernameLength = params.usernameLength,
+                matchPasswordWithUsername = params.matchPasswordWithUsername
+            ).warningAr()?.let { warning ->
+                pendingWeakConfirmation = warning
+                return
+            }
+        }
+
+        val snapshot = VoucherBatchSnapshot(
+            mode = params.mode,
+            profile = params.profile,
+            price = selectedProfilePrice,
+            quantity = params.quantity,
+            prefix = params.prefix,
+            sequential = params.sequential,
+            usernameLength = params.usernameLength,
+            startSeqNum = params.startSeqNum,
+            matchPasswordWithUsername = params.matchPasswordWithUsername,
+            vouchers = generatedVouchersList.toList(),
+            htmlStyle = htmlStyle,
+            voucherStyle = voucherStyle,
+            columns = columnsCount,
+            limitPerPage = limitPerPage,
+            renderer = voucherRenderer
+        )
+        sentSnapshot = snapshot
+        pushedToRouter = false
+        isGeneratingAndAdding = true
+        generationProgress = 0.0f
+        syncStatusText = "جاري مزامنة كروت الراوتر..."
+
+        scope.launch {
+            // Always pull the current RouterOS cards first. Without this,
+            // two operators (or two devices) could generate the same
+            // usernames from a stale local cache.
+            var syncError: String? = null
+            val synced = withTimeoutOrNull(30_000L) {
+                suspendCancellableCoroutine { continuation ->
+                    viewModel.syncVoucherCards(
+                        useUserManager = snapshot.mode == VoucherMode.USER_MANAGER,
+                        onComplete = {
+                            if (continuation.isActive) continuation.resume(true)
+                        },
+                        onError = { message ->
+                            syncError = message
+                            if (continuation.isActive) continuation.resume(false)
+                        }
+                    )
+                }
+            } ?: false
+
+            if (!synced) {
+                isGeneratingAndAdding = false
+                sentSnapshot = null
+                syncStatusText = null
+                AppFeedback.error(syncError ?: "تعذرت مزامنة كروت الراوتر. لم يتم توليد أي كرت لتفادي التكرار.")
+                return@launch
+            }
+
+            // Collision check against the freshly synced router state. On
+            // any collision, send nothing: regenerate preview codes
+            // excluding occupied names, show them, and require a new press.
+            val occupied = occupiedUsernames(snapshot.mode)
+            val collisions = snapshot.vouchers.count { it.username in occupied }
+            val duplicates = snapshot.vouchers.size -
+                snapshot.vouchers.map { it.username }.toSet().size
+            if (collisions > 0 || duplicates > 0) {
+                isGeneratingAndAdding = false
+                sentSnapshot = null
+                pushedToRouter = false
+                syncStatusText = null
+                regeneratePreview(occupied)
+                AppFeedback.warning(
+                    "ظهرت $collisions أسماء موجودة أصلاً على الراوتر" +
+                        (if (duplicates > 0) " و$duplicates أسماء مكررة" else "") +
+                        "؛ لم يُرسل شيء. أُعيد توليد أكواد معاينة جديدة معروضة الآن؛ " +
+                        "راجعها ثم اضغط الإرسال مجدداً.",
+                    long = true
+                )
+                return@launch
+            }
+
+            // Parallel pool creation (same engine/journal as the batch
+            // dialog): the repository prefetches existing users + profiles
+            // once, writes the journal before the first router write, and
+            // returns ONLY the profile-linked cards. Failed cards leave the
+            // printable list so they can never be sold.
+            val journalId = if (snapshot.mode == VoucherMode.HOTSPOT) {
+                "VOUCHER-HS-${UUID.randomUUID()}"
+            } else {
+                "VOUCHER-UM-${UUID.randomUUID()}"
+            }
+            syncStatusText = "جاري إنشاء الكروت بجلسات متوازية..."
+            fun finishSend(printableNames: Set<String>, errorMessage: String?) {
+                val succeededVouchers =
+                    snapshot.vouchers.filter { it.username in printableNames }
+                generatedVouchersList.clear()
+                generatedVouchersList.addAll(succeededVouchers)
+                isGeneratingAndAdding = false
+                syncStatusText = null
+                generationProgress =
+                    if (snapshot.vouchers.isEmpty()) 0f
+                    else succeededVouchers.size.toFloat() / snapshot.vouchers.size
+                if (succeededVouchers.isNotEmpty()) {
+                    pushedToRouter = true
+                    viewModel.writeActivityLog(
+                        "توليد كروت آلي",
+                        "تمت إضافة ${succeededVouchers.size} كارت لبروفايل ${snapshot.profile}" +
+                            if (errorMessage != null) {
+                                " وفشل ${snapshot.vouchers.size - succeededVouchers.size} كارت."
+                            } else {
+                                "."
+                            }
+                    )
+                } else {
+                    // Nothing was created: unlock and show fresh preview codes.
+                    sentSnapshot = null
+                    pushedToRouter = false
+                    previewNonce++
+                }
+                when {
+                    errorMessage == null -> AppFeedback.success(
+                        "تمت إضافة ${succeededVouchers.size} كرت بنجاح."
+                    )
+                    succeededVouchers.isNotEmpty() ->
+                        AppFeedback.warning(errorMessage, long = true)
+                    else -> AppFeedback.error(errorMessage, long = true)
+                }
+            }
+            if (snapshot.mode == VoucherMode.HOTSPOT) {
+                viewModel.batchAddHotspotUsers(
+                    users = snapshot.vouchers.map { voucher ->
+                        HotspotUser(
+                            name = voucher.username,
+                            password = voucher.password,
+                            profile = voucher.profile,
+                            comment = "توليد تلقائي بالجملة"
+                        )
+                    },
+                    batchName = journalId,
+                    onSuccess = { created ->
+                        finishSend(created.map { it.name }.toSet(), null)
+                    },
+                    onError = { err, created ->
+                        finishSend(created.map { it.name }.toSet(), err)
+                    }
+                )
+            } else {
+                viewModel.batchAddUserManagerUsers(
+                    users = snapshot.vouchers.map { voucher ->
+                        UserManagerUser(
+                            username = voucher.username,
+                            password = voucher.password,
+                            profile = voucher.profile,
+                            downloadLimit = "unlimited"
+                        )
+                    },
+                    batchName = journalId,
+                    onSuccess = { created ->
+                        finishSend(created.map { it.username }.toSet(), null)
+                    },
+                    onError = { err, created ->
+                        finishSend(created.map { it.username }.toSet(), err)
+                    }
+                )
+            }
+        }
+    }
+
+    // Explicit confirmation for a weak/sequential credential (audit
+    // G01/G02): names the risk before anything is created.
+    pendingWeakConfirmation?.let { warning ->
+        AlertDialog(
+            onDismissRequest = { pendingWeakConfirmation = null },
+            title = { Text("تأكيد إعداد اعتماد ضعيف", fontWeight = FontWeight.Bold) },
+            text = { Text(warning) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingWeakConfirmation = null
+                        startSend(confirmedWeak = true)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB45309))
+                ) {
+                    Text("إنشاء رغم ذلك", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingWeakConfirmation = null }) {
+                    Text("إلغاء")
+                }
+            }
+        )
     }
 
     LazyVerticalGrid(
@@ -490,6 +825,7 @@ fun VoucherPrinterScreen(
             ) {
                 Button(
                     onClick = { selectedMode = VoucherMode.HOTSPOT },
+                    enabled = !controlsLocked,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (selectedMode == VoucherMode.HOTSPOT) Color(0xFF0061A4) else Color.Transparent,
                         contentColor = if (selectedMode == VoucherMode.HOTSPOT) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
@@ -504,6 +840,7 @@ fun VoucherPrinterScreen(
 
                 Button(
                     onClick = { selectedMode = VoucherMode.USER_MANAGER },
+                    enabled = !controlsLocked,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (selectedMode == VoucherMode.USER_MANAGER) Color(0xFF0061A4) else Color.Transparent,
                         contentColor = if (selectedMode == VoucherMode.USER_MANAGER) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
@@ -565,7 +902,7 @@ fun VoucherPrinterScreen(
                                                 if (isSelected) Color(0xFF0061A4) else Color(0xFFD2D5D8),
                                                 RoundedCornerShape(12.dp)
                                             )
-                                            .clickable { selectedProfile = profileName }
+                                            .clickable(enabled = !controlsLocked) { selectedProfile = profileName }
                                             .padding(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
                                         Text(
@@ -595,6 +932,7 @@ fun VoucherPrinterScreen(
                             supportingText = {
                                 Text("الحد الأقصى $MAX_VOUCHERS_PER_BATCH كرت في الدفعة")
                             },
+                            enabled = !controlsLocked,
                             label = { Text("عدد الكروت") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = RoundedCornerShape(12.dp),
@@ -604,6 +942,7 @@ fun VoucherPrinterScreen(
                         OutlinedTextField(
                             value = prefixText,
                             onValueChange = { prefixText = it },
+                            enabled = !controlsLocked,
                             label = { Text("بادئة الكارت (Prefix)") },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
@@ -620,10 +959,10 @@ fun VoucherPrinterScreen(
                         Column(modifier = Modifier.weight(1.0f)) {
                             Text("وضع التسمية والأرقام:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = !generationTypeSeq, onClick = { generationTypeSeq = false })
+                                RadioButton(selected = !generationTypeSeq, onClick = { generationTypeSeq = false }, enabled = !controlsLocked)
                                 Text("رموز عشوائية", style = MaterialTheme.typography.bodySmall)
                                 Spacer(modifier = Modifier.width(12.dp))
-                                RadioButton(selected = generationTypeSeq, onClick = { generationTypeSeq = true })
+                                RadioButton(selected = generationTypeSeq, onClick = { generationTypeSeq = true }, enabled = !controlsLocked)
                                 Text("تسلسلي متتالي (أرقام بداية/نهاية)", style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -638,6 +977,7 @@ fun VoucherPrinterScreen(
                             OutlinedTextField(
                                 value = if (startSeqNum == 0) "" else startSeqNum.toString(),
                                 onValueChange = { startSeqNum = it.toIntOrNull() ?: 0 },
+                                enabled = !controlsLocked,
                                 label = { Text("رقم البداية التسلسلي") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 shape = RoundedCornerShape(12.dp),
@@ -661,7 +1001,9 @@ fun VoucherPrinterScreen(
                             Slider(
                                 value = usernameLength.toFloat(),
                                 onValueChange = { usernameLength = it.toInt() },
-                                valueRange = 4f..12f,
+                                valueRange = CredentialStrength.MIN_CORE_LENGTH.toFloat()..12f,
+                                steps = 5,
+                                enabled = !controlsLocked,
                                 modifier = Modifier.padding(horizontal = 6.dp)
                             )
                             Text("$usernameLength أحرف", fontWeight = FontWeight.Bold)
@@ -675,12 +1017,63 @@ fun VoucherPrinterScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("توليد كلمة مرور مطابقة لاسم المستخدم", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                            Text("رمز دخول موحد (User = Pass) لتسهيل وتسريع تسجيل الدخول", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (matchPasswordWithUsername) {
+                                    "رمز دخول موحد (User = Pass) لتسهيل وتسريع تسجيل الدخول"
+                                } else {
+                                    "كلمة سر منفصلة ${CredentialStrength.SEPARATE_PASSWORD_LENGTH} أحرف وأرقام عشوائية لكل كرت"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Switch(
                             checked = matchPasswordWithUsername,
                             onCheckedChange = { matchPasswordWithUsername = it },
+                            enabled = !controlsLocked,
                             colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF10B981))
+                        )
+                    }
+
+                    // Credential strength (audit G01/G02): sequential naming
+                    // is named as predictable/zero-entropy here and again in
+                    // the confirmation dialog before creation.
+                    val credentialAssessment = CredentialStrength.assessVoucher(
+                        sequential = generationTypeSeq,
+                        usernameLength = usernameLength,
+                        matchPasswordWithUsername = matchPasswordWithUsername
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (credentialAssessment.requiresConfirmation) {
+                            Color(0xFFFFFBEB)
+                        } else {
+                            Color(0xFFF0FDF4)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (credentialAssessment.requiresConfirmation) {
+                                Color(0xFFFDE68A)
+                            } else {
+                                Color(0xFFBBF7D0)
+                            }
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "قوة الاعتماد التقديرية: ~" +
+                                String.format(Locale.US, "%.1f", credentialAssessment.totalBits) +
+                                " بت (الموصى به " +
+                                String.format(Locale.US, "%.0f", CredentialStrength.MIN_RECOMMENDED_BITS) +
+                                " بت على الأقل)." +
+                                (credentialAssessment.warningAr()?.let { " $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (credentialAssessment.requiresConfirmation) {
+                                Color(0xFF92400E)
+                            } else {
+                                Color(0xFF166534)
+                            },
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
 
@@ -729,24 +1122,28 @@ fun VoucherPrinterScreen(
                             title = "الأزرق الكلاسيك",
                             isSelected = designTheme == CardDesignTheme.CLASSIC_BLUE,
                             brush = Brush.linearGradient(listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364))),
+                            enabled = !controlsLocked,
                             onClick = { designTheme = CardDesignTheme.CLASSIC_BLUE }
                         )
                         PresetDesignItem(
                             title = "الذهبي الملكي",
                             isSelected = designTheme == CardDesignTheme.ROYAL_GOLD,
                             brush = Brush.linearGradient(listOf(Color(0xFF1F1C18), Color(0xFF8E0E00), Color(0xFF1F1C18))),
+                            enabled = !controlsLocked,
                             onClick = { designTheme = CardDesignTheme.ROYAL_GOLD }
                         )
                         PresetDesignItem(
                             title = "البنفسجي اللامع",
                             isSelected = designTheme == CardDesignTheme.SHINY_PURPLE,
                             brush = Brush.linearGradient(listOf(Color(0xFF3F2B96), Color(0xFFA8C0FF))),
+                            enabled = !controlsLocked,
                             onClick = { designTheme = CardDesignTheme.SHINY_PURPLE }
                         )
                         PresetDesignItem(
                             title = "الناصع الأبيض",
                             isSelected = designTheme == CardDesignTheme.MINIMAL_WHITE,
                             brush = Brush.linearGradient(listOf(Color(0xFFE2E8F0), Color(0xFFF8FAFC))),
+                            enabled = !controlsLocked,
                             onClick = { designTheme = CardDesignTheme.MINIMAL_WHITE }
                         )
                     }
@@ -763,7 +1160,7 @@ fun VoucherPrinterScreen(
                                 )
                             )
                         },
-                        enabled = !importingBg,
+                        enabled = !importingBg && !controlsLocked,
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2F1FF), contentColor = Color(0xFF0061A4)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -802,6 +1199,7 @@ fun VoucherPrinterScreen(
                                 modifier = Modifier.width(130.dp)
                             )
                             Slider(
+                                enabled = !controlsLocked,
                                 value = bgOverlay,
                                 onValueChange = {
                                     bgOverlay = it
@@ -816,6 +1214,7 @@ fun VoucherPrinterScreen(
                             )
                         }
                         OutlinedButton(
+                            enabled = !controlsLocked,
                             onClick = {
                                 backgroundStore.remove()
                                 scope.launch { refreshBackground() }
@@ -849,14 +1248,14 @@ fun VoucherPrinterScreen(
                     val previewSample = generatedVouchersList.firstOrNull()
                         ?: TempVoucher(
                             "NETCRAFT-101",
-                            if (matchPasswordWithUsername) "NETCRAFT-101" else "653412",
+                            if (matchPasswordWithUsername) "NETCRAFT-101" else "K7M4Q9",
                             selectedProfile, "", false
                         )
                     // A credential too long to fit whole is refused with a
                     // visible reason instead of crashing the preview or
                     // printing clipped (audit B04).
                     val previewFitError = VoucherHtmlTemplate.credentialFitError(
-                        htmlCards(listOf(previewSample)).first(), htmlStyle
+                        htmlCards(listOf(previewSample)).first(), effectiveHtmlStyle
                     )
                     if (previewFitError != null) {
                         Text(
@@ -864,11 +1263,11 @@ fun VoucherPrinterScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
-                    } else if (voucherRenderer == VoucherRenderer.HTML) {
+                    } else if (effectiveRenderer == VoucherRenderer.HTML) {
                         // Same template/markup as sheet, print and PDF.
-                        val singleHtml = remember(previewSample, htmlStyle, selectedProfile, selectedProfilePrice) {
+                        val singleHtml = remember(previewSample, effectiveHtmlStyle, effectivePrice) {
                             VoucherHtmlTemplate.renderSingleCard(
-                                htmlCards(listOf(previewSample)).first(), htmlStyle
+                                htmlCards(listOf(previewSample)).first(), effectiveHtmlStyle
                             )
                         }
                         VoucherHtmlPreview(
@@ -879,8 +1278,8 @@ fun VoucherPrinterScreen(
                                 .clip(RoundedCornerShape(16.dp))
                         )
                     } else {
-                        val livePreviewBitmap = remember(previewSample, voucherStyle) {
-                            VoucherPrintRenderer.renderCardBitmap(previewSample, voucherStyle)
+                        val livePreviewBitmap = remember(previewSample, effectiveVoucherStyle) {
+                            VoucherPrintRenderer.renderCardBitmap(previewSample, effectiveVoucherStyle)
                         }
                         Image(
                             bitmap = livePreviewBitmap.asImageBitmap(),
@@ -910,17 +1309,17 @@ fun VoucherPrinterScreen(
                                 Text("تعديل محاذاة اسم المستخدم (User):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("أفقي X (يمين/يسار)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
-                                    Slider(value = usernameX, onValueChange = { usernameX = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
+                                    Slider(enabled = !controlsLocked, value = usernameX, onValueChange = { usernameX = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
                                     Text(String.format(Locale.US, "%.0f%%", usernameX*100), style = MaterialTheme.typography.labelSmall)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("رأسي Y (أعلى/أسفل)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
-                                    Slider(value = usernameY, onValueChange = { usernameY = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
+                                    Slider(enabled = !controlsLocked, value = usernameY, onValueChange = { usernameY = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
                                     Text(String.format(Locale.US, "%.0f%%", usernameY*100), style = MaterialTheme.typography.labelSmall)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("حجم الخط (Size)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
-                                    Slider(value = usernameFontSize.toFloat(), onValueChange = { usernameFontSize = it.toInt() }, valueRange = 8f..24f, modifier = Modifier.weight(1f))
+                                    Slider(enabled = !controlsLocked, value = usernameFontSize.toFloat(), onValueChange = { usernameFontSize = it.toInt() }, valueRange = 8f..24f, modifier = Modifier.weight(1f))
                                     Text("$usernameFontSize sp", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
@@ -942,17 +1341,17 @@ fun VoucherPrinterScreen(
                                     Text("تعديل محاذاة كلمة المرور (Password):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("أفقي X (يمين/يسار)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
-                                        Slider(value = passwordX, onValueChange = { passwordX = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
+                                        Slider(enabled = !controlsLocked, value = passwordX, onValueChange = { passwordX = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
                                         Text(String.format(Locale.US, "%.0f%%", passwordX*100), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("رأسي Y (أعلى/أسفل)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
-                                        Slider(value = passwordY, onValueChange = { passwordY = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
+                                        Slider(enabled = !controlsLocked, value = passwordY, onValueChange = { passwordY = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
                                         Text(String.format(Locale.US, "%.0f%%", passwordY*100), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("حجم الخط (Size)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
-                                        Slider(value = passwordFontSize.toFloat(), onValueChange = { passwordFontSize = it.toInt() }, valueRange = 8f..24f, modifier = Modifier.weight(1f))
+                                        Slider(enabled = !controlsLocked, value = passwordFontSize.toFloat(), onValueChange = { passwordFontSize = it.toInt() }, valueRange = 8f..24f, modifier = Modifier.weight(1f))
                                         Text("$passwordFontSize sp", style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
@@ -965,12 +1364,12 @@ fun VoucherPrinterScreen(
                                 Text("تعديل محاذاة نص الباقة والبيانات الإضافية:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("أفقي X", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
-                                    Slider(value = detailsX, onValueChange = { detailsX = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
+                                    Slider(enabled = !controlsLocked, value = detailsX, onValueChange = { detailsX = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
                                     Text(String.format(Locale.US, "%.0f%%", detailsX*100), style = MaterialTheme.typography.labelSmall)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("رأسي Y", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
-                                    Slider(value = detailsY, onValueChange = { detailsY = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
+                                    Slider(enabled = !controlsLocked, value = detailsY, onValueChange = { detailsY = it }, valueRange = 0.1f..0.9f, modifier = Modifier.weight(1f))
                                     Text(String.format(Locale.US, "%.0f%%", detailsY*100), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
@@ -989,7 +1388,7 @@ fun VoucherPrinterScreen(
                                             if (textDesignColor == c) Color(0xFF0061A4) else Color.Transparent,
                                             CircleShape
                                         )
-                                        .clickable { textDesignColor = c }
+                                        .clickable(enabled = !controlsLocked) { textDesignColor = c }
                                 )
                             }
                         }
@@ -1023,6 +1422,7 @@ fun VoucherPrinterScreen(
                                 listOf(1, 2, 3, 4, 5).forEach { cols ->
                                     Button(
                                         onClick = { columnsCount = cols },
+                                        enabled = !controlsLocked,
                                         shape = RoundedCornerShape(8.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = if (columnsCount == cols) Color(0xFF0061A4) else Color(0xFFE2E8F0),
@@ -1045,6 +1445,7 @@ fun VoucherPrinterScreen(
                     ) {
                         Text("الحد الأقصى للكروت في الصفحة الواحدة:", style = MaterialTheme.typography.bodyMedium)
                         Slider(
+                            enabled = !controlsLocked,
                             value = limitPerPage.toFloat(),
                             onValueChange = { limitPerPage = it.toInt() },
                             valueRange = 4f..40f,
@@ -1054,7 +1455,8 @@ fun VoucherPrinterScreen(
                     }
 
                     // Display warning if columns and cards count is suboptimal
-                    val requiredPages = CardPrintLayout.computeVoucherSheet(columnsCount, limitPerPage).pageCount(qtyToGenerate)
+                    val requiredPages = CardPrintLayout.computeVoucherSheet(effectiveColumns, effectiveLimitPerPage)
+                        .pageCount(sentSnapshot?.quantity ?: qtyToGenerate)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1065,7 +1467,7 @@ fun VoucherPrinterScreen(
                     ) {
                         Icon(Icons.Filled.Info, contentDescription = null, tint = Color(0xFF0061A4))
                         Text(
-                            text = "تحليل كروكي: سوف يتم توليد $qtyToGenerate بطاقة موزعة على $requiredPages صفحة طباعة (بمعدل $limitPerPage كرت بالصفحة بتنسيق $columnsCount أعمدة متناسقة).",
+                            text = "تحليل كروكي: سوف يتم توليد ${sentSnapshot?.quantity ?: qtyToGenerate} بطاقة موزعة على $requiredPages صفحة طباعة (بمعدل $effectiveLimitPerPage كرت بالصفحة بتنسيق $effectiveColumns أعمدة متناسقة).",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF00497E)
                         )
@@ -1090,7 +1492,7 @@ fun VoucherPrinterScreen(
 
                 ParallelSessionSelector(
                     sessions = parallelSessions,
-                    enabled = !isGeneratingAndAdding,
+                    enabled = !controlsLocked,
                     onSessionsChange = { viewModel.setParallelVoucherSessions(it) }
                 )
                 if (isGeneratingAndAdding) {
@@ -1100,180 +1502,36 @@ fun VoucherPrinterScreen(
                     )
                 }
 
+                // Frozen batch: controls stay locked so the sent batch keeps
+                // its profile/price/template/credentials; a new batch is an
+                // explicit action that regenerates preview codes.
+                sentSnapshot?.let { snapshot ->
+                    Text(
+                        text = "الدفعة مجمّدة كما أُرسلت: ${snapshot.quantity} كرت، باقة " +
+                            "\"${snapshot.profile}\"، والأكواد المعروضة هي المرسلة نفسها. " +
+                            "الضوابط مقفلة حتى تبدأ دفعة جديدة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!isGeneratingAndAdding) {
+                        OutlinedButton(
+                            onClick = {
+                                sentSnapshot = null
+                                pushedToRouter = false
+                                previewNonce++
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("بدء دفعة جديدة (فتح الضوابط وتوليد أكواد معاينة جديدة)")
+                        }
+                    }
+                }
+
                 // Generate and append to server button
                 Button(
-                    onClick = {
-                        // A new send invalidates the previous batch's
-                        // printability immediately: until THIS batch finishes,
-                        // the on-screen list holds cards the router has not
-                        // accepted yet and must not be printable.
-                        pushedToRouter = false
-                        isGeneratingAndAdding = true
-                        generationProgress = 0.0f
-                        syncStatusText = "جاري مزامنة كروت الراوتر..."
-                        // Freeze mode/profile for the whole send; live
-                        // controls must not relabel the journal or the log.
-                        val sendMode = selectedMode
-                        val sendProfile = selectedProfile
-                        scope.launch {
-                            val validProfiles = if (sendMode == VoucherMode.HOTSPOT) {
-                                viewModel.hotspotProfiles.value.map { it.name }
-                            } else {
-                                viewModel.userManagerProfiles.value.map { it.name }
-                            }
-                            if (sendProfile.isBlank() || sendProfile !in validProfiles) {
-                                isGeneratingAndAdding = false
-                                syncStatusText = null
-                                AppFeedback.info("اختر باقة موجودة على الراوتر أولاً؛ لن تُنشأ كروت بباقة افتراضية.", long = true)
-                                return@launch
-                            }
-                            if (qtyToGenerate !in 1..MAX_VOUCHERS_PER_BATCH) {
-                                isGeneratingAndAdding = false
-                                syncStatusText = null
-                                AppFeedback.info("أدخل عدداً من 1 إلى $MAX_VOUCHERS_PER_BATCH كرت.", long = true)
-                                return@launch
-                            }
-                            if (!prefixText.matches(Regex("^[A-Za-z0-9_-]*$"))) {
-                                isGeneratingAndAdding = false
-                                syncStatusText = null
-                                AppFeedback.info("البادئة يجب أن تكون أحرفاً إنجليزية أو أرقاماً أو - أو _ فقط.", long = true)
-                                return@launch
-                            }
-                            if (!viewModel.isConnected.value) {
-                                isGeneratingAndAdding = false
-                                syncStatusText = null
-                                AppFeedback.info("اتصل بالراوتر أولاً قبل توليد الكروت.", long = true)
-                                return@launch
-                            }
-
-                            // Always pull the current RouterOS cards first. Without
-                            // this, two operators (or two devices) could generate
-                            // the same usernames from a stale local cache.
-                            var syncError: String? = null
-                            val synced = withTimeoutOrNull(30_000L) {
-                                suspendCancellableCoroutine { continuation ->
-                                    // Card-only sync: one router call and an
-                                    // incremental Room write, so generation starts
-                                    // quickly instead of re-syncing the whole DB.
-                                    viewModel.syncVoucherCards(
-                                        useUserManager = sendMode == VoucherMode.USER_MANAGER,
-                                        onComplete = {
-                                            if (continuation.isActive) continuation.resume(true)
-                                        },
-                                        onError = { message ->
-                                            syncError = message
-                                            if (continuation.isActive) continuation.resume(false)
-                                        }
-                                    )
-                                }
-                            } ?: false
-
-                            if (!synced) {
-                                isGeneratingAndAdding = false
-                                syncStatusText = null
-                                AppFeedback.error(syncError ?: "تعذرت مزامنة كروت الراوتر. لم يتم توليد أي كرت لتفادي التكرار.")
-                                return@launch
-                            }
-
-                            syncStatusText = "جاري توليد أسماء غير مكررة..."
-                            val freshBatch = buildVoucherBatch(
-                                qtyToGenerate.coerceIn(0, MAX_VOUCHERS_PER_BATCH),
-                                occupiedUsernames()
-                            )
-                            // Keep the on-screen cards identical to what is about
-                            // to be sent (and later printed).
-                            generatedVouchersList.clear()
-                            generatedVouchersList.addAll(freshBatch)
-                            val generatedUsers = freshBatch
-                            syncStatusText = null
-                            if (generatedUsers.isEmpty()) {
-                                isGeneratingAndAdding = false
-                                return@launch
-                            }
-
-                            // Parallel pool creation (same engine/journal as the
-                            // batch dialog): the repository prefetches existing
-                            // users + profiles once, writes the journal before
-                            // the first router write, and returns ONLY the
-                            // profile-linked cards. Failed cards leave the
-                            // printable list so they can never be sold.
-                            val journalId = if (sendMode == VoucherMode.HOTSPOT) {
-                                "VOUCHER-HS-${UUID.randomUUID()}"
-                            } else {
-                                "VOUCHER-UM-${UUID.randomUUID()}"
-                            }
-                            syncStatusText = "جاري إنشاء الكروت بجلسات متوازية..."
-                            fun finishSend(printableNames: Set<String>, errorMessage: String?) {
-                                val succeededVouchers =
-                                    generatedUsers.filter { it.username in printableNames }
-                                generatedVouchersList.clear()
-                                generatedVouchersList.addAll(succeededVouchers)
-                                isGeneratingAndAdding = false
-                                syncStatusText = null
-                                generationProgress =
-                                    if (generatedUsers.isEmpty()) 0f
-                                    else succeededVouchers.size.toFloat() / generatedUsers.size
-                                if (succeededVouchers.isNotEmpty()) {
-                                    pushedToRouter = true
-                                    viewModel.writeActivityLog(
-                                        "توليد كروت آلي",
-                                        "تمت إضافة ${succeededVouchers.size} كارت لبروفايل $sendProfile" +
-                                            if (errorMessage != null) {
-                                                " وفشل ${generatedUsers.size - succeededVouchers.size} كارت."
-                                            } else {
-                                                "."
-                                            }
-                                    )
-                                }
-                                when {
-                                    errorMessage == null -> AppFeedback.success(
-                                        "تمت إضافة ${succeededVouchers.size} كرت بنجاح."
-                                    )
-                                    succeededVouchers.isNotEmpty() ->
-                                        AppFeedback.warning(errorMessage, long = true)
-                                    else -> AppFeedback.error(errorMessage, long = true)
-                                }
-                            }
-                            if (sendMode == VoucherMode.HOTSPOT) {
-                                viewModel.batchAddHotspotUsers(
-                                    users = generatedUsers.map { voucher ->
-                                        HotspotUser(
-                                            name = voucher.username,
-                                            password = voucher.password,
-                                            profile = voucher.profile,
-                                            comment = "توليد تلقائي بالجملة"
-                                        )
-                                    },
-                                    batchName = journalId,
-                                    onSuccess = { created ->
-                                        finishSend(created.map { it.name }.toSet(), null)
-                                    },
-                                    onError = { err, created ->
-                                        finishSend(created.map { it.name }.toSet(), err)
-                                    }
-                                )
-                            } else {
-                                viewModel.batchAddUserManagerUsers(
-                                    users = generatedUsers.map { voucher ->
-                                        UserManagerUser(
-                                            username = voucher.username,
-                                            password = voucher.password,
-                                            profile = voucher.profile,
-                                            downloadLimit = "unlimited"
-                                        )
-                                    },
-                                    batchName = journalId,
-                                    onSuccess = { created ->
-                                        finishSend(created.map { it.username }.toSet(), null)
-                                    },
-                                    onError = { err, created ->
-                                        finishSend(created.map { it.username }.toSet(), err)
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    enabled = !isGeneratingAndAdding && generatedVouchersList.isNotEmpty(),
+                    onClick = { startSend(confirmedWeak = false) },
+                    enabled = !controlsLocked && generatedVouchersList.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981), contentColor = Color.White),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
@@ -1309,6 +1567,7 @@ fun VoucherPrinterScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
+                            enabled = !controlsLocked,
                             onClick = {
                                 voucherRenderer = VoucherRenderer.HTML
                                 backgroundStore.setRenderer(VoucherRenderer.HTML)
@@ -1331,6 +1590,7 @@ fun VoucherPrinterScreen(
                             Text("HTML (الافتراضي)", fontWeight = FontWeight.Bold)
                         }
                         Button(
+                            enabled = !controlsLocked,
                             onClick = {
                                 voucherRenderer = VoucherRenderer.CANVAS
                                 backgroundStore.setRenderer(VoucherRenderer.CANVAS)
@@ -1354,7 +1614,7 @@ fun VoucherPrinterScreen(
                         }
                     }
                     Text(
-                        if (voucherRenderer == VoucherRenderer.HTML) {
+                        if (effectiveRenderer == VoucherRenderer.HTML) {
                             "قالب HTML واحد للمعاينة وPDF والطباعة بخط Cairo، دون JavaScript. " +
                                 "الدفعات الكبيرة تُعالج أجزاءً متتابعة (حتى " +
                                 "${VoucherHtmlTemplate.MAX_PAGES_PER_DOCUMENT} صفحات في الجزء) لحماية الذاكرة."
@@ -1399,7 +1659,7 @@ fun VoucherPrinterScreen(
                                     excludedSummary(excluded) + ".",
                                 long = true
                             )
-                        } else if (voucherRenderer == VoucherRenderer.HTML) {
+                        } else if (effectiveRenderer == VoucherRenderer.HTML) {
                             if (excluded.isNotEmpty()) {
                                 AppFeedback.warning(
                                     "استُبعد ${excluded.size} كرت من الطباعة: " +
@@ -1410,7 +1670,7 @@ fun VoucherPrinterScreen(
                             VoucherHtmlPrinter.print(
                                 context = context,
                                 cards = htmlCards(printable),
-                                style = htmlStyle,
+                                style = effectiveHtmlStyle,
                                 jobName = "NetCraft Cards",
                                 onNotice = { AppFeedback.info(it, long = true) },
                                 onError = { AppFeedback.error(it, long = true) }
@@ -1426,9 +1686,9 @@ fun VoucherPrinterScreen(
                             val printerHelper = VoucherPDFPrinter(
                                 context = context,
                                 vouchers = printable,
-                                style = voucherStyle,
-                                cols = columnsCount,
-                                cardsPerPage = limitPerPage
+                                style = effectiveVoucherStyle,
+                                cols = effectiveColumns,
+                                cardsPerPage = effectiveLimitPerPage
                             )
                             printerHelper.startPrintFlow()
                         }
@@ -1448,7 +1708,7 @@ fun VoucherPrinterScreen(
                 // Direct PDF export to Downloads (HTML path): sequential
                 // parts with progress/cancellation, unique file names, then
                 // open/share. Canvas keeps the print dialog's save-as-PDF.
-                if (voucherRenderer == VoucherRenderer.HTML) {
+                if (effectiveRenderer == VoucherRenderer.HTML) {
                     OutlinedButton(
                         onClick = {
                             val (printable, excluded) =
@@ -1470,7 +1730,7 @@ fun VoucherPrinterScreen(
                                     )
                                 }
                                 val cardsSnapshot = htmlCards(printable)
-                                val styleSnapshot = htmlStyle
+                                val styleSnapshot = effectiveHtmlStyle
                                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
                                     .format(Date())
                                 exportProgress = 0 to 1
@@ -1682,7 +1942,7 @@ fun VoucherPrinterScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                             )
                         }
-                    } else if (voucherRenderer == VoucherRenderer.HTML) {
+                    } else if (effectiveRenderer == VoucherRenderer.HTML) {
                         // HTML sheet preview: first printed page only, from
                         // the same template as print/PDF (one WebView bounds
                         // memory; every page still prints/exports). Only
@@ -1691,7 +1951,7 @@ fun VoucherPrinterScreen(
                         val printableSheet =
                             partitionPrintable(generatedVouchersList.toList()).first
                         val totalPages = VoucherHtmlTemplate.pageCount(
-                            printableSheet.size, limitPerPage
+                            printableSheet.size, effectiveLimitPerPage
                         )
                         Text(
                             "معاينة الصفحة الأولى من $totalPages بمحرك HTML " +
@@ -1701,11 +1961,10 @@ fun VoucherPrinterScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         val sheetHtml = remember(
-                            printableSheet, htmlStyle,
-                            selectedProfile, selectedProfilePrice
+                            printableSheet, effectiveHtmlStyle, effectivePrice
                         ) {
                             VoucherHtmlTemplate.renderSheetPage(
-                                htmlCards(printableSheet), htmlStyle
+                                htmlCards(printableSheet), effectiveHtmlStyle
                             )
                         }
                         VoucherHtmlPreview(
@@ -1740,7 +1999,7 @@ fun VoucherPrinterScreen(
                         // Whole-sheet preview bitmaps from the same renderer
                         // and layout as the print job (A4, points): what is
                         // shown here is what prints, card for card.
-                        val sheetLayout = CardPrintLayout.computeVoucherSheet(columnsCount, limitPerPage)
+                        val sheetLayout = CardPrintLayout.computeVoucherSheet(effectiveColumns, effectiveLimitPerPage)
                         val pages = previewVouchers.chunked(sheetLayout.cardsPerPage)
                         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
                             pages.forEachIndexed { p, pageVouchers ->
@@ -1773,12 +2032,12 @@ fun VoucherPrinterScreen(
 
                                     HorizontalDivider(color = Color(0xFFEDF2F7))
 
-                                    val pageBitmap = remember(pageVouchers, columnsCount, limitPerPage, voucherStyle) {
+                                    val pageBitmap = remember(pageVouchers, effectiveColumns, effectiveLimitPerPage, effectiveVoucherStyle) {
                                         VoucherPrintRenderer.renderPageBitmap(
                                             vouchers = pageVouchers,
-                                            columns = columnsCount,
-                                            cardsPerPageLimit = limitPerPage,
-                                            style = voucherStyle
+                                            columns = effectiveColumns,
+                                            cardsPerPageLimit = effectiveLimitPerPage,
+                                            style = effectiveVoucherStyle
                                         )
                                     }
                                     Image(
@@ -1859,6 +2118,7 @@ fun PresetDesignItem(
     title: String,
     isSelected: Boolean,
     brush: Brush,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Box(
@@ -1871,7 +2131,7 @@ fun PresetDesignItem(
                 color = if (isSelected) Color(0xFF60A5FA) else Color.White.copy(alpha = 0.2f),
                 shape = RoundedCornerShape(10.dp)
             )
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .padding(8.dp),
         contentAlignment = Alignment.BottomCenter
     ) {

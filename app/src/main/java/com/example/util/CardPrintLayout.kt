@@ -82,7 +82,18 @@ object CardPrintLayout {
         MARGIN_REDUCED,
 
         /** Card spacing left no room for the cards and was reduced. */
-        SPACING_REDUCED
+        SPACING_REDUCED,
+
+        /**
+         * The resolved card is below the readable warn size
+         * ([VoucherPrintPolicy.WARN_CARD_WIDTH_MM] x
+         * [VoucherPrintPolicy.WARN_CARD_HEIGHT_MM]): extreme grids such
+         * as 1x40 or 12x40 otherwise produced millimetre-scale cards
+         * with no warning at all (audit P-18). The layout is still
+         * honoured; callers must surface the warning before printing,
+         * and the voucher path refuses cards below the hard minimum.
+         */
+        CARD_TOO_SMALL
     }
 
     data class RectPt(
@@ -228,6 +239,10 @@ object CardPrintLayout {
             }
         }
 
+        if (VoucherPrintPolicy.cardBelowWarnSize(cardW / PT_PER_MM, cardH / PT_PER_MM)) {
+            warnings += LayoutWarning.CARD_TOO_SMALL
+        }
+
         return Layout(
             pageWidthPt = pageW,
             pageHeightPt = pageH,
@@ -327,7 +342,15 @@ object CardPrintLayout {
             originYPt = marginY + (cellH - cardH) / 2f,
             stepXPt = cellW,
             stepYPt = cellH,
-            warnings = if (cols != columns) listOf(LayoutWarning.GRID_CLAMPED) else emptyList()
+            warnings = buildList {
+                if (cols != columns) add(LayoutWarning.GRID_CLAMPED)
+                if (VoucherPrintPolicy.cardBelowWarnSize(
+                        cardW / PT_PER_MM, cardH / PT_PER_MM
+                    )
+                ) {
+                    add(LayoutWarning.CARD_TOO_SMALL)
+                }
+            }
         )
     }
 

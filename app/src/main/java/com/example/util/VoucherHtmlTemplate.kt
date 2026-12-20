@@ -72,6 +72,22 @@ object VoucherHtmlTemplate {
     /** Lines a wrapped credential may occupy before it is refused. */
     const val MAX_CREDENTIAL_LINES: Int = 2
 
+    /** Smallest details (package + price) font; below it the line wraps. */
+    const val MIN_DETAILS_FONT_PT: Float = 5f
+
+    /** Lines a wrapped details line may occupy before it is refused. */
+    const val MAX_DETAILS_LINES: Int = 2
+
+    /**
+     * Conservative average advance width (fraction of font size) for the
+     * Arabic details line in Cairo. Used only to size the font from the
+     * text length; the CSS additionally wraps, so a wider-than-estimated
+     * face wraps to a second line instead of ellipsising the package
+     * name away (audit F2: a long Arabic package made the whole
+     * details line disappear).
+     */
+    private const val DETAILS_ADVANCE_EM: Float = 0.62f
+
     /**
      * Conservative monospace advance width as a fraction of the font size
      * (typical monospace is 0.6em; bold faces can be wider). Used only to
@@ -238,10 +254,10 @@ object VoucherHtmlTemplate {
         password.isNotBlank() && password != username
 
     /**
-     * Width (pt) a centre-anchored credential line may occupy without
+     * Width (pt) a centre-anchored line may occupy without
      * crossing either card edge, given its anchor fraction [xFraction].
      */
-    private fun credentialAvailableWidthPt(style: Style, xFraction: Float): Float {
+    private fun anchoredAvailableWidthPt(style: Style, xFraction: Float): Float {
         val cardWidthPt = layout(style).cardWidthPt
         val x = xFraction.coerceIn(0f, 1f)
         // 97% of the card at the centre anchor, less when the operator
@@ -281,7 +297,7 @@ object VoucherHtmlTemplate {
     fun credentialFitError(card: Card, style: Style): String? {
         val userTextLength = "U: ".length + card.username.length
         if (userTextLength >
-            minFontCharsPerLine(credentialAvailableWidthPt(style, style.xUser)) *
+            minFontCharsPerLine(anchoredAvailableWidthPt(style, style.xUser)) *
             MAX_CREDENTIAL_LINES
         ) {
             return "اسم المستخدم «${card.username}» طويل جداً (${card.username.length} حرفاً) " +
@@ -290,7 +306,7 @@ object VoucherHtmlTemplate {
         if (shouldShowPassword(card.username, card.password)) {
             val passTextLength = "P: ".length + card.password.length
             if (passTextLength >
-                minFontCharsPerLine(credentialAvailableWidthPt(style, style.xPass)) *
+                minFontCharsPerLine(anchoredAvailableWidthPt(style, style.xPass)) *
                 MAX_CREDENTIAL_LINES
             ) {
                 return "كلمة مرور الكرت «${card.username}» طويلة جداً " +
@@ -300,6 +316,84 @@ object VoucherHtmlTemplate {
         }
         return null
     }
+
+    /** The details line exactly as printed: package + price, one source. */
+    fun detailsLineText(card: Card): String =
+        "باقة: ${card.profile} | السعر: ${card.priceText}"
+
+    /**
+     * Font size (pt) for the details line of [textLength] characters:
+     * the style size shrunk so the whole line fits [availableWidthPt],
+     * never below [MIN_DETAILS_FONT_PT]. Below that floor the CSS wraps
+     * the line instead of shrinking further or ellipsising it.
+     */
+    fun detailsFontSizePt(
+        textLength: Int,
+        baseSizePt: Float,
+        availableWidthPt: Float
+    ): Float {
+        val chars = textLength.coerceAtLeast(1)
+        val fitting = availableWidthPt / (chars * DETAILS_ADVANCE_EM)
+        return minOf(baseSizePt.coerceIn(4f, 40f), fitting)
+            .coerceAtLeast(MIN_DETAILS_FONT_PT)
+    }
+
+    /**
+     * Explicit refusal when the package/price line is too long to print
+     * whole within [MAX_DETAILS_LINES] lines at the minimum readable
+     * font, or null when it fits (shrunk and/or wrapped). A long Arabic
+     * package name must never silently vanish from the printed card.
+     */
+    fun detailsFitError(card: Card, style: Style): String? {
+        val availableWidthPt = anchoredAvailableWidthPt(style, style.xDetails)
+        val charsPerLine = (availableWidthPt /
+            (MIN_DETAILS_FONT_PT * DETAILS_ADVANCE_EM)).toInt().coerceAtLeast(1)
+        val textLength = detailsLineText(card).length
+        return if (textLength > charsPerLine * MAX_DETAILS_LINES) {
+            "اسم الباقة «${card.profile}» طويل جداً (${card.profile.length} حرفاً) " +
+                "ولا يتسع سطر الباقة والسعر على الكرت بخط مقروء؛ لن يُطبع مختفياً."
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Pre-print warning for an extreme grid (e.g. 1 column x 40 cards
+     * resolves to a ~4.5x3mm card), or null for a readable card size.
+     * Below the hard minimum the card is also refused by
+     * [unprintableReason]; between the tiers this warning is what the
+     * operator must see before printing (audit P-18).
+     */
+    fun gridWarning(style: Style): String? {
+        val layout = layout(style)
+        return VoucherPrintPolicy.cardSizeWarning(
+            layout.cardWidthPt / CardPrintLayout.PT_PER_MM,
+            layout.cardHeightPt / CardPrintLayout.PT_PER_MM
+        )
+    }
+
+    /** True when the grid resolves below the hard readable card minimum. */
+    fun gridBelowHardMinimum(style: Style): Boolean {
+        val layout = layout(style)
+        return VoucherPrintPolicy.cardBelowHardMinimum(
+            layout.cardWidthPt / CardPrintLayout.PT_PER_MM,
+            layout.cardHeightPt / CardPrintLayout.PT_PER_MM
+        )
+    }
+
+    /**
+     * The credential ink that will actually print for [style]: the
+     * requested colour, auto-corrected only when it is unreadable on a
+     * uniformly light/dark gradient (Minimal White with the default
+     * white ink printed invisible, audit P-08). The Canvas fallback
+     * applies the same rule via [VoucherPrintPolicy.readableInkArgb].
+     */
+    fun effectiveInkColor(style: Style): String =
+        VoucherPrintPolicy.readableInkHex(
+            safeColor(style.textColor, "#FFFFFF"),
+            style.gradientColors.map { safeColor(it, "#203A43") },
+            hasBackgroundImage = safeBackgroundDataUri(style.backgroundDataUri) != null
+        )
 
     /**
      * Why [card] must be excluded from a print/export list, or null when
@@ -311,7 +405,11 @@ object VoucherHtmlTemplate {
         card.username.isBlank() -> "اسم مستخدم فارغ"
         card.password.isBlank() -> "كلمة مرور فارغة/غير معروفة"
         card.profile.isBlank() -> "باقة غير معروفة"
-        else -> credentialFitError(card, style)
+        // Extreme grid: refuse before print in BOTH engines (the screen
+        // gates Canvas and HTML through this same check) instead of
+        // printing a millimetre-scale unreadable card (audit P-18).
+        gridBelowHardMinimum(style) -> gridWarning(style)
+        else -> credentialFitError(card, style) ?: detailsFitError(card, style)
     }
 
     private fun credentialLine(
@@ -322,7 +420,7 @@ object VoucherHtmlTemplate {
         style: Style,
         xFraction: Float
     ): String {
-        val availableWidthPt = credentialAvailableWidthPt(style, xFraction)
+        val availableWidthPt = anchoredAvailableWidthPt(style, xFraction)
         val fontPt = credentialFontSizePt(
             textLength = prefix.length + value.length,
             baseSizePt = baseSizePt,
@@ -360,11 +458,23 @@ object VoucherHtmlTemplate {
         } else {
             ""
         }
+        // Details line: font shrunk by length and box width pinned to
+        // the anchored width, exactly like a credential line, so a long
+        // Arabic package wraps visibly instead of ellipsising away.
+        val detailsWidthPt = anchoredAvailableWidthPt(style, style.xDetails)
+        val detailsFontPt = detailsFontSizePt(
+            textLength = detailsLineText(card).length,
+            baseSizePt = style.sizeDetailsPt,
+            availableWidthPt = detailsWidthPt
+        )
+        val detailsStyle = "font-size: " +
+            String.format(Locale.US, "%.2fpt", detailsFontPt) +
+            "; width: " + String.format(Locale.US, "%.2fpt", detailsWidthPt)
         return """<div class="card">
       <div class="shade"></div>
       <div class="brand">${escapeHtml(style.brand)}</div>
       $userLine$passLine
-      <div class="details">باقة: ${escapeHtml(card.profile)} | السعر: ${escapeHtml(card.priceText)}</div>
+      <div class="details" style="$detailsStyle">${escapeHtml(detailsLineText(card))}</div>
     </div>"""
     }
 
@@ -401,7 +511,8 @@ $body
         val background = safeBackgroundDataUri(style.backgroundDataUri)
         val bgImage = if (background != null) "url(\"$background\")" else "none"
         val shade = if (background != null) {
-            style.overlayOpacity.coerceIn(0f, 0.85f)
+            // NaN-safe clamp: a NaN slider value must not corrupt the CSS.
+            VoucherPrintPolicy.clampOverlayOpacity(style.overlayOpacity)
         } else {
             0f
         }
@@ -427,9 +538,13 @@ $body
   --bg3: ${gradient.last()};
   --bg-image: $bgImage;
   --shade: ${String.format(Locale.US, "%.2f", shade)};
-  --ink: ${safeColor(style.textColor, "#FFFFFF")};
-  --brand-ink: ${safeColor(style.brandColor, "#FFFFFF")};
-  --details-ink: ${safeColor(style.detailsColor, "#FFFFFF")};
+  --ink: ${effectiveInkColor(style)};
+  --brand-ink: ${VoucherPrintPolicy.readableInkHex(
+            safeColor(style.brandColor, "#FFFFFF"), gradient, background != null
+        )};
+  --details-ink: ${VoucherPrintPolicy.readableInkHex(
+            safeColor(style.detailsColor, "#FFFFFF"), gradient, background != null
+        )};
   --card-w: ${pt(layout.cardWidthPt)};
   --card-h: ${pt(layout.cardHeightPt)};
   --cell-w: ${pt(layout.stepXPt)};
@@ -485,12 +600,23 @@ body {
   position: absolute; inset: 0;
   background: rgba(0,0,0,var(--shade));
 }
-.card .brand, .card .details {
+.card .brand {
   position: absolute;
   white-space: nowrap;
   max-width: 97%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.card .details {
+  /* Package + price are never ellipsised: the font shrinks by length
+     (inline size from cardHtml) and, at the minimum readable size, the
+     line wraps instead of disappearing (audit F2). */
+  position: absolute;
+  white-space: normal;
+  max-width: 97%;
+  overflow: visible;
+  overflow-wrap: break-word;
+  line-height: 1.15;
 }
 .card .cred {
   /* Credentials are never clipped or ellipsised: the font shrinks by

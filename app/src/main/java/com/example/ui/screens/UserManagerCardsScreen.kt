@@ -118,7 +118,7 @@ import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 
 /**
- * شاشة إدارة الكروت (نظام اليوزرمانجر)
+ * شاشة إدارة الكروت (نظام اليوزر مانجر)
  * مطابقة تماماً للمظهر والوظائف في لقطة الشاشة مع دعم:
  * - الفلترة ومصدر الكروت
  * - البحث والترتيب
@@ -358,7 +358,7 @@ fun UserManagerCardsScreen(
                                         color = Color(0xFF0F172A)
                                     )
                                     Text(
-                                        text = "نظام اليوزرمانجر • MikroTik User Manager",
+                                        text = "نظام اليوزر مانجر • MikroTik User Manager",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 10.sp,
                                         color = Color(0xFF64748B)
@@ -1494,9 +1494,9 @@ fun UserManagerCardsScreen(
             text = {
                 Text(
                     text = if (userToDelete != null) {
-                        "هل أنت متأكد من حذف الكرت (${userToDelete}) نهائياً من نظام اليوزرمانجر والروتر؟"
+                        "هل أنت متأكد من حذف الكرت (${userToDelete}) نهائياً من نظام اليوزر مانجر والروتر؟"
                     } else {
-                        "هل أنت متأكد من حذف $count كرت محدد نهائياً من نظام اليوزرمانجر والروتر؟"
+                        "هل أنت متأكد من حذف $count كرت محدد نهائياً من نظام اليوزر مانجر والروتر؟"
                     },
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp,
@@ -1562,7 +1562,7 @@ fun UserManagerCardsScreen(
             },
             text = {
                 Text(
-                    text = "سيتم حذف جميع الكروت المنتهية نهائياً من اليوزرمانجر والراوتر. لا يمكن التراجع عن هذه العملية.",
+                    text = "سيتم حذف جميع الكروت المنتهية نهائياً من اليوزر مانجر والراوتر. لا يمكن التراجع عن هذه العملية.",
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1942,7 +1942,7 @@ fun CardDetailsDialog(
 }
 
 /**
- * Dialog: تجديد الكرت واختيار باقة من باقات اليوزرمانجر
+ * Dialog: تجديد الكرت واختيار باقة من باقات اليوزر مانجر
  */
 @Composable
 fun RenewCardDialog(

@@ -12,7 +12,7 @@
 
     <!-- Dashboard: stat cards & printing-system banner -->
     <string name="stat_accounts_value_title">قيمة الحسابات</string>
-    <string name="stat_accounts_value_footer">حسب أسعار باقات اليوزرمانجر</string>
+    <string name="stat_accounts_value_footer">حسب أسعار باقات اليوزر مانجر</string>
     <string name="stat_generated_cards_title">الكروت المولدة</string>
     <string name="stat_generated_cards_footer">الكروت خلال 30 يوماً: %1$d</string>
     <string name="stat_active_cards_title">الكروت النشطة</string>

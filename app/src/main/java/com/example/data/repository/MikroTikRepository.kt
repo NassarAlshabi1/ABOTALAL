@@ -1160,7 +1160,7 @@ class MikroTikRepository(
                 // 5. User Manager Profiles — always the v6 legacy menu.
                 val umProfList = confirmedRows(api, "$umBase/profile/print")
                 if (umProfList.isNullOrEmpty()) {
-                    insertActivityLog("باقات اليوزرمانجر", api.lastError
+                    insertActivityLog("باقات اليوزر مانجر", api.lastError
                         ?: "الراوتر لم يرجع أي باقات — تأكد من وجود باقات في User Manager على الراوتر", connection.host)
                 }
                 val limitations = if (umProfList.isNullOrEmpty()) emptyMap()
@@ -1534,13 +1534,13 @@ class MikroTikRepository(
             try {
 
                 // STEP 1: Sync UserManager Profiles & Users
-                deliverIfCurrent(generation) { onProgress(0, 4, "جاري مزامنة باقات وكروت ومستخدمي اليوزرمانجر...") }
+                deliverIfCurrent(generation) { onProgress(0, 4, "جاري مزامنة باقات وكروت ومستخدمي اليوزر مانجر...") }
 
                 if (api != null && _isConnected.value) {
                     // Fetch Profiles — v6 legacy menu only.
                     val umProfList = confirmedRows(api, "$umBase/profile/print")
                     if (umProfList.isNullOrEmpty()) {
-                        insertActivityLog("باقات اليوزرمانجر", api.lastError
+                        insertActivityLog("باقات اليوزر مانجر", api.lastError
                             ?: "الراوتر لم يرجع أي باقات — تأكد من وجود باقات في User Manager على الراوتر",
                             capturedConnection?.host ?: "")
                     }
@@ -1719,7 +1719,7 @@ class MikroTikRepository(
                 // STEP 4: Local Cache Finalization
                 deliverIfCurrent(generation) { onProgress(3, 4, "جاري حفظ وتثبيت كافة البيانات محلياً...") }
 
-                insertActivityLog("مزامنة قاعدة البيانات", "تمت مزامنة بيانات الراوتر والهوتسبوت واليوزرمانجر محلياً بنجاح", host)
+                insertActivityLog("مزامنة قاعدة البيانات", "تمت مزامنة بيانات الراوتر والهوتسبوت واليوزر مانجر محلياً بنجاح", host)
                 deliverIfCurrent(generation) {
                     onProgress(4, 4, "اكتملت المزامنة بنجاح تام!")
                     onComplete()
@@ -2769,7 +2769,7 @@ class MikroTikRepository(
                 try {
                     val umProfList = confirmedRows(api, "$umBase/profile/print")
                     if (umProfList.isNullOrEmpty()) {
-                        insertActivityLog("باقات اليوزرمانجر", api.lastError
+                        insertActivityLog("باقات اليوزر مانجر", api.lastError
                             ?: "الراوتر لم يرجع أي باقات — تأكد من وجود باقات في User Manager على الراوتر",
                             capturedConnection?.host ?: "")
                     }
