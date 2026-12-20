@@ -40,11 +40,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.GeneratedBatchEntity
+import com.example.data.local.RouterIdentity
 import com.example.data.local.fromCards
 import com.example.data.local.toCards
 import com.example.data.model.UserManagerProfile
 import com.example.data.model.UserManagerSession
 import com.example.data.model.UserManagerUser
+import com.example.data.repository.RouterInputValidation
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.util.CardPrintAndExportHelper
@@ -114,14 +116,43 @@ fun UserManagerScreen(
     var showPowerDialog by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
+    // Hoisted so closing/reopening a dialog cannot reset an in-flight guard
+    // and allow the same destructive/creating operation twice.
+    var isGeneratingBackup by remember { mutableStateOf(false) }
+    var isPowerOperating by remember { mutableStateOf(false) }
+    var printingBatchId by remember { mutableStateOf<String?>(null) }
+    var journalDismissConfirmId by remember { mutableStateOf<String?>(null) }
 
-    // Batch records — persisted in Room (generated_batches) so history and the
-    // exact created cards survive app restarts. The dialog keeps its list-based
-    // contract; changes are diffed into Room below.
+    // Batch records — persisted in Room (generated_batches) so history and
+    // the exact created cards survive app restarts. batchHistory is already
+    // filtered to the current router identity by the ViewModel;
+    // legacyBatchHistory holds pre-v9 host-only rows, shown separately in
+    // the dialog (delete-only) and never merged into this router's list.
     val batchHistory by viewModel.batchHistory.collectAsState()
+    val legacyBatchHistory by viewModel.legacyBatchHistory.collectAsState()
+    val legacyReconciliationCount by viewModel.legacyReconciliationCount.collectAsState()
     val incompleteJournals by viewModel.incompleteBatchJournals.collectAsState()
-    val batchRecords = remember(batchHistory) {
-        batchHistory.map { e ->
+
+    // toCards() throws on unreadable stored cards instead of returning an
+    // empty list. A current-router batch that fails to parse is EXCLUDED
+    // (an empty-cards record would fall back to prefix matching and could
+    // print cards that are not part of the batch) and the failure is shown.
+    // A legacy batch is kept with no cards so it can still be deleted from
+    // the reconciliation section, where printing is already impossible.
+    val batchMapping = remember(batchHistory, legacyBatchHistory) {
+        var readError: String? = null
+        fun mapRecords(
+            entities: List<GeneratedBatchEntity>,
+            keepUnreadable: Boolean
+        ): List<GeneratedBatchRecord> = entities.mapNotNull { e ->
+            val cards = try {
+                e.toCards()
+            } catch (ex: Exception) {
+                readError = "تعذر قراءة كروت الدفعة ${e.batchId} من التخزين المحلي؛ " +
+                    "لن تُطبع هذه الدفعة. ${ex.message ?: ""}".trim()
+                if (!keepUnreadable) return@mapNotNull null
+                emptyList()
+            }
             GeneratedBatchRecord(
                 batchId = e.batchId,
                 date = e.date,
@@ -129,38 +160,19 @@ fun UserManagerScreen(
                 count = e.count,
                 pricePerCard = e.pricePerCard,
                 prefix = e.prefix,
-                cards = e.toCards()
+                cards = cards
             )
         }
+        Triple(
+            mapRecords(batchHistory, keepUnreadable = false),
+            mapRecords(legacyBatchHistory, keepUnreadable = true),
+            readError
+        )
     }
-
-    /** Diffs an updated batch list against Room and persists adds/updates/removals. */
-    fun persistBatchUpdate(updated: List<GeneratedBatchRecord>) {
-        val persisted = batchHistory.associateBy { it.batchId }
-        val updatedIds = updated.map { it.batchId }.toSet()
-        // Removals
-        persisted.values.forEach { entity ->
-            if (entity.batchId !in updatedIds) viewModel.deleteGeneratedBatch(entity.batchId)
-        }
-        // Additions / updates (upsert)
-        val host = conn?.host ?: ""
-        updated.forEach { rec ->
-            val entity = GeneratedBatchEntity.fromCards(
-                batchId = rec.batchId,
-                date = rec.date,
-                profileName = rec.profileName,
-                pricePerCard = rec.pricePerCard,
-                prefix = rec.prefix,
-                routerHost = host,
-                cards = rec.cards
-            )
-            val old = persisted[rec.batchId]
-            if (old == null || old.cardsJson != entity.cardsJson || old.count != entity.count ||
-                old.profileName != entity.profileName || old.pricePerCard != entity.pricePerCard
-            ) {
-                viewModel.saveGeneratedBatch(entity)
-            }
-        }
+    val batchRecords = batchMapping.first
+    val legacyBatchRecords = batchMapping.second
+    LaunchedEffect(batchMapping.third) {
+        batchMapping.third?.let { feedbackMessage = it }
     }
 
     // 10 Cards strictly mapped to the screenshot
@@ -388,14 +400,16 @@ fun UserManagerScreen(
                                     }
                                 }
 
-                                // 4. Language
+                                // 4. Language (not implemented — say so honestly)
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
                                     color = Color(0xFFEDF5F8),
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(9.dp))
-                                        .clickable { }
+                                        .clickable {
+                                            feedbackMessage = "تغيير لغة الواجهة غير متاح في هذا الإصدار؛ الواجهة بالعربية فقط حالياً."
+                                        }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -469,7 +483,7 @@ fun UserManagerScreen(
                                             fontFamily = CairoFontFamily, fontSize = 12.sp,
                                             color = Color(0xFF7C2D12), modifier = Modifier.weight(1f)
                                         )
-                                        TextButton(onClick = { viewModel.dismissBatchJournal(journal.batchId) }) {
+                                        TextButton(onClick = { journalDismissConfirmId = journal.batchId }) {
                                             Text("تمت المصالحة، إخفاء", fontFamily = CairoFontFamily, fontSize = 12.sp)
                                         }
                                     }
@@ -568,9 +582,31 @@ fun UserManagerScreen(
         UserManagerBatchFullDialog(
             viewModel = viewModel,
             batchRecords = batchRecords,
-            onUpdateBatches = { updated ->
-                persistBatchUpdate(updated)
+            legacyBatchRecords = legacyBatchRecords,
+            onInsertBatch = { rec ->
+                // A batch record is scoped to the router it was created on:
+                // without an actual connection there is no identity to save
+                // it under, and a blank/legacy key would strand it.
+                val connection = conn
+                if (connection == null) {
+                    feedbackMessage =
+                        "غير متصل بالراوتر؛ لم يُحفظ سجل الدفعة محلياً."
+                } else {
+                    viewModel.saveGeneratedBatch(
+                        GeneratedBatchEntity.fromCards(
+                            batchId = rec.batchId,
+                            routerKey = RouterIdentity.of(connection),
+                            date = rec.date,
+                            profileName = rec.profileName,
+                            pricePerCard = rec.pricePerCard,
+                            prefix = rec.prefix,
+                            routerHost = connection.host,
+                            cards = rec.cards
+                        )
+                    )
+                }
             },
+            onDeleteBatch = { batchId -> viewModel.deleteGeneratedBatch(batchId) },
             onDismiss = { showAddCardsDialog = false }
         )
     }
@@ -616,6 +652,16 @@ fun UserManagerScreen(
                         fontSize = 12.sp,
                         color = Color(0xFF64748B)
                     )
+                    if (legacyReconciliationCount > 0) {
+                        Text(
+                            text = "يوجد $legacyReconciliationCount سجل قديم بلا هوية راوتر مؤكدة " +
+                                "(دفعات/كروت محفوظة قبل ربط السجل بالراوتر) بانتظار المراجعة؛ " +
+                                "الدفعات القديمة تظهر منفصلة في شاشة إضافة الكروت ولا تُدمج مع دفعات هذا الراوتر.",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 11.sp,
+                            color = Color(0xFF92400E)
+                        )
+                    }
 
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(batchRecords) { batch ->
@@ -640,7 +686,8 @@ fun UserManagerScreen(
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = Color(0xFF0C5A60),
-                                        modifier = Modifier.clickable {
+                                        modifier = Modifier.clickable(enabled = printingBatchId == null) {
+                                            if (printingBatchId != null) return@clickable
                                             // REAL print: resolve the batch's actual cards and
                                             // send them to the printer — no fake "prepared file" message.
                                             val cardsToPrint = batch.resolveCards(userManagerUsers)
@@ -654,7 +701,6 @@ fun UserManagerScreen(
                                                 if (templateName.isBlank() || templateName !in CardPrintAndExportHelper.getTemplatesList(context)) {
                                                     feedbackMessage = "الباقة ${batch.profileName} غير مرتبطة بقالب طباعة محفوظ"
                                                 } else {
-                                                    feedbackMessage = "جاري إرسال ${cardsToPrint.size} كرت إلى الطباعة..."
                                                     val printBatch = GeneratedBatchRecord(
                                                         batchId = batch.batchId,
                                                         date = batch.date,
@@ -664,12 +710,22 @@ fun UserManagerScreen(
                                                         prefix = batch.prefix,
                                                         cards = cardsToPrint
                                                     )
-                                                    CardPrintAndExportHelper.printVoucherBatchDirectly(
-                                                        context = context,
-                                                        batch = printBatch,
-                                                        users = cardsToPrint,
-                                                        config = CardPrintAndExportHelper.loadTemplateConfig(context, templateName)
-                                                    )
+                                                    printingBatchId = batch.batchId
+                                                    try {
+                                                        CardPrintAndExportHelper.printVoucherBatchDirectly(
+                                                            context = context,
+                                                            batch = printBatch,
+                                                            users = cardsToPrint,
+                                                            config = CardPrintAndExportHelper.loadTemplateConfig(context, templateName)
+                                                        )
+                                                        // Only after the handoff returns: the
+                                                        // system print dialog owns the rest.
+                                                        feedbackMessage = "تم تسليم ${cardsToPrint.size} كرت إلى نظام الطباعة؛ أكمل من نافذة الطباعة."
+                                                    } catch (e: Exception) {
+                                                        feedbackMessage = "تعذر بدء الطباعة: ${e.message ?: "خطأ غير معروف"}"
+                                                    } finally {
+                                                        printingBatchId = null
+                                                    }
                                                 }
                                             }
                                         }
@@ -680,7 +736,10 @@ fun UserManagerScreen(
                                         ) {
                                             Icon(Icons.Filled.Print, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("طباعة", fontFamily = CairoFontFamily, color = Color.White, fontSize = 11.sp)
+                                            Text(
+                                                if (printingBatchId == batch.batchId) "جارٍ التسليم..." else "طباعة",
+                                                fontFamily = CairoFontFamily, color = Color.White, fontSize = 11.sp
+                                            )
                                         }
                                     }
                                 }
@@ -724,6 +783,8 @@ fun UserManagerScreen(
                     // Real live sessions from $umBase/session/print — refreshed on open
                     var liveSessions by remember { mutableStateOf<List<UserManagerSession>?>(null) }
                     var sessionsError by remember { mutableStateOf<String?>(null) }
+                    var cutConfirmSession by remember { mutableStateOf<UserManagerSession?>(null) }
+                    val cuttingSessionIds = remember { mutableStateListOf<String>() }
                     LaunchedEffect(Unit) {
                         viewModel.fetchUserManagerSessions(
                             onSuccess = { liveSessions = it },
@@ -773,27 +834,70 @@ fun UserManagerScreen(
                                             }
                                             Button(
                                                 onClick = {
-                                                    // Cut the LIVE session (session/remove) — the card
-                                                    // itself is NOT deleted, unlike the old behavior.
-                                                    viewModel.disconnectUserManagerUser(
-                                                        username = session.user,
-                                                        onSuccess = {
-                                                            feedbackMessage = "تم قطع جلسة المستخدم ${session.user}"
-                                                            liveSessions = liveSessions?.filter { it.id != session.id }
-                                                        },
-                                                        onError = { err -> feedbackMessage = err }
-                                                    )
+                                                    if (session.id !in cuttingSessionIds) {
+                                                        cutConfirmSession = session
+                                                    }
                                                 },
+                                                enabled = session.id !in cuttingSessionIds,
                                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
-                                                Text("قطع", fontFamily = CairoFontFamily, fontSize = 11.sp)
+                                                Text(
+                                                    if (session.id in cuttingSessionIds) "جارٍ القطع" else "قطع",
+                                                    fontFamily = CairoFontFamily, fontSize = 11.sp
+                                                )
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+
+                    // Cut confirmation: ends the live session immediately.
+                    cutConfirmSession?.let { session ->
+                        val cutting = session.id in cuttingSessionIds
+                        AlertDialog(
+                            onDismissRequest = { if (!cutting) cutConfirmSession = null },
+                            title = { Text("تأكيد قطع الجلسة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+                            text = {
+                                Text(
+                                    "سيتم قطع جلسة '${session.user}' الحالية فوراً وسيحتاج الجهاز لتسجيل الدخول من جديد. الكرت نفسه لن يُحذف ولن يتغير رصيده.",
+                                    fontFamily = CairoFontFamily
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        if (cutting) return@Button
+                                        cuttingSessionIds.add(session.id)
+                                        viewModel.disconnectUserManagerUser(
+                                            username = session.user,
+                                            onSuccess = {
+                                                cuttingSessionIds.remove(session.id)
+                                                cutConfirmSession = null
+                                                feedbackMessage = "تم قطع جلسة المستخدم ${session.user}"
+                                                liveSessions = liveSessions?.filter { it.id != session.id }
+                                            },
+                                            onError = { err ->
+                                                cuttingSessionIds.remove(session.id)
+                                                feedbackMessage = err
+                                            }
+                                        )
+                                    },
+                                    enabled = !cutting,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                                ) {
+                                    Text(if (cutting) "جارٍ القطع..." else "نعم، اقطع الجلسة", fontFamily = CairoFontFamily)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = { cutConfirmSession = null },
+                                    enabled = !cutting
+                                ) { Text("إلغاء", fontFamily = CairoFontFamily) }
+                            }
+                        )
                     }
                 }
             },
@@ -813,9 +917,36 @@ fun UserManagerScreen(
         var bindingIp by remember { mutableStateOf("") }
         var bindingMac by remember { mutableStateOf("") }
         var bindingType by remember { mutableStateOf("blocked") } // blocked, bypassed, regular
+        var bindingError by remember { mutableStateOf<String?>(null) }
+        var isSubmittingBinding by remember { mutableStateOf(false) }
+        var showBypassConfirm by remember { mutableStateOf(false) }
+
+        fun submitBinding() {
+            if (isSubmittingBinding) return
+            val normalizedMac = RouterInputValidation.normalizeMacAddress(bindingMac)
+            isSubmittingBinding = true
+            bindingError = null
+            // REAL router write: /ip/hotspot/ip-binding/add
+            viewModel.addHotspotIpBinding(
+                macAddress = normalizedMac,
+                address = bindingIp.trim(),
+                type = bindingType,
+                onSuccess = {
+                    isSubmittingBinding = false
+                    showBypassConfirm = false
+                    feedbackMessage = "تم إضافة قيد الـ IP Binding ($bindingType) للجهاز $normalizedMac على الراوتر"
+                    showIpBindingsDialog = false
+                },
+                onError = { err ->
+                    isSubmittingBinding = false
+                    showBypassConfirm = false
+                    bindingError = "فشل إضافة القيد: $err"
+                }
+            )
+        }
 
         AlertDialog(
-            onDismissRequest = { showIpBindingsDialog = false },
+            onDismissRequest = { if (!isSubmittingBinding) showIpBindingsDialog = false },
             title = {
                 Text("قائمة الحظر والـ IP Bindings", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             },
@@ -833,18 +964,38 @@ fun UserManagerScreen(
 
                     OutlinedTextField(
                         value = bindingMac,
-                        onValueChange = { bindingMac = it },
+                        onValueChange = { bindingMac = it; bindingError = null },
                         label = { Text("عنوان MAC الجهاز", fontFamily = CairoFontFamily) },
                         placeholder = { Text("AA:BB:CC:11:22:33") },
+                        enabled = !isSubmittingBinding,
+                        isError = bindingMac.isNotBlank() &&
+                            !RouterInputValidation.isValidMacAddress(bindingMac),
+                        supportingText = {
+                            if (bindingMac.isNotBlank() &&
+                                !RouterInputValidation.isValidMacAddress(bindingMac)
+                            ) {
+                                Text("صيغة MAC غير صحيحة (AA:BB:CC:11:22:33)", fontFamily = CairoFontFamily)
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
                     )
 
                     OutlinedTextField(
                         value = bindingIp,
-                        onValueChange = { bindingIp = it },
+                        onValueChange = { bindingIp = it; bindingError = null },
                         label = { Text("عنوان IP (اختياري)", fontFamily = CairoFontFamily) },
                         placeholder = { Text("172.16.0.50") },
+                        enabled = !isSubmittingBinding,
+                        isError = bindingIp.isNotBlank() &&
+                            !RouterInputValidation.isValidIpv4Address(bindingIp),
+                        supportingText = {
+                            if (bindingIp.isNotBlank() &&
+                                !RouterInputValidation.isValidIpv4Address(bindingIp)
+                            ) {
+                                Text("عنوان IPv4 غير صحيح", fontFamily = CairoFontFamily)
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
                     )
@@ -856,46 +1007,113 @@ fun UserManagerScreen(
                         FilterChip(
                             selected = bindingType == "blocked",
                             onClick = { bindingType = "blocked" },
+                            enabled = !isSubmittingBinding,
                             label = { Text("حظر (Blocked)", fontFamily = CairoFontFamily) }
                         )
                         FilterChip(
                             selected = bindingType == "bypassed",
                             onClick = { bindingType = "bypassed" },
+                            enabled = !isSubmittingBinding,
                             label = { Text("تجاوز (Bypassed)", fontFamily = CairoFontFamily) }
                         )
+                    }
+
+                    if (bindingType == "bypassed") {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFEF2F2),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "⚠️ التجاوز (Bypassed) يسمح لهذا الجهاز باستخدام الشبكة دون تسجيل دخول أو كرت، ودون حدود الباقة. لا تستخدمه إلا لجهاز تثق به تماماً.",
+                                fontFamily = CairoFontFamily,
+                                color = Color(0xFFB91C1C),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    bindingError?.let { error ->
+                        Text(error, fontFamily = CairoFontFamily, color = Color(0xFFEF4444), fontSize = 12.sp)
                     }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        if (bindingMac.isNotBlank()) {
-                            // REAL router write: /ip/hotspot/ip-binding/add
-                            viewModel.addHotspotIpBinding(
-                                macAddress = bindingMac,
-                                address = bindingIp,
-                                type = bindingType,
-                                onSuccess = {
-                                    feedbackMessage = "تم إضافة قيد الـ IP Binding ($bindingType) للجهاز $bindingMac على الراوتر"
-                                    showIpBindingsDialog = false
-                                },
-                                onError = { err ->
-                                    feedbackMessage = "فشل إضافة القيد: $err"
-                                }
-                            )
+                        if (isSubmittingBinding) return@Button
+                        bindingError = when {
+                            !RouterInputValidation.isValidMacAddress(bindingMac) ->
+                                "أدخل عنوان MAC صحيحاً بصيغة AA:BB:CC:11:22:33"
+                            bindingIp.isNotBlank() &&
+                                !RouterInputValidation.isValidIpv4Address(bindingIp) ->
+                                "أدخل عنوان IPv4 صحيحاً أو اتركه فارغاً"
+                            else -> null
+                        }
+                        if (bindingError != null) return@Button
+                        // Bypass opens the network without authentication:
+                        // it always needs its own explicit confirmation.
+                        if (bindingType == "bypassed") {
+                            showBypassConfirm = true
+                        } else {
+                            submitBinding()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    enabled = !isSubmittingBinding,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (bindingType == "bypassed") Color(0xFFEF4444) else Color(0xFF0C5A60)
+                    )
                 ) {
-                    Text("إضافة القيد", fontFamily = CairoFontFamily)
+                    Text(
+                        if (isSubmittingBinding) "جارٍ الإضافة..." else "إضافة القيد",
+                        fontFamily = CairoFontFamily
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showIpBindingsDialog = false }) {
+                TextButton(
+                    onClick = { showIpBindingsDialog = false },
+                    enabled = !isSubmittingBinding
+                ) {
                     Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }
         )
+
+        if (showBypassConfirm) {
+            AlertDialog(
+                onDismissRequest = { if (!isSubmittingBinding) showBypassConfirm = false },
+                title = { Text("⚠️ تأكيد تجاوز تسجيل الدخول", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "الجهاز ${RouterInputValidation.normalizeMacAddress(bindingMac)}" +
+                            (if (bindingIp.isNotBlank()) " (${bindingIp.trim()})" else "") +
+                            " سيحصل على إنترنت مفتوح دون كرت ودون تسجيل دخول ودون حدود باقة، " +
+                            "وسيبقى كذلك حتى تحذف هذا القيد من الراوتر. هل أنت متأكد؟",
+                        fontFamily = CairoFontFamily
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { submitBinding() },
+                        enabled = !isSubmittingBinding,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    ) {
+                        Text(
+                            if (isSubmittingBinding) "جارٍ الإضافة..." else "أفهم الأثر، فعّل التجاوز",
+                            fontFamily = CairoFontFamily
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showBypassConfirm = false },
+                        enabled = !isSubmittingBinding
+                    ) { Text("إلغاء", fontFamily = CairoFontFamily) }
+                }
+            )
+        }
     }
 
     // --- 7. Dialog: متقدم (Advanced) — honest read-only info. RouterOS does not
@@ -957,10 +1175,8 @@ fun UserManagerScreen(
 
     // --- 9. Dialog: النسخ الاحتياطية (Backups) ---
     if (showBackupDialog) {
-        var isGeneratingBackup by remember { mutableStateOf(false) }
-
         AlertDialog(
-            onDismissRequest = { showBackupDialog = false },
+            onDismissRequest = { if (!isGeneratingBackup) showBackupDialog = false },
             title = {
                 Text("النسخ الاحتياطية لليوزرمانجر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             },
@@ -975,6 +1191,7 @@ fun UserManagerScreen(
 
                     Button(
                         onClick = {
+                            if (isGeneratingBackup) return@Button
                             isGeneratingBackup = true
                             viewModel.backupUserManagerDatabase(
                                 onSuccess = { filename ->
@@ -1002,90 +1219,129 @@ fun UserManagerScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showBackupDialog = false }) {
+                TextButton(
+                    onClick = { showBackupDialog = false },
+                    enabled = !isGeneratingBackup
+                ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
             }
         )
     }
 
-    // --- 10. Dialog: إضافة خدمة (Add Service) ---
+    // --- 10. Dialog: إضافة خدمة — honest: no such capability exists, so
+    // never claim a service was activated.
     if (showAddServiceDialog) {
-        var serviceName by remember { mutableStateOf("") }
-        var servicePort by remember { mutableStateOf("80") }
-
         AlertDialog(
             onDismissRequest = { showAddServiceDialog = false },
             title = {
-                Text("إضافة خدمة جديدة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                Text("إضافة خدمة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "ربط خدمة أو منفذ جديد في لوحة التحكم:",
+                        text = "إضافة أو تفعيل خدمة جديدة من التطبيق غير متاح في هذا الإصدار، ولن يتم تفعيل أي شيء على الراوتر من هنا.",
                         fontFamily = CairoFontFamily,
-                        fontSize = 12.sp,
-                        color = Color(0xFF64748B)
+                        fontSize = 13.sp
                     )
-                    OutlinedTextField(
-                        value = serviceName,
-                        onValueChange = { serviceName = it },
-                        label = { Text("اسم الخدمة", fontFamily = CairoFontFamily) },
-                        placeholder = { Text("مثال: بوابة الدفع، الويب كاش") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    OutlinedTextField(
-                        value = servicePort,
-                        onValueChange = { servicePort = it },
-                        label = { Text("المنفذ (Port)", fontFamily = CairoFontFamily) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFEFF6FF),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "لإدارة خدمات الراوتر استخدم WinBox أو WebFig: IP ← Services.",
+                            fontFamily = CairoFontFamily,
+                            color = Color(0xFF1D4ED8),
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        feedbackMessage = "تم تفعيل الخدمة $serviceName بنجاح!"
-                        showAddServiceDialog = false
-                    },
+                    onClick = { showAddServiceDialog = false },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                 ) {
-                    Text("إضافة وتفعيل", fontFamily = CairoFontFamily)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddServiceDialog = false }) {
-                    Text("إلغاء", fontFamily = CairoFontFamily)
+                    Text("فهمت", fontFamily = CairoFontFamily)
                 }
             }
         )
     }
 
-    // Power Dialog
+    // Power Dialog: reboot/shutdown are destructive and need an explicit
+    // choice + confirmation of the effect; disabled while executing.
     if (showPowerDialog) {
+        var powerAction by remember { mutableStateOf<String?>(null) } // "reboot" | "shutdown"
         AlertDialog(
-            onDismissRequest = { showPowerDialog = false },
+            onDismissRequest = { if (!isPowerOperating) showPowerDialog = false },
             title = { Text("التحكم بطاقة الراوتر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
-            text = { Text("هل تريد إعادة تشغيل الراوتر أم إيقاف تشغيله؟", fontFamily = CairoFontFamily) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = when (powerAction) {
+                            "reboot" -> "سيُعاد تشغيل الراوتر الآن: ستنقطع الشبكة عن كل العملاء مؤقتاً وستنتهي الجلسات الحالية."
+                            "shutdown" -> "سيُطفأ الراوتر الآن: ستنقطع الشبكة نهائياً حتى يُشغَّل يدوياً من موقع الجهاز."
+                            else -> "اختر الإجراء. كلاهما يقطع الشبكة عن العملاء فوراً."
+                        },
+                        fontFamily = CairoFontFamily
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = powerAction == "reboot",
+                            onClick = { powerAction = "reboot" },
+                            enabled = !isPowerOperating,
+                            label = { Text("إعادة تشغيل", fontFamily = CairoFontFamily) }
+                        )
+                        FilterChip(
+                            selected = powerAction == "shutdown",
+                            onClick = { powerAction = "shutdown" },
+                            enabled = !isPowerOperating,
+                            label = { Text("إيقاف تشغيل", fontFamily = CairoFontFamily) }
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
-                        showPowerDialog = false
-                        viewModel.rebootSystem(
-                            onSuccess = { feedbackMessage = it },
-                            onError = { feedbackMessage = it }
-                        )
+                        if (isPowerOperating) return@Button
+                        val action = powerAction ?: return@Button
+                        isPowerOperating = true
+                        val onDone = { message: String ->
+                            isPowerOperating = false
+                            showPowerDialog = false
+                            feedbackMessage = message
+                        }
+                        if (action == "reboot") {
+                            viewModel.rebootSystem(onSuccess = onDone, onError = onDone)
+                        } else {
+                            viewModel.shutdownSystem(onSuccess = onDone, onError = onDone)
+                        }
                     },
+                    enabled = powerAction != null && !isPowerOperating,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
                 ) {
-                    Text("إعادة تشغيل (Reboot)", fontFamily = CairoFontFamily)
+                    Text(
+                        when {
+                            isPowerOperating -> "جارٍ التنفيذ..."
+                            powerAction == "shutdown" -> "نعم، أطفئ الراوتر"
+                            powerAction == "reboot" -> "نعم، أعد التشغيل"
+                            else -> "اختر إجراءً أولاً"
+                        },
+                        fontFamily = CairoFontFamily
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPowerDialog = false }) {
+                TextButton(
+                    onClick = { showPowerDialog = false },
+                    enabled = !isPowerOperating
+                ) {
                     Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }
@@ -1111,6 +1367,34 @@ fun UserManagerScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showExitDialog = false }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
+    // Journal dismiss confirmation: hiding deletes the reconciliation record.
+    journalDismissConfirmId?.let { batchId ->
+        AlertDialog(
+            onDismissRequest = { journalDismissConfirmId = null },
+            title = { Text("إخفاء سجل الدفعة غير المكتملة؟", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "سيُحذف سجل مصالحة الدفعة $batchId من التطبيق نهائياً. تأكد أولاً أنك تحققت من كروتها على الراوتر حتى لا تُنشأ مكررة.",
+                    fontFamily = CairoFontFamily
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissBatchJournal(batchId)
+                        journalDismissConfirmId = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C))
+                ) { Text("تمت المصالحة، إخفاء", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { journalDismissConfirmId = null }) {
                     Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }

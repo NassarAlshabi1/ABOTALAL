@@ -1,39 +1,177 @@
 package com.example.data.repository
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
+import android.os.Bundle
 import com.example.data.local.ActivityLog
 import com.example.data.local.ActivityLogDao
 import com.example.data.local.RouterConnection
 import com.example.data.local.*
 import com.example.data.model.*
+import com.example.util.CardSecretCryptoException
 import com.example.util.OperationTelemetry
 import com.example.util.RouterOsTls
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+
+
+/**
+ * Single-flight connect guard + session generation.
+ *
+ * One connect attempt may be in flight at a time; publishing it makes its
+ * generation the active session. Cancelling or disconnecting invalidates the
+ * generation, so a late login result, callback, ticker tick or logout that
+ * captured an older generation can be recognised and dropped instead of
+ * acting on (or closing) a newer session. Pure logic, unit-tested directly.
+ */
+internal class SessionGuard {
+    private val lock = Any()
+    private var nextGeneration = 0L
+    private var connectingGeneration: Long? = null
+    private var activeGeneration: Long? = null
+
+    /** Starts a connect attempt, or returns null if one is already running. */
+    fun tryBeginConnect(): Long? = synchronized(lock) {
+        if (connectingGeneration != null) {
+            null
+        } else {
+            val generation = ++nextGeneration
+            connectingGeneration = generation
+            generation
+        }
+    }
+
+    fun isConnecting(generation: Long): Boolean = synchronized(lock) {
+        connectingGeneration == generation
+    }
+
+    fun hasConnectInFlight(): Boolean = synchronized(lock) { connectingGeneration != null }
+
+    /** Publishes a finished login as the active session. False if the attempt
+     *  was cancelled/superseded meanwhile — the caller must close its socket
+     *  and must not publish any state. */
+    fun publish(generation: Long): Boolean = synchronized(lock) {
+        if (connectingGeneration != generation) {
+            false
+        } else {
+            connectingGeneration = null
+            activeGeneration = generation
+            true
+        }
+    }
+
+    /** Clears a failed attempt. False if it was already cancelled, in which
+     *  case its error must not be delivered to the UI. */
+    fun finishConnect(generation: Long): Boolean = synchronized(lock) {
+        if (connectingGeneration != generation) {
+            false
+        } else {
+            connectingGeneration = null
+            true
+        }
+    }
+
+    /** Invalidates the in-flight attempt (if any) and returns its generation. */
+    fun cancelConnect(): Long? = synchronized(lock) {
+        val generation = connectingGeneration
+        if (generation != null) {
+            connectingGeneration = null
+            nextGeneration++
+        }
+        generation
+    }
+
+    fun activeGeneration(): Long? = synchronized(lock) { activeGeneration }
+
+    fun isActive(generation: Long?): Boolean = generation != null && synchronized(lock) {
+        activeGeneration == generation
+    }
+
+    /** True while [generation] is still the newest thing that happened: no
+     *  newer attempt, cancel or disconnect has superseded it. Used to decide
+     *  whether a queued failure callback may still be shown. */
+    fun isLatestGeneration(generation: Long): Boolean = synchronized(lock) {
+        generation == nextGeneration
+    }
+
+    /**
+     * Invalidates the active session and any in-flight attempt. When
+     * [expectedGeneration] is given, only invalidates if it still matches —
+     * a logout captured for an older session must never close a newer one.
+     * Returns the invalidated generation, or null if nothing matched.
+     */
+    fun invalidate(expectedGeneration: Long? = null): Long? = synchronized(lock) {
+        if (expectedGeneration != null &&
+            expectedGeneration != activeGeneration &&
+            expectedGeneration != connectingGeneration
+        ) {
+            return null
+        }
+        val invalidated = activeGeneration ?: connectingGeneration
+        activeGeneration = null
+        connectingGeneration = null
+        nextGeneration++
+        invalidated
+    }
+}
+
+/** Pure input validation for hotspot IP bindings (unit-tested). */
+internal object RouterInputValidation {
+    private val macRegex = Regex("^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
+
+    fun isValidMacAddress(value: String): Boolean = macRegex.matches(value.trim())
+
+    fun normalizeMacAddress(value: String): String =
+        value.trim().uppercase(Locale.ROOT).replace('-', ':')
+
+    fun isValidIpv4Address(value: String): Boolean {
+        val parts = value.trim().split('.')
+        if (parts.size != 4) return false
+        return parts.all { part ->
+            part.isNotEmpty() && part.length <= 3 && part.all { it.isDigit() } &&
+                (part.toIntOrNull() ?: -1) in 0..255
+        }
+    }
+}
 
 class MikroTikRepository(
     private val context: Context,
     private val activityLogDao: ActivityLogDao,
     private val cacheDao: com.example.data.local.CacheDao,
-    private val batchJournalDao: BatchJournalDao? = null
+    private val batchJournalDao: BatchJournalDao? = null,
+    private val generatedBatchDao: GeneratedBatchDao? = null
 ) {
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    companion object {
+        /** How long the TLS fingerprint dialog waits before rejecting. */
+        const val TLS_TRUST_TIMEOUT_SECONDS = 120L
+    }
 
     // The saved port/SSL choice is used exactly as entered. We never silently
     // rewrite a web port to plain 8728: that would downgrade encryption
@@ -72,6 +210,104 @@ class MikroTikRepository(
     private val _operationStatus = MutableStateFlow<String?>(null)
     val operationStatus: StateFlow<String?> = _operationStatus.asStateFlow()
 
+    /**
+     * Pre-v9 rows (legacy host-only router identity) awaiting manual
+     * reconciliation: legacy User Manager cache rows + legacy generated
+     * batches. Surfaced so they are never silently merged or dropped;
+     * legacy batches themselves are listed via the ViewModel's
+     * legacyBatchHistory. 0 until the first-access sweep has run.
+     */
+    private val _legacyReconciliationCount = MutableStateFlow(0)
+    val legacyReconciliationCount: StateFlow<Int> = _legacyReconciliationCount.asStateFlow()
+
+    /**
+     * One pending TLS trust-on-first-use decision. [id] binds the UI answer
+     * to exactly this prompt and [generation] to the connect/test attempt
+     * that raised it, so a stale dialog can never approve a newer session.
+     */
+    data class TlsTrustPrompt(
+        val id: Long,
+        val generation: Long?,
+        val request: RouterOsTls.TlsTrustRequest,
+        val expiresAtEpochMs: Long
+    )
+
+    private val _tlsTrustRequest = MutableStateFlow<TlsTrustPrompt?>(null)
+    val tlsTrustRequest: StateFlow<TlsTrustPrompt?> = _tlsTrustRequest.asStateFlow()
+
+    private val tlsPromptLock = Any()
+    private var tlsPromptSequence = 0L
+    private var tlsPromptLatch: CountDownLatch? = null
+    private var tlsPromptDecision = false
+
+    /**
+     * Answers the pending TLS prompt from the UI. Only the prompt with
+     * [promptId] can be answered; anything else (stale dialog, double tap)
+     * is ignored. Rejection — and the confirmer timeout — fail the
+     * handshake closed; nothing is ever trusted silently.
+     */
+    fun respondTlsTrust(promptId: Long, accept: Boolean) {
+        synchronized(tlsPromptLock) {
+            if (_tlsTrustRequest.value?.id != promptId) return
+            tlsPromptDecision = accept
+            tlsPromptLatch?.countDown()
+        }
+    }
+
+    /** Rejects any pending TLS prompt immediately (cancel/disconnect). */
+    private fun rejectPendingTlsTrust() {
+        synchronized(tlsPromptLock) {
+            if (_tlsTrustRequest.value == null) return
+            tlsPromptDecision = false
+            tlsPromptLatch?.countDown()
+        }
+    }
+
+    /**
+     * Confirmer handed to [RouterOsTls.socketFactory]: blocks the handshake
+     * (IO) thread — never the UI thread — until the user answers the dialog
+     * bound to this attempt, the attempt is cancelled/superseded, or
+     * [TLS_TRUST_TIMEOUT_SECONDS] elapse. Every non-approval path returns
+     * false, which fails the handshake closed.
+     */
+    private fun tlsConfirmer(
+        generation: Long?,
+        isAttemptCurrent: () -> Boolean
+    ): RouterOsTls.TlsPinConfirmer = RouterOsTls.TlsPinConfirmer { request ->
+        if (!isAttemptCurrent()) return@TlsPinConfirmer false
+        val latch = CountDownLatch(1)
+        val prompt = synchronized(tlsPromptLock) {
+            // One prompt at a time: a second concurrent handshake fails
+            // closed instead of queueing a dialog for a stale attempt.
+            if (_tlsTrustRequest.value != null) return@TlsPinConfirmer false
+            val created = TlsTrustPrompt(
+                id = ++tlsPromptSequence,
+                generation = generation,
+                request = request,
+                expiresAtEpochMs = System.currentTimeMillis() +
+                    TLS_TRUST_TIMEOUT_SECONDS * 1000L
+            )
+            tlsPromptLatch = latch
+            tlsPromptDecision = false
+            _tlsTrustRequest.value = created
+            created
+        }
+        val answered = try {
+            latch.await(TLS_TRUST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        val accepted = synchronized(tlsPromptLock) {
+            if (_tlsTrustRequest.value?.id == prompt.id) _tlsTrustRequest.value = null
+            if (tlsPromptLatch === latch) tlsPromptLatch = null
+            answered && tlsPromptDecision
+        }
+        // Even an explicit approval is void if the attempt was cancelled or
+        // superseded while the dialog was up.
+        accepted && isAttemptCurrent()
+    }
+
     private val _cloudInfo = MutableStateFlow(MikroTikCloudInfo())
     val cloudInfo: StateFlow<MikroTikCloudInfo> = _cloudInfo.asStateFlow()
 
@@ -85,6 +321,159 @@ class MikroTikRepository(
     // disconnect() runs on a different thread (e.g. mid maintenance-wizard).
     @Volatile
     private var nativeApi: MikroTikNativeApi? = null
+
+    // --- Session generation / single-flight connect / ticker lifecycle ---
+    private val sessionGuard = SessionGuard()
+
+    @Volatile
+    private var connectJob: Job? = null
+
+    /** Socket of the login attempt currently in flight, so cancel/disconnect
+     *  can close exactly that attempt's socket (never a newer session's). */
+    @Volatile
+    private var pendingApi: MikroTikNativeApi? = null
+
+    private val testInFlight = AtomicBoolean(false)
+    private val testAttempt = AtomicLong(0)
+
+    @Volatile
+    private var testJob: Job? = null
+
+    @Volatile
+    private var testApi: MikroTikNativeApi? = null
+
+    private val isTickerRunning = AtomicBoolean(false)
+
+    @Volatile
+    private var tickerJob: Job? = null
+
+    private val startedActivities = AtomicInteger(0)
+    private val appInForeground = AtomicBoolean(true)
+
+    // The dashboard ticker only polls while the app is in the foreground and
+    // a session is active; backgrounding stops it (battery, network, and the
+    // socket lock it would otherwise keep taking every 3 seconds).
+    private val lifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            if (startedActivities.incrementAndGet() == 1) {
+                appInForeground.set(true)
+                sessionGuard.activeGeneration()?.let { startRealtimeTicker(it) }
+            }
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            if (startedActivities.decrementAndGet() <= 0) {
+                startedActivities.set(0)
+                appInForeground.set(false)
+                stopRealtimeTicker()
+            }
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+        override fun onActivityResumed(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+        override fun onActivityDestroyed(activity: Activity) {}
+    }
+
+    init {
+        runCatching {
+            (context.applicationContext as? Application)
+                ?.registerActivityLifecycleCallbacks(lifecycleCallbacks)
+        }
+        // First-access sweep, once the database is open and before any
+        // hydrate: rewrite any legacy plaintext card secrets as ciphertext.
+        // fetchRealNativeData also awaits the same once-guard before
+        // hydrating, so a fast login cannot race ahead of this.
+        repositoryScope.launch {
+            try {
+                ensureLegacySecretsReencrypted()
+            } catch (e: CardSecretCryptoException) {
+                _operationStatus.value =
+                    "تعذر فك تشفير بيانات الكروت المحفوظة؛ لم تُعرض بيانات ناقصة. ${e.message ?: ""}".trim()
+            } catch (_: Exception) {
+                // Non-crypto sweep failures are retried before hydrate,
+                // where they surface through the fetch error path.
+            }
+        }
+    }
+
+    private val legacyReencryptMutex = Mutex()
+
+    @Volatile
+    private var legacyReencryptDone = false
+
+    /**
+     * Runs [LegacyCardSecretReencryptor] exactly once (per repository
+     * instance) and publishes the legacy reconciliation count. Throws
+     * [CardSecretCryptoException] on decrypt failure — callers must surface
+     * it, never proceed with an empty/partial cache. No-op when the batch
+     * DAOs were not supplied (unit tests constructing a bare repository).
+     */
+    private suspend fun ensureLegacySecretsReencrypted() {
+        if (legacyReencryptDone) return
+        val journalDao = batchJournalDao ?: return
+        val batchDao = generatedBatchDao ?: return
+        legacyReencryptMutex.withLock {
+            if (!legacyReencryptDone) {
+                LegacyCardSecretReencryptor.reencryptAll(cacheDao, batchDao, journalDao)
+                val legacyCache = cacheDao.countLegacyUserManagerUsers(
+                    RouterIdentity.LEGACY_LIKE_PATTERN
+                )
+                val legacyBatches = batchDao.getLegacy(RouterIdentity.LEGACY_LIKE_PATTERN)
+                    .first().size
+                _legacyReconciliationCount.value = legacyCache + legacyBatches
+                legacyReencryptDone = true
+            }
+        }
+    }
+
+    /** Generation of the currently published session, for callers in other
+     *  layers that need to drop stale results after logout/re-login. */
+    fun currentSessionGeneration(): Long? = sessionGuard.activeGeneration()
+
+    fun isSessionCurrent(generation: Long?): Boolean = sessionGuard.isActive(generation)
+
+    fun isConnectInFlight(): Boolean = sessionGuard.hasConnectInFlight()
+
+    /** Captures (generation, socket) of the active session at call time, so an
+     *  operation queued before logout/re-login can never run on, or publish
+     *  into, a newer session. Null when there is no active session. */
+    private fun captureSession(): Pair<Long, MikroTikNativeApi>? {
+        val generation = sessionGuard.activeGeneration() ?: return null
+        val api = nativeApi ?: return null
+        return if (sessionGuard.isActive(generation)) generation to api else null
+    }
+
+    /** Delivers a UI callback on Main only if its session is still current
+     *  when the callback actually runs. */
+    private fun deliverIfCurrent(generation: Long?, block: () -> Unit) {
+        repositoryScope.launch(Dispatchers.Main) {
+            if (sessionGuard.isActive(generation)) block()
+        }
+    }
+
+    private fun closeApiAsync(api: MikroTikNativeApi?) {
+        if (api == null) return
+        // MikroTikNativeApi.close() takes the socket lock, which a blocking
+        // login/command may hold until it returns or times out; never call it
+        // on the caller's thread. The generation is already invalidated, so
+        // whatever that blocking call eventually returns is discarded.
+        repositoryScope.launch {
+            try { api.close() } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Immediate physical teardown of a cancelled attempt's socket:
+     * [MikroTikNativeApi.abort] closes it without waiting for the socket
+     * lock a blocking login/handshake holds, so cancellation completes now,
+     * not when that call times out. Safe on any thread, repeatedly.
+     */
+    private fun abortApi(api: MikroTikNativeApi?) {
+        if (api == null) return
+        try { api.abort() } catch (_: Exception) {}
+    }
 
     // RouterOS major version parsed by RouterOsSupport after login. This build
     // admits v6 only; 0 means detection has not succeeded yet.
@@ -111,16 +500,17 @@ class MikroTikRepository(
     @Volatile
     private var cachedCustomer: Pair<String, String>? = null
 
-    private fun detectRouterOsVersion(api: MikroTikNativeApi, connection: RouterConnection) {
+    /** Returns the reported version string without publishing it: a stale
+     *  attempt must not overwrite a newer session's version globals. The
+     *  caller stores it only when it publishes its session. */
+    private fun detectRouterOsVersion(api: MikroTikNativeApi, connection: RouterConnection): String {
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
         try {
             val res = api.execute("/system/resource/print").firstOrNull()
             val ver = res?.get("version") ?: ""
-            routerVersion = ver
             val major = RouterOsSupport.parseVersion(ver)?.first ?: 0
             if (major > 0) {
-                rosMajor = major
                 OperationTelemetry.record(
                     event = OperationTelemetry.Event.VERSION_RESULT,
                     operation = OperationTelemetry.Operation.ROUTER_VERSION_DETECT,
@@ -141,6 +531,7 @@ class MikroTikRepository(
                     durationMs = OperationTelemetry.elapsedRealtime() - startedAt
                 )
             }
+            return ver
         } catch (e: Exception) {
             OperationTelemetry.record(
                 event = OperationTelemetry.Event.VERSION_RESULT,
@@ -151,6 +542,7 @@ class MikroTikRepository(
                 transport = OperationTelemetry.Transport.NATIVE_API,
                 durationMs = OperationTelemetry.elapsedRealtime() - startedAt
             )
+            return ""
         }
     }
 
@@ -166,35 +558,129 @@ class MikroTikRepository(
         return rxKbps to txKbps
     }
 
-    // Dynamic ticking job for dashboard updates
-    private var isTickerRunning = false
-
-    // Connect to supported RouterOS v6 routers over the native Binary API.
-    fun connectToRouter(connection: RouterConnection, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-            val operationId = OperationTelemetry.newOperationId()
-            _operationStatus.value = "جاري الاتصال بـ ${connection.host}..."
-            if (connection.host.isBlank()) {
-                OperationTelemetry.record(
-                    event = OperationTelemetry.Event.CONNECTION_RESULT,
-                    operation = OperationTelemetry.Operation.ROUTER_CONNECT,
-                    operationId = operationId,
-                    outcome = OperationTelemetry.Outcome.FAILURE,
-                    errorClass = OperationTelemetry.ErrorClass.VALIDATION
-                )
-                onError("عنوان الراوتر لا يمكن أن يكون فارغاً")
-                return@launch
+    /**
+     * Connects to a supported RouterOS v6 router over the native Binary API.
+     *
+     * Single-flight: returns false (and reports via [onError]) if another
+     * connect/test attempt is already running, so two logins can never race
+     * and overwrite each other's socket. The attempt carries a session
+     * generation; [cancelConnectAttempt]/[disconnect] invalidate it, after
+     * which its result and callbacks are dropped and its socket is closed.
+     */
+    fun connectToRouter(
+        connection: RouterConnection,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ): Boolean {
+        if (testInFlight.get()) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("اختبار اتصال جارٍ حالياً؛ انتظر انتهاءه ثم أعد المحاولة")
             }
-
-            when (val result = tryNativeConnect(connection, operationId)) {
-                is NativeConnectResult.Success -> launch(Dispatchers.Main) { onSuccess() }
-                is NativeConnectResult.AuthError -> launch(Dispatchers.Main) { onError(result.message) }
-                is NativeConnectResult.Unsupported -> launch(Dispatchers.Main) { onError(result.message) }
-                is NativeConnectResult.Failure -> launch(Dispatchers.Main) {
-                    onError(result.message.ifBlank { "تعذر الاتصال بالراوتر" })
+            return false
+        }
+        val generation = sessionGuard.tryBeginConnect()
+        if (generation == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("محاولة اتصال جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
+            }
+            return false
+        }
+        val operationId = OperationTelemetry.newOperationId()
+        _operationStatus.value = "جاري الاتصال بـ ${connection.host}..."
+        if (connection.host.isBlank()) {
+            sessionGuard.finishConnect(generation)
+            OperationTelemetry.record(
+                event = OperationTelemetry.Event.CONNECTION_RESULT,
+                operation = OperationTelemetry.Operation.ROUTER_CONNECT,
+                operationId = operationId,
+                outcome = OperationTelemetry.Outcome.FAILURE,
+                errorClass = OperationTelemetry.ErrorClass.VALIDATION
+            )
+            repositoryScope.launch(Dispatchers.Main) {
+                if (sessionGuard.isLatestGeneration(generation)) {
+                    onError("عنوان الراوتر لا يمكن أن يكون فارغاً")
                 }
             }
+            return true
         }
+
+        connectJob = repositoryScope.launch {
+            try {
+                when (val result = tryNativeConnect(connection, operationId, generation)) {
+                    is NativeConnectResult.Success -> deliverIfCurrent(generation) { onSuccess() }
+                    is NativeConnectResult.AuthError ->
+                        if (sessionGuard.finishConnect(generation)) {
+                            repositoryScope.launch(Dispatchers.Main) {
+                                if (sessionGuard.isLatestGeneration(generation)) onError(result.message)
+                            }
+                        }
+                    is NativeConnectResult.Unsupported ->
+                        if (sessionGuard.finishConnect(generation)) {
+                            repositoryScope.launch(Dispatchers.Main) {
+                                if (sessionGuard.isLatestGeneration(generation)) onError(result.message)
+                            }
+                        }
+                    is NativeConnectResult.Failure ->
+                        if (sessionGuard.finishConnect(generation)) {
+                            repositoryScope.launch(Dispatchers.Main) {
+                                if (sessionGuard.isLatestGeneration(generation)) {
+                                    onError(result.message.ifBlank { "تعذر الاتصال بالراوتر" })
+                                }
+                            }
+                        }
+                    // Cancelled/superseded: the UI already moved on; delivering
+                    // success or error now would resurrect a dead attempt.
+                    is NativeConnectResult.Cancelled -> Unit
+                }
+            } catch (e: CancellationException) {
+                sessionGuard.finishConnect(generation)
+                throw e
+            } finally {
+                if (connectJob === coroutineContext[Job]) connectJob = null
+            }
+        }
+        return true
+    }
+
+    /**
+     * Cancels the in-flight connect (and test) attempt for real: invalidates
+     * its generation so no result/callback/state from it can ever publish,
+     * cancels its Job, and closes its socket. Returns true if an attempt was
+     * actually cancelled.
+     *
+     * The physical socket is closed immediately via the lock-free
+     * [MikroTikNativeApi.abort], even while a blocking login/handshake holds
+     * the socket lock, and any pending TLS trust prompt is rejected so its
+     * dialog cannot approve this dead attempt later.
+     */
+    fun cancelConnectAttempt(): Boolean {
+        val generation = sessionGuard.cancelConnect()
+        rejectPendingTlsTrust()
+        val job = connectJob
+        connectJob = null
+        job?.cancel()
+        val api = pendingApi
+        pendingApi = null
+        abortApi(api)
+        val testCancelled = cancelTestAttempt()
+        if (generation != null) {
+            _operationStatus.value = "تم إلغاء محاولة الاتصال"
+        }
+        return generation != null || testCancelled
+    }
+
+    private fun cancelTestAttempt(): Boolean {
+        if (!testInFlight.get()) return false
+        testAttempt.incrementAndGet()
+        rejectPendingTlsTrust()
+        val job = testJob
+        testJob = null
+        job?.cancel()
+        val api = testApi
+        testApi = null
+        abortApi(api)
+        testInFlight.set(false)
+        return true
     }
 
     private sealed class NativeConnectResult {
@@ -202,48 +688,73 @@ class MikroTikRepository(
         data class AuthError(val message: String) : NativeConnectResult()
         data class Failure(val message: String) : NativeConnectResult()
         data class Unsupported(val message: String) : NativeConnectResult()
+        object Cancelled : NativeConnectResult()
     }
 
     private fun tryNativeConnect(
         connection: RouterConnection,
-        operationId: String
+        operationId: String,
+        generation: Long
     ): NativeConnectResult {
         val startedAt = OperationTelemetry.elapsedRealtime()
         val native = nativeConnection(connection)
         val port = native.port
         val sslEnabled = native.useSsl
+        var api: MikroTikNativeApi? = null
         return try {
-            val api = MikroTikNativeApi(
+            val created = MikroTikNativeApi(
                 host = native.host,
                 port = port,
                 connectTimeoutMs = 12000,
                 commandTimeoutMs = 25000,
                 useSsl = sslEnabled,
                 sslSocketFactory = if (sslEnabled) {
-                    RouterOsTls.socketFactory(context, native.host, port)
+                    RouterOsTls.socketFactory(
+                        context, native.host, port,
+                        tlsConfirmer(generation) { sessionGuard.isConnecting(generation) }
+                    )
                 } else {
                     null
                 },
             )
-            val (loginSuccess, loginMsg) = api.login(native.username, native.password)
+            api = created
+            pendingApi = created
+            val (loginSuccess, loginMsg) = created.login(native.username, native.password)
+            if (!sessionGuard.isConnecting(generation)) {
+                // Cancelled/disconnected while login was blocking: close this
+                // attempt's socket and publish nothing.
+                try { created.close() } catch (_: Exception) {}
+                return NativeConnectResult.Cancelled
+            }
             if (loginSuccess) {
                 // Detect the version BEFORE publishing the connection so an
                 // unsupported router never appears as briefly connected.
-                rosMajor = 0
-                routerVersion = ""
-                detectRouterOsVersion(api, native)
+                val detectedVersion = detectRouterOsVersion(created, native)
+                if (!sessionGuard.isConnecting(generation)) {
+                    try { created.close() } catch (_: Exception) {}
+                    return NativeConnectResult.Cancelled
+                }
 
-                if (!RouterOsSupport.isSupported(routerVersion)) {
-                    val message = RouterOsSupport.unsupportedMessage(routerVersion)
+                if (!RouterOsSupport.isSupported(detectedVersion)) {
+                    val message = RouterOsSupport.unsupportedMessage(detectedVersion)
                     insertActivityLog("تسجيل الدخول", "تم رفض الاتصال: $message", native.host)
-                    try { api.close() } catch (_: Exception) {}
-                    rosMajor = 0
+                    try { created.close() } catch (_: Exception) {}
                     return NativeConnectResult.Unsupported(message)
                 }
 
-                nativeApi = api
+                if (!sessionGuard.publish(generation)) {
+                    try { created.close() } catch (_: Exception) {}
+                    return NativeConnectResult.Cancelled
+                }
+                val previousApi = nativeApi
+                nativeApi = created
+                if (pendingApi === created) pendingApi = null
+                routerVersion = detectedVersion
+                rosMajor = RouterOsSupport.parseVersion(detectedVersion)?.first ?: 0
                 _currentConnection.value = native
                 _isConnected.value = true
+                // Reconnecting over a live session must not leak its socket.
+                if (previousApi != null && previousApi !== created) closeApiAsync(previousApi)
 
                 insertActivityLog(
                     "تسجيل الدخول",
@@ -253,8 +764,8 @@ class MikroTikRepository(
                 )
 
                 // Fetch real initial data via native commands
-                fetchRealNativeData(api, _currentConnection.value!!)
-                startRealtimeTicker()
+                fetchRealNativeData(created, native, generation)
+                startRealtimeTicker(generation)
                 OperationTelemetry.record(
                     event = OperationTelemetry.Event.CONNECTION_RESULT,
                     operation = OperationTelemetry.Operation.ROUTER_CONNECT,
@@ -264,11 +775,11 @@ class MikroTikRepository(
                     durationMs = OperationTelemetry.elapsedRealtime() - startedAt,
                     routerOsMajor = rosMajor
                 )
-                NativeConnectResult.Success(api)
+                NativeConnectResult.Success(created)
             } else {
                 // The router answered and rejected the credentials — same credentials
                 // would fail on any transport, so report directly.
-                try { api.close() } catch (_: Exception) {}
+                try { created.close() } catch (_: Exception) {}
                 if (loginMsg.contains("كلمة المرور") || loginMsg.contains("المستخدم") ||
                     loginMsg.contains("not allowed", ignoreCase = true) ||
                     loginMsg.contains("invalid", ignoreCase = true)
@@ -298,7 +809,14 @@ class MikroTikRepository(
                     NativeConnectResult.Failure(base + if (hint.isNotBlank()) "\n\n$hint" else "")
                 }
             }
+        } catch (e: CancellationException) {
+            try { api?.close() } catch (_: Exception) {}
+            throw e
         } catch (e: Exception) {
+            if (!sessionGuard.isConnecting(generation)) {
+                try { api?.close() } catch (_: Exception) {}
+                return NativeConnectResult.Cancelled
+            }
             val errorClass = OperationTelemetry.classify(e)
             OperationTelemetry.record(
                 event = OperationTelemetry.Event.CONNECTION_RESULT,
@@ -312,6 +830,8 @@ class MikroTikRepository(
             val base = "تعذر الاتصال بـ ${native.host}:$port عبر API. ${e.message ?: ""}".trim()
             val hint = connectionFailureHint(base, sslEnabled, port)
             NativeConnectResult.Failure(base + if (hint.isNotBlank()) "\n\n$hint" else "")
+        } finally {
+            if (pendingApi === api) pendingApi = null
         }
     }
 
@@ -331,81 +851,101 @@ class MikroTikRepository(
         useSsl: Boolean,
         onResult: (Boolean, String) -> Unit
     ) {
-        repositoryScope.launch {
+        // Single-flight, and never alongside a real connect attempt: two
+        // logins racing (even a test one) only confuse the result.
+        if (sessionGuard.hasConnectInFlight() || !testInFlight.compareAndSet(false, true)) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onResult(false, "محاولة اتصال أو اختبار جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
+            }
+            return
+        }
+        val attempt = testAttempt.incrementAndGet()
+        fun deliver(ok: Boolean, message: String) {
+            repositoryScope.launch(Dispatchers.Main) {
+                // A cancelled/superseded test must not pop a result dialog.
+                if (testAttempt.get() == attempt) onResult(ok, message)
+            }
+        }
+        testJob = repositoryScope.launch {
             val apiPort = port
             val apiUseSsl = useSsl
-            val socketResult = MikroTikNativeApi.testSocket(host, apiPort)
-            if (!socketResult.first) {
-                launch(Dispatchers.Main) { onResult(false, socketResult.second) }
-                return@launch
-            }
-            if (username.isBlank()) {
-                launch(Dispatchers.Main) {
-                    onResult(
+            var api: MikroTikNativeApi? = null
+            try {
+                val socketResult = MikroTikNativeApi.testSocket(host, apiPort)
+                if (!socketResult.first) {
+                    deliver(false, socketResult.second)
+                    return@launch
+                }
+                if (username.isBlank()) {
+                    deliver(
                         true,
                         socketResult.second +
                             "\n\nملاحظة: هذا اختبار وصول للمنفذ فقط. أدخل اسم المستخدم وكلمة المرور ليختبر التطبيق تسجيل الدخول الفعلي وإصدار RouterOS."
                     )
+                    return@launch
                 }
-                return@launch
-            }
-            val api = MikroTikNativeApi(
-                host = host,
-                port = apiPort,
-                connectTimeoutMs = 12000,
-                commandTimeoutMs = 25000,
-                useSsl = apiUseSsl,
-                sslSocketFactory = if (apiUseSsl) {
-                    RouterOsTls.socketFactory(context, host, apiPort)
-                } else {
-                    null
-                },
-            )
-            try {
-                val (loginOk, loginMsg) = api.login(username, password)
+                val created = MikroTikNativeApi(
+                    host = host,
+                    port = apiPort,
+                    connectTimeoutMs = 12000,
+                    commandTimeoutMs = 25000,
+                    useSsl = apiUseSsl,
+                    sslSocketFactory = if (apiUseSsl) {
+                        RouterOsTls.socketFactory(
+                            context, host, apiPort,
+                            tlsConfirmer(attempt) {
+                                testInFlight.get() && testAttempt.get() == attempt
+                            }
+                        )
+                    } else {
+                        null
+                    },
+                )
+                api = created
+                testApi = created
+                val (loginOk, loginMsg) = created.login(username, password)
                 if (!loginOk) {
                     val hint = connectionFailureHint(loginMsg, apiUseSsl, apiPort)
-                    launch(Dispatchers.Main) {
-                        onResult(
-                            false,
-                            "فشل اختبار تسجيل الدخول الفعلي:\n$loginMsg" +
-                                if (hint.isNotBlank()) "\n\n$hint" else ""
-                        )
-                    }
+                    deliver(
+                        false,
+                        "فشل اختبار تسجيل الدخول الفعلي:\n$loginMsg" +
+                            if (hint.isNotBlank()) "\n\n$hint" else ""
+                    )
                     return@launch
                 }
                 val version = try {
-                    api.execute("/system/resource/print").firstOrNull()?.get("version").orEmpty()
+                    created.execute("/system/resource/print").firstOrNull()?.get("version").orEmpty()
                 } catch (_: Exception) {
                     ""
                 }
                 if (!RouterOsSupport.isSupported(version)) {
-                    launch(Dispatchers.Main) {
-                        onResult(false, RouterOsSupport.unsupportedMessage(version))
-                    }
+                    deliver(false, RouterOsSupport.unsupportedMessage(version))
                 } else {
-                    launch(Dispatchers.Main) {
-                        onResult(
-                            true,
-                            "✅ تم اختبار تسجيل الدخول الفعلي بنجاح.\n\n" +
-                                "الراوتر: $host:$apiPort\n" +
-                                "الإصدار: ${version.trim()}\n" +
-                                "التشفير: ${if (apiUseSsl) "SSL" else "بدون SSL"}\n\n" +
-                                "يمكنك الآن الضغط على «تسجيل الدخول»."
-                        )
-                    }
-                }
-            } catch (e: Exception) {
-                val hint = connectionFailureHint(e.localizedMessage.orEmpty(), apiUseSsl, apiPort)
-                launch(Dispatchers.Main) {
-                    onResult(
-                        false,
-                        "تعذر اختبار تسجيل الدخول: ${e.localizedMessage ?: "خطأ غير معروف"}" +
-                            if (hint.isNotBlank()) "\n\n$hint" else ""
+                    deliver(
+                        true,
+                        "✅ تم اختبار تسجيل الدخول الفعلي بنجاح.\n\n" +
+                            "الراوتر: $host:$apiPort\n" +
+                            "الإصدار: ${version.trim()}\n" +
+                            "التشفير: ${if (apiUseSsl) "SSL" else "بدون SSL"}\n\n" +
+                            "يمكنك الآن الضغط على «تسجيل الدخول»."
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val hint = connectionFailureHint(e.localizedMessage.orEmpty(), apiUseSsl, apiPort)
+                deliver(
+                    false,
+                    "تعذر اختبار تسجيل الدخول: ${e.localizedMessage ?: "خطأ غير معروف"}" +
+                        if (hint.isNotBlank()) "\n\n$hint" else ""
+                )
             } finally {
-                try { api.close() } catch (_: Exception) {}
+                try { api?.close() } catch (_: Exception) {}
+                if (testApi === api) testApi = null
+                if (testAttempt.get() == attempt) {
+                    testInFlight.set(false)
+                    if (testJob === coroutineContext[Job]) testJob = null
+                }
             }
         }
     }
@@ -449,11 +989,18 @@ class MikroTikRepository(
     private fun fetchRealNativeData(
         api: MikroTikNativeApi,
         connection: RouterConnection,
+        generation: Long,
         onComplete: ((String?) -> Unit)? = null
     ) {
         repositoryScope.launch {
-            hydrateCachedUsers(connection.host)
+            if (!sessionGuard.isActive(generation)) return@launch
+            // Legacy plaintext sweep must finish before hydrating; a decrypt
+            // failure aborts the fetch with a visible error (catch below)
+            // instead of hydrating an empty/partial cache.
+            ensureLegacySecretsReencrypted()
+            hydrateCachedUsers(connection, generation)
             try {
+                if (!sessionGuard.isActive(generation)) return@launch
                 // 1. System Resource
                 val resList = api.execute("/system/resource/print")
                 val res = resList.firstOrNull() ?: emptyMap()
@@ -479,10 +1026,12 @@ class MikroTikRepository(
                         )
                     }
                 } else emptyList()
+                if (!sessionGuard.isActive(generation)) return@launch
                 if (hsProfiles.isNotEmpty()) {
                     _hotspotProfiles.value = hsProfiles
                     cacheDao.insertHotspotProfiles(hsProfiles.map {
                         CachedHotspotProfile(
+                            routerKey = RouterIdentity.of(connection),
                             name = it.name,
                             routerHost = connection.host,
                             sharedUsers = it.sharedUsers,
@@ -494,9 +1043,10 @@ class MikroTikRepository(
 
                 // 3. Hotspot Users
                 val hsUsers = mapHotspotRows(api.execute("/ip/hotspot/user/print"))
+                if (!sessionGuard.isActive(generation)) return@launch
                 if (hsUsers.isNotEmpty()) {
                     _hotspotUsers.value = hsUsers
-                    cacheHotspotSnapshot(connection.host, hsUsers)
+                    cacheHotspotSnapshot(connection, hsUsers)
                 }
 
                 // 4. Active Hotspot
@@ -512,6 +1062,7 @@ class MikroTikRepository(
                         bytesOut = it["bytes-out"]?.toLongOrNull() ?: 0L
                     )
                 }
+                if (!sessionGuard.isActive(generation)) return@launch
                 _activeHotspot.value = activeHotspot
 
                 // 5. User Manager Profiles — always the v6 legacy menu.
@@ -539,10 +1090,12 @@ class MikroTikRepository(
                         sharedUsers = p["override-shared-users"]?.toIntOrNull() ?: 1
                     )
                 }
+                if (!sessionGuard.isActive(generation)) return@launch
                 if (umProfiles.isNotEmpty()) {
                     _userManagerProfiles.value = umProfiles
                     cacheDao.insertUserManagerProfiles(umProfiles.map {
                         CachedUserManagerProfile(
+                            routerKey = RouterIdentity.of(connection),
                             name = it.name,
                             routerHost = connection.host,
                             validity = it.validity,
@@ -558,12 +1111,14 @@ class MikroTikRepository(
                 // 6. User Manager Users — same version-aware base selection
                 val umList = api.execute("$umBase/user/print")
                 val umUsers = applyRouterExpiry(api, mapUserManagerRows(umList))
+                if (!sessionGuard.isActive(generation)) return@launch
                 if (umUsers.isNotEmpty()) {
                     _userManagerUsers.value = umUsers
-                    cacheUserManagerSnapshot(connection.host, umUsers)
+                    cacheUserManagerSnapshot(connection, umUsers)
                 }
 
                 // 7. Interfaces
+                if (!sessionGuard.isActive(generation)) return@launch
                 val ifList = api.execute("/interface/print")
                 if (ifList.isNotEmpty()) {
                     _interfaces.value = ifList.map {
@@ -583,6 +1138,7 @@ class MikroTikRepository(
                     }
                 }
 
+                if (!sessionGuard.isActive(generation)) return@launch
                 _routerStats.value = RouterStats(
                     cpuUsage = cpu,
                     totalMemoryBytes = totalMem,
@@ -598,6 +1154,7 @@ class MikroTikRepository(
                 // Persist stats and users to local Room database cache
                 cacheDao.insertStats(
                     CachedRouterStats(
+                        routerKey = RouterIdentity.of(connection),
                         routerHost = connection.host,
                         cpuUsage = cpu,
                         totalMemoryBytes = totalMem,
@@ -612,8 +1169,10 @@ class MikroTikRepository(
                     )
                 )
 
-                onComplete?.let { callback -> launch(Dispatchers.Main) { callback(null) } }
+                onComplete?.let { callback -> deliverIfCurrent(generation) { callback(null) } }
 
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 OperationTelemetry.record(
                     event = OperationTelemetry.Event.SYNC_RESULT,
@@ -625,7 +1184,7 @@ class MikroTikRepository(
                 )
                 onComplete?.let { callback ->
                     val message = e.message ?: "تعذر تحديث بيانات الراوتر"
-                    launch(Dispatchers.Main) { callback(message) }
+                    deliverIfCurrent(generation) { callback(message) }
                 }
             }
         }
@@ -673,11 +1232,12 @@ class MikroTikRepository(
         )
     }
 
-    private fun toCachedUserManagerUser(user: UserManagerUser, host: String) =
+    private fun toCachedUserManagerUser(user: UserManagerUser, connection: RouterConnection) =
         CachedUserManagerUser(
+            routerKey = RouterIdentity.of(connection),
             username = user.username,
-            routerHost = host,
-            password = user.password,
+            routerHost = connection.host,
+            password = CardPassword(user.password),
             profile = user.profile,
             active = user.active,
             uptimeUsed = user.uptimeUsed,
@@ -685,12 +1245,13 @@ class MikroTikRepository(
             profileExpired = user.profileExpired
         )
 
-    private fun toCachedHotspotUser(user: HotspotUser, host: String) =
+    private fun toCachedHotspotUser(user: HotspotUser, connection: RouterConnection) =
         CachedHotspotUser(
+            routerKey = RouterIdentity.of(connection),
             id = user.id,
-            routerHost = host,
+            routerHost = connection.host,
             name = user.name,
-            password = user.password,
+            password = CardPassword(user.password),
             profile = user.profile,
             limitUptime = user.limitUptime,
             comment = user.comment,
@@ -699,65 +1260,86 @@ class MikroTikRepository(
             bytesIn = user.bytesIn
         )
 
-    private suspend fun cacheUserManagerSnapshot(host: String, users: List<UserManagerUser>) {
+    private suspend fun cacheUserManagerSnapshot(
+        connection: RouterConnection,
+        users: List<UserManagerUser>
+    ) {
         if (users.isEmpty()) return
-        val cached = cacheDao.getUserManagerUsers(host)
+        val routerKey = RouterIdentity.of(connection)
+        // A CardSecretCryptoException here (undecryptable cached row) must
+        // propagate to the caller's error path: treating it as an empty
+        // cache would re-insert everything and silently lose the failure.
+        val cached = cacheDao.getUserManagerUsers(routerKey)
         val existing = cached.associateBy { it.username }
-        val rows = users.map { toCachedUserManagerUser(it, host) }
+        val rows = users.map { toCachedUserManagerUser(it, connection) }
         val changed = rows.filter { existing[it.username] != it }
         if (changed.isNotEmpty()) cacheDao.insertUserManagerUsers(changed)
         val current = rows.map { it.username }.toSet()
         val removed = existing.keys.filter { it !in current }
         // Room/SQLite caps bound variables, so delete in chunks.
-        removed.chunked(400).forEach { cacheDao.deleteUserManagerUsers(host, it) }
+        removed.chunked(400).forEach { cacheDao.deleteUserManagerUsers(routerKey, it) }
     }
 
-    private suspend fun cacheHotspotSnapshot(host: String, users: List<HotspotUser>) {
+    private suspend fun cacheHotspotSnapshot(
+        connection: RouterConnection,
+        users: List<HotspotUser>
+    ) {
         if (users.isEmpty()) return
-        val cached = cacheDao.getHotspotUsers(host)
+        val routerKey = RouterIdentity.of(connection)
+        val cached = cacheDao.getHotspotUsers(routerKey)
         val existing = cached.associateBy { it.id }
-        val rows = users.map { toCachedHotspotUser(it, host) }
+        val rows = users.map { toCachedHotspotUser(it, connection) }
         val changed = rows.filter { existing[it.id] != it }
         if (changed.isNotEmpty()) cacheDao.insertHotspotUsers(changed)
         val current = rows.map { it.id }.toSet()
         val removed = existing.keys.filter { it !in current }
-        removed.chunked(400).forEach { cacheDao.deleteHotspotUsers(host, it) }
+        removed.chunked(400).forEach { cacheDao.deleteHotspotUsers(routerKey, it) }
     }
 
-    private suspend fun hydrateCachedUsers(host: String) {
-        if (_userManagerUsers.value.isEmpty()) {
-            val cached = cacheDao.getUserManagerUsers(host)
-            if (cached.isNotEmpty()) {
-                _userManagerUsers.value = cached.map {
-                    UserManagerUser(
-                        username = it.username,
-                        password = it.password,
-                        profile = it.profile,
-                        active = it.active,
-                        uptimeUsed = it.uptimeUsed,
-                        downloadLimit = it.downloadLimit,
-                        profileExpired = it.profileExpired
-                    )
+    private suspend fun hydrateCachedUsers(connection: RouterConnection, generation: Long) {
+        val routerKey = RouterIdentity.of(connection)
+        try {
+            if (_userManagerUsers.value.isEmpty()) {
+                val cached = cacheDao.getUserManagerUsers(routerKey)
+                if (cached.isNotEmpty() && sessionGuard.isActive(generation)) {
+                    _userManagerUsers.value = cached.map {
+                        UserManagerUser(
+                            username = it.username,
+                            password = it.password.plain,
+                            profile = it.profile,
+                            active = it.active,
+                            uptimeUsed = it.uptimeUsed,
+                            downloadLimit = it.downloadLimit,
+                            profileExpired = it.profileExpired
+                        )
+                    }
                 }
             }
-        }
-        if (_hotspotUsers.value.isEmpty()) {
-            val cached = cacheDao.getHotspotUsers(host)
-            if (cached.isNotEmpty()) {
-                _hotspotUsers.value = cached.map {
-                    HotspotUser(
-                        id = it.id,
-                        name = it.name,
-                        password = it.password,
-                        profile = it.profile,
-                        limitUptime = it.limitUptime,
-                        comment = it.comment,
-                        disabled = it.disabled,
-                        bytesOut = it.bytesOut,
-                        bytesIn = it.bytesIn
-                    )
+            if (_hotspotUsers.value.isEmpty()) {
+                val cached = cacheDao.getHotspotUsers(routerKey)
+                if (cached.isNotEmpty() && sessionGuard.isActive(generation)) {
+                    _hotspotUsers.value = cached.map {
+                        HotspotUser(
+                            id = it.id,
+                            name = it.name,
+                            password = it.password.plain,
+                            profile = it.profile,
+                            limitUptime = it.limitUptime,
+                            comment = it.comment,
+                            disabled = it.disabled,
+                            bytesOut = it.bytesOut,
+                            bytesIn = it.bytesIn
+                        )
+                    }
                 }
             }
+        } catch (e: CardSecretCryptoException) {
+            // Undecryptable cache is an error to show, never an empty cache:
+            // rethrow so the fetch error path reports it instead of
+            // proceeding as if this router had no cached cards.
+            _operationStatus.value =
+                "تعذر فك تشفير كروت الراوتر المحفوظة؛ لم تُعرض بيانات ناقصة."
+            throw e
         }
     }
 
@@ -777,13 +1359,13 @@ class MikroTikRepository(
                     val users = mapUserManagerRows(rows)
                     if (users.isNotEmpty()) {
                         _userManagerUsers.value = users
-                        cacheUserManagerSnapshot(connection.host, users)
+                        cacheUserManagerSnapshot(connection, users)
                     }
                 } else {
                     val users = mapHotspotRows(api.execute("/ip/hotspot/user/print"))
                     if (users.isNotEmpty()) {
                         _hotspotUsers.value = users
-                        cacheHotspotSnapshot(connection.host, users)
+                        cacheHotspotSnapshot(connection, users)
                     }
                 }
                 launch(Dispatchers.Main) { onComplete() }
@@ -801,9 +1383,15 @@ class MikroTikRepository(
     ) {
         repositoryScope.launch {
             val conn = _currentConnection.value
-            val host = conn?.host ?: ""
+            val api = nativeApi
+            // Cache rows are scoped by router identity: syncing without an
+            // actual connection would write them under a blank/legacy key.
+            if (api == null || conn == null || !_isConnected.value) {
+                launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+                return@launch
+            }
+            val host = conn.host
             try {
-                val api = nativeApi
 
                 // STEP 1: Sync UserManager Profiles & Users
                 launch(Dispatchers.Main) { onProgress(0, 4, "جاري مزامنة باقات وكروت ومستخدمي اليوزرمانجر...") }
@@ -835,6 +1423,7 @@ class MikroTikRepository(
                         _userManagerProfiles.value = umProfiles
                         cacheDao.insertUserManagerProfiles(umProfiles.map {
                             CachedUserManagerProfile(
+                                routerKey = RouterIdentity.of(conn),
                                 name = it.name,
                                 routerHost = host,
                                 validity = it.validity,
@@ -852,7 +1441,7 @@ class MikroTikRepository(
                     if (umList.isNotEmpty()) {
                         val umUsers = applyRouterExpiry(api, mapUserManagerRows(umList))
                         _userManagerUsers.value = umUsers
-                        cacheUserManagerSnapshot(host, umUsers)
+                        cacheUserManagerSnapshot(conn, umUsers)
                     }
                 }
 
@@ -876,6 +1465,7 @@ class MikroTikRepository(
                         _hotspotProfiles.value = hsProfiles
                         cacheDao.insertHotspotProfiles(hsProfiles.map {
                             CachedHotspotProfile(
+                                routerKey = RouterIdentity.of(conn),
                                 name = it.name,
                                 routerHost = host,
                                 sharedUsers = it.sharedUsers,
@@ -888,7 +1478,7 @@ class MikroTikRepository(
                     val hsUsers = mapHotspotRows(api.execute("/ip/hotspot/user/print"))
                     if (hsUsers.isNotEmpty()) {
                         _hotspotUsers.value = hsUsers
-                        cacheHotspotSnapshot(host, hsUsers)
+                        cacheHotspotSnapshot(conn, hsUsers)
                     }
 
                     val actList = api.execute("/ip/hotspot/active/print")
@@ -953,6 +1543,7 @@ class MikroTikRepository(
 
                         cacheDao.insertStats(
                             CachedRouterStats(
+                                routerKey = RouterIdentity.of(conn),
                                 routerHost = host,
                                 cpuUsage = cpu,
                                 totalMemoryBytes = totalMem,
@@ -983,17 +1574,36 @@ class MikroTikRepository(
         }
     }
 
-    // Logoff connection
-    fun disconnect() {
-        isTickerRunning = false
+    /**
+     * Logs out synchronously from the caller's point of view: the session
+     * generation is invalidated and all router-scoped state is cleared
+     * before this returns, so a login started immediately afterwards can
+     * never be closed or overwritten by this logout. The physical socket
+     * close runs on IO because MikroTikNativeApi.close() may wait for a
+     * blocking command holding the socket lock; it closes only the captured
+     * (old) socket object.
+     *
+     * When [expectedGeneration] is given and no longer matches, this is a
+     * stale logout for an older session and does nothing.
+     */
+    fun disconnect(expectedGeneration: Long? = null): Boolean {
+        if (sessionGuard.invalidate(expectedGeneration) == null && expectedGeneration != null) {
+            return false
+        }
+        stopRealtimeTicker()
+        rejectPendingTlsTrust()
+        val api = nativeApi
+        nativeApi = null
+        val pending = pendingApi
+        pendingApi = null
+        val job = connectJob
+        connectJob = null
+        job?.cancel()
+        cancelTestAttempt()
         cachedCustomer = null
         rosMajor = 0
         routerVersion = ""
         _isConnected.value = false
-        try {
-            nativeApi?.close()
-        } catch (_: Exception) {}
-        nativeApi = null
         lastIfaceCounters.clear()
         _currentConnection.value = null
         _routerStats.value = null
@@ -1007,7 +1617,11 @@ class MikroTikRepository(
         _interfaces.value = emptyList()
         _cloudInfo.value = MikroTikCloudInfo()
         _cloudBackups.value = emptyList()
+        closeApiAsync(api)
+        // A still-connecting attempt is torn down physically right now.
+        if (pending !== api) abortApi(pending)
         insertActivityLog("تسجيل الخروج", "تم فصل الاتصال بالراوتر", "")
+        return true
     }
 
     /** Cancels every in-flight/queued repositoryScope coroutine (ticker, pending
@@ -1017,12 +1631,28 @@ class MikroTikRepository(
      *  recreated within the same process (e.g. tests, or a future scoping
      *  change) instead of living exactly as long as the process. */
     fun shutdown() {
-        isTickerRunning = false
-        try {
-            nativeApi?.close()
-        } catch (_: Exception) {}
+        sessionGuard.invalidate()
+        rejectPendingTlsTrust()
+        stopRealtimeTicker()
+        runCatching {
+            (context.applicationContext as? Application)
+                ?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
+        }
+        val api = nativeApi
         nativeApi = null
+        val pending = pendingApi
+        pendingApi = null
+        _isConnected.value = false
+        _currentConnection.value = null
         repositoryScope.cancel()
+        // Close on a daemon thread: close() may wait on the socket lock held
+        // by a blocking command, and onCleared() runs on the main thread.
+        if (api != null || pending != null) {
+            Thread {
+                try { api?.close() } catch (_: Exception) {}
+                if (pending !== api) abortApi(pending)
+            }.apply { isDaemon = true }.start()
+        }
     }
 
     // Insert an audit log in local Room database
@@ -1032,42 +1662,62 @@ class MikroTikRepository(
         }
     }
 
-    // Start ticker that keeps the connection alive and updates live interfaces & CPU statistics periodically
-    private fun startRealtimeTicker() {
-        if (isTickerRunning) return
-        isTickerRunning = true
-        
-        repositoryScope.launch {
+    /**
+     * Dashboard ticker bound to one session generation and to app foreground:
+     * it stops on logout, on backgrounding, and when its generation is
+     * superseded. The running flag is atomic and the Job is retained so it
+     * can always be cancelled; CancellationException is never swallowed.
+     */
+    private fun startRealtimeTicker(generation: Long) {
+        if (!appInForeground.get()) return
+        if (!sessionGuard.isActive(generation)) return
+        if (!isTickerRunning.compareAndSet(false, true)) return
+        tickerJob = repositoryScope.launch {
             var counter = 0
-            while (isTickerRunning) {
-                try {
-                    
+            try {
+                while (isActive && appInForeground.get() && sessionGuard.isActive(generation)) {
+                    try {
                         val api = nativeApi
                         val conn = _currentConnection.value
-                        if (api != null && conn != null) {
-                            tickNativeDashboard(api, conn, counter)
+                        if (api != null && conn != null && sessionGuard.isActive(generation)) {
+                            tickNativeDashboard(api, conn, counter, generation)
                         }
-                    
-                } catch (t: Throwable) {
-                    OperationTelemetry.record(
-                        event = OperationTelemetry.Event.SYNC_RESULT,
-                        operation = OperationTelemetry.Operation.DASHBOARD_REFRESH,
-                        outcome = OperationTelemetry.Outcome.FAILURE,
-                        errorClass = OperationTelemetry.classify(t),
-                        transport = OperationTelemetry.Transport.NATIVE_API,
-                        minIntervalMs = 60_000
-                    )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        OperationTelemetry.record(
+                            event = OperationTelemetry.Event.SYNC_RESULT,
+                            operation = OperationTelemetry.Operation.DASHBOARD_REFRESH,
+                            outcome = OperationTelemetry.Outcome.FAILURE,
+                            errorClass = OperationTelemetry.classify(e),
+                            transport = OperationTelemetry.Transport.NATIVE_API,
+                            minIntervalMs = 60_000
+                        )
+                    }
+                    counter++
+                    delay(3000) // update stats & heartbeat every 3 seconds
                 }
-                counter++
-                delay(3000) // update stats & heartbeat every 3 seconds
+            } finally {
+                if (tickerJob === coroutineContext[Job]) {
+                    tickerJob = null
+                    isTickerRunning.set(false)
+                }
             }
         }
     }
 
-    private fun tickNativeDashboard(api: MikroTikNativeApi, connection: RouterConnection, counter: Int) {
+    private fun stopRealtimeTicker() {
+        val job = tickerJob
+        tickerJob = null
+        isTickerRunning.set(false)
+        job?.cancel()
+    }
+
+    private fun tickNativeDashboard(api: MikroTikNativeApi, connection: RouterConnection, counter: Int, generation: Long) {
         try {
             // Heartbeat + CPU / Resource update (Every 3 seconds)
             val resList = api.execute("/system/resource/print")
+            if (!sessionGuard.isActive(generation)) return
             if (resList.isNotEmpty()) {
                 val res = resList.first()
                 val totalMem = res["total-memory"]?.toLongOrNull() ?: 0L
@@ -1092,6 +1742,7 @@ class MikroTikRepository(
 
             // Every 9 seconds: Refresh active users & interfaces
             if (counter % 3 == 0) {
+                if (!sessionGuard.isActive(generation)) return
                 val actList = api.execute("/ip/hotspot/active/print")
                 if (actList.isNotEmpty()) {
                     _activeHotspot.value = actList.map {
@@ -1107,8 +1758,9 @@ class MikroTikRepository(
                     }
                 }
 
+                if (!sessionGuard.isActive(generation)) return
                 val ifList = api.execute("/interface/print")
-                if (ifList.isNotEmpty()) {
+                if (ifList.isNotEmpty() && sessionGuard.isActive(generation)) {
                     _interfaces.value = ifList.map {
                         val ifName = it["name"] ?: "ether1"
                         val rx = it["rx-byte"]?.toLongOrNull() ?: 0L
@@ -1126,6 +1778,8 @@ class MikroTikRepository(
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             OperationTelemetry.record(
                 event = OperationTelemetry.Event.SYNC_RESULT,
@@ -1138,9 +1792,10 @@ class MikroTikRepository(
         }
     }
 
-    private fun refreshNativeInterfaces(api: MikroTikNativeApi) {
+    private fun refreshNativeInterfaces(api: MikroTikNativeApi, generation: Long) {
         try {
             val rows = api.execute("/interface/print", ".proplist=name,type,running,disabled,rx-byte,tx-byte")
+            if (!sessionGuard.isActive(generation)) return
             _interfaces.value = rows.map { row ->
                 val name = row["name"].orEmpty()
                 val rxBytes = row["rx-byte"]?.toLongOrNull() ?: 0L
@@ -1168,84 +1823,124 @@ class MikroTikRepository(
         }
     }
 
-    /* Hotspot CRUD Real Action Handlers */
+    /* Hotspot CRUD Real Action Handlers. Each captures the session at call
+     * time: a queued operation can never execute on, or publish into, a
+     * session that replaced the one the user was looking at. */
     fun addHotspotUser(user: HotspotUser, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-            val napi = nativeApi
-            if (napi == null) {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
+        }
+        val (generation, napi) = session
+        // Cache write needs the actual connection identity, never a blank
+        // host: capture it with the session and skip caching if it is gone.
+        val connection = _currentConnection.value
+        val host = connection?.host ?: ""
+        repositoryScope.launch {
             try {
                 val params = mutableMapOf("name" to user.name, "password" to user.password, "profile" to user.profile)
                 if (user.limitUptime != "unlimited" && user.limitUptime.isNotBlank()) params["limit-uptime"] = user.limitUptime
                 if (user.comment.isNotBlank()) params["comment"] = user.comment
                 if (user.disabled) params["disabled"] = "yes"
                 napi.executeStrict("/ip/hotspot/user/add", params)
-                insertActivityLog("إضافة مستخدم هوتسبوت", "تم إضافة المستخدم '${user.name}' على الراوتر", _currentConnection.value?.host ?: "")
-                _hotspotUsers.update { it + user }
-                cacheDao.insertHotspotUsers(listOf(toCachedHotspotUser(user, _currentConnection.value?.host ?: "")))
-                launch(Dispatchers.Main) { onSuccess() }
+                insertActivityLog("إضافة مستخدم هوتسبوت", "تم إضافة المستخدم '${user.name}' على الراوتر", host)
+                if (sessionGuard.isActive(generation)) {
+                    _hotspotUsers.update { it + user }
+                    if (connection != null) {
+                        cacheDao.insertHotspotUsers(listOf(toCachedHotspotUser(user, connection)))
+                    }
+                }
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError("فشل الإضافة على الراوتر: ${e.message}") }
+                deliverIfCurrent(generation) { onError("فشل الإضافة على الراوتر: ${e.message}") }
             }
         }
     }
 
     fun deleteHotspotUser(id: String, name: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-            val napi = nativeApi
-            if (napi == null) {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
+        }
+        val (generation, napi) = session
+        val host = _currentConnection.value?.host ?: ""
+        repositoryScope.launch {
             try {
                 napi.executeStrict("/ip/hotspot/user/remove", "=numbers=$id")
-                _hotspotUsers.update { it.filter { u -> u.id != id } }
-                insertActivityLog("حذف مستخدم هوتسبوت", "تم حذف المستخدم '$name' من الراوتر", _currentConnection.value?.host ?: "")
-                launch(Dispatchers.Main) { onSuccess() }
+                if (sessionGuard.isActive(generation)) {
+                    _hotspotUsers.update { it.filter { u -> u.id != id } }
+                }
+                insertActivityLog("حذف مستخدم هوتسبوت", "تم حذف المستخدم '$name' من الراوتر", host)
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError("فشل الحذف على الراوتر: ${e.message}") }
+                deliverIfCurrent(generation) { onError("فشل الحذف على الراوتر: ${e.message}") }
             }
         }
     }
 
     fun removeActiveHotspotUser(id: String, username: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-            val napi = nativeApi
-            if (napi == null) {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
+        }
+        val (generation, napi) = session
+        val host = _currentConnection.value?.host ?: ""
+        repositoryScope.launch {
             try {
                 napi.executeStrict("/ip/hotspot/active/remove", "=numbers=$id")
-                _activeHotspot.update { it.filter { u -> u.id != id } }
-                insertActivityLog("فصل مستخدم", "تم فصل المستخدم النشط '$username' من الراوتر", _currentConnection.value?.host ?: "")
-                launch(Dispatchers.Main) { onSuccess() }
+                if (sessionGuard.isActive(generation)) {
+                    _activeHotspot.update { it.filter { u -> u.id != id } }
+                }
+                insertActivityLog("فصل مستخدم", "تم فصل المستخدم النشط '$username' من الراوتر", host)
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError("فشل الفصل على الراوتر: ${e.message}") }
+                deliverIfCurrent(generation) { onError("فشل الفصل على الراوتر: ${e.message}") }
             }
         }
     }
 
     // Add profile
     fun addHotspotProfile(profile: HotspotProfile, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-            val napi = nativeApi
-            if (napi == null) {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
+        }
+        val (generation, napi) = session
+        val host = _currentConnection.value?.host ?: ""
+        repositoryScope.launch {
             try {
                 val params = mutableMapOf("name" to profile.name)
                 if (profile.rateLimit.isNotBlank() && profile.rateLimit != "unlimited") params["rate-limit"] = profile.rateLimit
                 if (profile.sharedUsers.isNotBlank()) params["shared-users"] = profile.sharedUsers
+                if (profile.keepaliveTimeout.isNotBlank()) params["keepalive-timeout"] = profile.keepaliveTimeout
                 napi.executeStrict("/ip/hotspot/user/profile/add", params)
-                insertActivityLog("إضافة بروفايل هوتسبوت", "تم إضافة البروفايل '${profile.name}' على الراوتر", _currentConnection.value?.host ?: "")
-                _hotspotProfiles.update { it + profile }
-                launch(Dispatchers.Main) { onSuccess() }
+                insertActivityLog("إضافة بروفايل هوتسبوت", "تم إضافة البروفايل '${profile.name}' على الراوتر", host)
+                if (sessionGuard.isActive(generation)) {
+                    _hotspotProfiles.update { it + profile }
+                }
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError("فشل إضافة البروفايل على الراوتر: ${e.message}") }
+                deliverIfCurrent(generation) { onError("فشل إضافة البروفايل على الراوتر: ${e.message}") }
             }
         }
     }
@@ -1488,7 +2183,13 @@ class MikroTikRepository(
                     }
                 }
                 _userManagerUsers.update { it + user }
-                cacheDao.insertUserManagerUsers(listOf(toCachedUserManagerUser(user, _currentConnection.value?.host ?: "")))
+                // Only cache under a real connection identity; a blank host
+                // would strand the card under a legacy/unassigned key.
+                _currentConnection.value?.let { connection ->
+                    cacheDao.insertUserManagerUsers(
+                        listOf(toCachedUserManagerUser(user, connection))
+                    )
+                }
                 insertActivityLog("يوزر مانجر", "تم إضافة مستخدم يوزر مانجر جديد '${user.username}' بالبروفايل '${user.profile}'", _currentConnection.value?.host ?: "")
                 launch(Dispatchers.Main) { onSuccess() }
             } catch (e: Exception) {
@@ -1828,8 +2529,9 @@ class MikroTikRepository(
                             )
                         }
                         _userManagerProfiles.value = fetchedProfiles
-                        cacheDao.insertUserManagerProfiles(fetchedProfiles.map {
+                        if (conn != null) cacheDao.insertUserManagerProfiles(fetchedProfiles.map {
                             CachedUserManagerProfile(
+                                routerKey = RouterIdentity.of(conn),
                                 name = it.name,
                                 routerHost = host,
                                 validity = it.validity,
@@ -1888,19 +2590,30 @@ class MikroTikRepository(
             val journalCards = users.map {
                 JournalCard(it.username, it.password, it.profile)
             }.toMutableList()
-            val host = _currentConnection.value?.host ?: ""
+            val connection = _currentConnection.value
+            val host = connection?.host ?: ""
             var journalWrites = 0
-            suspend fun persistJournal(state: String, force: Boolean = false) {
-                val dao = batchJournalDao ?: return
+            // Returns false only when a write was attempted and failed (or no
+            // DAO exists); a throttled skip is not a failure. The initial
+            // write-ahead call checks this and aborts before any router write.
+            suspend fun persistJournal(state: String, force: Boolean = false): Boolean {
+                val dao = batchJournalDao ?: return false
                 journalWrites++
                 // Persist on every card for normal batches; throttle very large
                 // ones (the JSON grows with the batch) to every 10 cards. Cards
                 // still marked PENDING after a kill are reconciled by username.
-                if (!force && users.size > 500 && journalWrites % 10 != 0) return
-                runCatching {
+                if (!force && users.size > 500 && journalWrites % 10 != 0) return true
+                return runCatching {
                     dao.upsert(
                         BatchJournalEntity(
                             batchId = batchName,
+                            // No connection => no journal row under a fake
+                            // identity; legacy key only marks it unassigned
+                            // for reconciliation instead of merging it into
+                            // a real router. (Batch creation itself already
+                            // fails without an API session below.)
+                            routerKey = connection?.let { RouterIdentity.of(it) }
+                                ?: RouterIdentity.LEGACY_UNASSIGNED,
                             routerHost = host,
                             profileName = users.firstOrNull()?.profile ?: "",
                             state = state,
@@ -1908,7 +2621,7 @@ class MikroTikRepository(
                             cardsJson = encodeJournalCards(journalCards)
                         )
                     )
-                }
+                }.isSuccess
             }
             fun printableUsers(): List<UserManagerUser> {
                 val ok = BatchCardFilter.printable(journalCards).map { it.username }.toSet()
@@ -1916,8 +2629,20 @@ class MikroTikRepository(
             }
             try {
                 val api = nativeApi
-                if (api == null || users.isEmpty()) {
-                    val message = if (api == null) "غير متصل بالراوتر" else "لم يتم إدخال عدد صالح للكروت"
+                // Pre-write validation: a card with no profile would be
+                // created on the router and then orphaned unlinked, and a
+                // duplicated username would be printed twice for one router
+                // card. Reject the whole batch before any router write.
+                val validationError = when {
+                    users.isEmpty() -> "لم يتم إدخال عدد صالح للكروت"
+                    users.any { it.username.isBlank() } -> "يوجد كرت بلا اسم مستخدم؛ لم يُنشأ أي كرت"
+                    users.any { it.profile.isBlank() } -> "يوجد كرت بلا باقة مختارة؛ لم يُنشأ أي كرت"
+                    users.distinctBy { it.username }.size != users.size ->
+                        "أسماء الكروت مكررة داخل الدفعة؛ لم يُنشأ أي كرت"
+                    else -> null
+                }
+                if (api == null || validationError != null) {
+                    val message = if (api == null) "غير متصل بالراوتر" else validationError!!
                     OperationTelemetry.record(
                         event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
                         operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
@@ -1934,8 +2659,30 @@ class MikroTikRepository(
                     return@launch
                 }
 
-                // Write-ahead journal BEFORE the first router write.
-                persistJournal("IN_PROGRESS", force = true)
+                // Write-ahead journal BEFORE the first router write. If it
+                // cannot be persisted (storage full, keystore failure) the
+                // batch must not proceed unrecorded.
+                if (!persistJournal("IN_PROGRESS", force = true)) {
+                    OperationTelemetry.record(
+                        event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
+                        operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
+                        operationId = operationId,
+                        outcome = OperationTelemetry.Outcome.FAILURE,
+                        errorClass = OperationTelemetry.ErrorClass.STORAGE,
+                        transport = OperationTelemetry.Transport.NATIVE_API,
+                        requestedCount = users.size,
+                        affectedCount = 0,
+                        routerOsMajor = rosMajor,
+                        durationMs = OperationTelemetry.elapsedRealtime() - startedAt
+                    )
+                    launch(Dispatchers.Main) {
+                        onError(
+                            "تعذر حفظ سجل الدفعة محلياً؛ لم يُنشأ أي كرت على الراوتر. تحقق من مساحة التخزين ثم أعد المحاولة.",
+                            emptyList()
+                        )
+                    }
+                    return@launch
+                }
 
                 var firstErr: String? = null
                 val customer by lazy { umResolveCustomer(api) }
@@ -2153,12 +2900,13 @@ class MikroTikRepository(
 
     /** Live user-manager sessions from `$umBase/session/print` (v6 only). */
     fun fetchUserManagerSessions(onSuccess: (List<UserManagerSession>) -> Unit, onError: (String) -> Unit) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) { onError(umRequiresNativeApiMessage()) }
+            return
+        }
+        val (generation, api) = session
         repositoryScope.launch {
-            val api = nativeApi
-            if (api == null) {
-                launch(Dispatchers.Main) { onError(umRequiresNativeApiMessage()) }
-                return@launch
-            }
             try {
                 var sessions: List<Map<String, String>> = emptyList()
                 var lastErr: Exception? = null
@@ -2187,9 +2935,11 @@ class MikroTikRepository(
                         started = s["started"] ?: ""
                     )
                 }
-                launch(Dispatchers.Main) { onSuccess(mapped) }
+                deliverIfCurrent(generation) { onSuccess(mapped) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError(e.message ?: "فشل جلب جلسات اليوزر مانجر") }
+                deliverIfCurrent(generation) { onError(e.message ?: "فشل جلب جلسات اليوزر مانجر") }
             }
         }
     }
@@ -2199,12 +2949,14 @@ class MikroTikRepository(
      * `session/close-session` command (the card itself is not deleted).
      */
     fun disconnectUserManagerUser(username: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) { onError(umRequiresNativeApiMessage()) }
+            return
+        }
+        val (generation, api) = session
+        val host = _currentConnection.value?.host ?: ""
         repositoryScope.launch {
-            val api = nativeApi
-            if (api == null) {
-                launch(Dispatchers.Main) { onError(umRequiresNativeApiMessage()) }
-                return@launch
-            }
             try {
                 // Find the user's live session on the router
                 var sessionId: String? = null
@@ -2221,14 +2973,18 @@ class MikroTikRepository(
                     } catch (_: Exception) {}
                 }
                 if (sessionId == null) {
-                    launch(Dispatchers.Main) { onError("لا توجد جلسة نشطة للمستخدم '$username' على الراوتر حالياً") }
+                    deliverIfCurrent(generation) {
+                        onError("لا توجد جلسة نشطة للمستخدم '$username' على الراوتر حالياً")
+                    }
                     return@launch
                 }
                 umWrite(api, "session/close-session", mapOf("numbers" to sessionId))
-                insertActivityLog("قطع جلسة", "تم قطع الجلسة النشطة للمستخدم '$username' من الراوتر", _currentConnection.value?.host ?: "")
-                launch(Dispatchers.Main) { onSuccess() }
+                insertActivityLog("قطع جلسة", "تم قطع الجلسة النشطة للمستخدم '$username' من الراوتر", host)
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError(e.message ?: "فشل قطع الجلسة على الراوتر") }
+                deliverIfCurrent(generation) { onError(e.message ?: "فشل قطع الجلسة على الراوتر") }
             }
         }
     }
@@ -2307,7 +3063,9 @@ class MikroTikRepository(
     // HOTSPOT IP BINDINGS (/ip/hotspot/ip-binding)
     // ==========================================
 
-    /** Adds a REAL hotspot IP binding (blocked / bypassed / regular) on the router. */
+    /** Adds a REAL hotspot IP binding (blocked / bypassed / regular) on the
+     *  router. MAC/IP/type are validated here as well as in the UI, so a
+     *  malformed bypass can never reach the router. */
     fun addHotspotIpBinding(
         macAddress: String,
         address: String,
@@ -2315,27 +3073,48 @@ class MikroTikRepository(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        repositoryScope.launch {
-            val api = nativeApi
-            if (api == null) {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
+        val normalizedMac = RouterInputValidation.normalizeMacAddress(macAddress)
+        val cleanAddress = address.trim()
+        val validationError = when {
+            !RouterInputValidation.isValidMacAddress(macAddress) ->
+                "عنوان MAC غير صالح؛ أدخله بصيغة AA:BB:CC:11:22:33"
+            cleanAddress.isNotEmpty() && !RouterInputValidation.isValidIpv4Address(cleanAddress) ->
+                "عنوان IP غير صالح؛ أدخل عنوان IPv4 صحيحاً أو اتركه فارغاً"
+            type !in setOf("blocked", "bypassed", "regular") ->
+                "نوع قيد IP Binding غير معروف: $type"
+            else -> null
+        }
+        if (validationError != null) {
+            repositoryScope.launch(Dispatchers.Main) { onError(validationError) }
+            return
+        }
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
+        }
+        val (generation, api) = session
+        val host = _currentConnection.value?.host ?: ""
+        repositoryScope.launch {
             try {
                 val params = mutableMapOf(
-                    "mac-address" to macAddress.trim(),
+                    "mac-address" to normalizedMac,
                     "type" to type
                 )
-                if (address.isNotBlank()) params["address"] = address.trim()
+                if (cleanAddress.isNotEmpty()) params["address"] = cleanAddress
                 api.executeStrict("/ip/hotspot/ip-binding/add", params)
                 insertActivityLog(
                     "IP Binding",
-                    "تمت إضافة قيد ${if (type == "blocked") "حظر" else if (type == "bypassed") "تجاوز" else "عادي"} للجهاز $macAddress على الراوتر",
-                    _currentConnection.value?.host ?: ""
+                    "تمت إضافة قيد ${if (type == "blocked") "حظر" else if (type == "bypassed") "تجاوز" else "عادي"} للجهاز $normalizedMac على الراوتر",
+                    host
                 )
-                launch(Dispatchers.Main) { onSuccess() }
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError(e.message ?: "فشل إضافة القيد على الراوتر") }
+                deliverIfCurrent(generation) { onError(e.message ?: "فشل إضافة القيد على الراوتر") }
             }
         }
     }
@@ -2386,72 +3165,71 @@ class MikroTikRepository(
         }
     }
 
-    // Router Control: Reboot / Shutdown
+    // Router Control: Reboot / Shutdown. These act only on the session that
+    // was active when the user confirmed; they never silently reconnect a
+    // stale session to send a destructive command.
     fun rebootRouter(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("تعذر الاتصال بالراوتر عبر API؛ أعد الاتصال ثم حاول مجددًا")
+            }
+            return
+        }
+        val (generation, api) = session
+        val host = _currentConnection.value?.host ?: ""
         repositoryScope.launch {
-            val host = _currentConnection.value?.host ?: ""
-            // The native socket may have dropped since the last screen; reconnect
-            // it first. RouterOS v6 has no REST fallback, so a failed reconnect is
-            // reported honestly instead of trying an unsupported transport.
-            if (nativeApi == null) {
-                _currentConnection.value?.let { conn -> tryNativeConnect(conn, OperationTelemetry.newOperationId()) }
-            }
-            val api = nativeApi
-            if (api == null) {
-                insertActivityLog("إعادة تشغيل", "فشل: جلسة API غير متاحة", host)
-                launch(Dispatchers.Main) { onError("تعذر الاتصال بالراوتر عبر API؛ أعد الاتصال ثم حاول مجددًا") }
-                return@launch
-            }
             val ok = api.reboot()
             if (ok) {
                 insertActivityLog("إعادة تشغيل", "تم إرسال أمر إعادة التشغيل عبر المنفذ ${api.port}", host)
-                disconnect()
-                launch(Dispatchers.Main) { onSuccess("تم إرسال أمر إعادة تشغيل الراوتر بنجاح!") }
+                disconnect(generation)
+                // The command completed; report it even though the session
+                // it ran on has now been torn down.
+                repositoryScope.launch(Dispatchers.Main) {
+                    onSuccess("تم إرسال أمر إعادة تشغيل الراوتر بنجاح!")
+                }
             } else {
                 insertActivityLog("إعادة تشغيل", "فشل إرسال أمر إعادة التشغيل عبر المنفذ ${api.port}", host)
-                launch(Dispatchers.Main) { onError("فشل إرسال أمر إعادة التشغيل إلى الراوتر") }
+                deliverIfCurrent(generation) { onError("فشل إرسال أمر إعادة التشغيل إلى الراوتر") }
             }
         }
     }
 
     fun shutdownRouter(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("تعذر الاتصال بالراوتر عبر API؛ أعد الاتصال ثم حاول مجددًا")
+            }
+            return
+        }
+        val (generation, api) = session
+        val host = _currentConnection.value?.host ?: ""
         repositoryScope.launch {
-            val host = _currentConnection.value?.host ?: ""
-            // See rebootRouter() above: reconnect the native API and report a
-            // failed reconnect; there is no REST transport for RouterOS v6.
-            if (nativeApi == null) {
-                _currentConnection.value?.let { conn -> tryNativeConnect(conn, OperationTelemetry.newOperationId()) }
-            }
-            val api = nativeApi
-            if (api == null) {
-                insertActivityLog("إيقاف تشغيل", "فشل: جلسة API غير متاحة", host)
-                launch(Dispatchers.Main) { onError("تعذر الاتصال بالراوتر عبر API؛ أعد الاتصال ثم حاول مجددًا") }
-                return@launch
-            }
             val ok = api.shutdown()
             if (ok) {
                 insertActivityLog("إيقاف تشغيل", "تم إرسال أمر إيقاف تشغيل الراوتر", host)
-                disconnect()
-                launch(Dispatchers.Main) { onSuccess("تم إرسال أمر إيقاف تشغيل الراوتر بنجاح!") }
+                disconnect(generation)
+                repositoryScope.launch(Dispatchers.Main) {
+                    onSuccess("تم إرسال أمر إيقاف تشغيل الراوتر بنجاح!")
+                }
             } else {
                 insertActivityLog("إيقاف تشغيل", "فشل إرسال أمر إيقاف التشغيل للراوتر", host)
-                launch(Dispatchers.Main) { onError("فشل إرسال أمر إيقاف التشغيل إلى الراوتر") }
+                deliverIfCurrent(generation) { onError("فشل إرسال أمر إيقاف التشغيل إلى الراوتر") }
             }
         }
     }
 
-
     fun refreshData(onComplete: (String?) -> Unit = {}) {
-        repositoryScope.launch {
-            val conn = _currentConnection.value
-            val api = nativeApi
-            if (api != null && conn != null) {
-                fetchRealNativeData(api, conn, onComplete)
-            } else {
-                val message = if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر"
-                launch(Dispatchers.Main) { onComplete(message) }
-            }
+        val session = captureSession()
+        val conn = _currentConnection.value
+        if (session == null || conn == null) {
+            val message = if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر"
+            repositoryScope.launch(Dispatchers.Main) { onComplete(message) }
+            return
         }
+        val (generation, api) = session
+        fetchRealNativeData(api, conn, generation, onComplete)
     }
 
     // ==========================================
@@ -2645,12 +3423,15 @@ class MikroTikRepository(
     /** Lists the router's own local system backups: real /file/print rows whose
      *  name ends in ".backup" (what /system/backup/save produces). */
     fun fetchRouterBackups(onSuccess: (List<RouterBackupFile>) -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-            val api = nativeApi
-            if (api == null) {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
+        }
+        val (generation, api) = session
+        repositoryScope.launch {
             try {
                 val files = api.executeStrict("/file/print")
                     .filter { (it["name"] ?: "").endsWith(".backup") }
@@ -2662,172 +3443,53 @@ class MikroTikRepository(
                         )
                     }
                     .sortedByDescending { it.time }
-                launch(Dispatchers.Main) { onSuccess(files) }
+                deliverIfCurrent(generation) { onSuccess(files) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError(e.message ?: "فشل جلب قائمة النسخ الاحتياطية من الراوتر") }
+                deliverIfCurrent(generation) { onError(e.message ?: "فشل جلب قائمة النسخ الاحتياطية من الراوتر") }
             }
         }
     }
 
     /** Creates a new local system backup on the router via /system/backup/save. */
     fun createRouterBackup(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-            val api = nativeApi
-            val host = _currentConnection.value?.host ?: ""
-            if (api == null) {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
+        }
+        val (generation, api) = session
+        val host = _currentConnection.value?.host ?: ""
+        repositoryScope.launch {
             val name = "netcraft-${System.currentTimeMillis() / 1000}"
             try {
                 api.executeStrict("/system/backup/save", mapOf("name" to name))
                 insertActivityLog("نسخ احتياطي", "تم إنشاء نسخة احتياطية جديدة لإعدادات الراوتر: $name.backup", host)
-                launch(Dispatchers.Main) { onSuccess("$name.backup") }
+                deliverIfCurrent(generation) { onSuccess("$name.backup") }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 insertActivityLog("نسخ احتياطي", "فشل إنشاء النسخة الاحتياطية: ${e.message}", host)
-                launch(Dispatchers.Main) { onError(e.message ?: "فشل إنشاء النسخة الاحتياطية على الراوتر") }
-            }
-        }
-    }
-
-    /** Downloads one existing binary backup from the router's FTP service into a
-     *  user-selected SAF folder (which may be on removable storage). RouterOS FTP
-     *  is unencrypted; the UI must warn users to use a trusted LAN or VPN. */
-    fun downloadRouterBackup(
-        fileName: String,
-        folderUri: Uri,
-        expectedSizeBytes: Long,
-        onProgress: (Long) -> Unit,
-        onSuccess: (Long) -> Unit,
-        onError: (String) -> Unit
-    ) {
-        repositoryScope.launch {
-            val operationId = OperationTelemetry.newOperationId()
-            val startedAt = OperationTelemetry.elapsedRealtime()
-            val api = nativeApi
-            val connection = _currentConnection.value
-            if (api == null || connection == null) {
-                OperationTelemetry.record(
-                    event = OperationTelemetry.Event.BACKUP_DOWNLOAD_RESULT,
-                    operation = OperationTelemetry.Operation.BACKUP_DOWNLOAD,
-                    operationId = operationId,
-                    outcome = OperationTelemetry.Outcome.FAILURE,
-                    errorClass = OperationTelemetry.ErrorClass.NETWORK,
-                    transport = OperationTelemetry.Transport.FTP,
-                    durationMs = OperationTelemetry.elapsedRealtime() - startedAt
-                )
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
-            }
-            var temporaryDocument: Uri? = null
-            var downloadedBytes = 0L
-            try {
-                if (!fileName.endsWith(".backup", ignoreCase = true) || !fileName.matches(Regex("[A-Za-z0-9._ -]+"))) {
-                    throw IOException("اسم ملف النسخة غير صالح")
-                }
-                val hasPersistedWriteGrant = context.contentResolver.persistedUriPermissions.any {
-                    it.uri == folderUri && it.isWritePermission
-                }
-                if (!hasPersistedWriteGrant) {
-                    throw IOException("صلاحية مجلد الحفظ لم تعد متاحة. اختر المجلد على الهاتف أو بطاقة SD مرة أخرى.")
-                }
-                val remoteFile = api.executeStrict("/file/print")
-                    .firstOrNull { it["name"] == fileName }
-                    ?: throw IOException("النسخة '$fileName' لم تعد موجودة على الراوتر")
-                val size = remoteFile["size"]?.toLongOrNull()?.takeIf { it > 0L }
-                    ?: expectedSizeBytes.takeIf { it > 0L }
-                    ?: throw IOException("حجم النسخة غير معروف؛ أعد تحميل قائمة النسخ قبل التنزيل")
-                val ftpService = api.executeStrict("/ip/service/print", "?name=ftp")
-                    .firstOrNull { it["name"] == "ftp" }
-                    ?: throw IOException("تعذر قراءة إعداد خدمة FTP على الراوتر")
-                if (isDisabledValue(ftpService["disabled"])) {
-                    throw IOException("خدمة FTP معطّلة على الراوتر. فعّلها من IP > Services بعد حصر الوصول على شبكة موثوقة فقط")
-                }
-                val ftpPort = ftpService["port"]?.toIntOrNull()?.takeIf { it in 1..65535 }
-                    ?: throw IOException("منفذ FTP الذي أعلنه الراوتر غير صالح")
-
-                val parentDocumentUri = DocumentsContract.buildDocumentUriUsingTree(
-                    folderUri,
-                    DocumentsContract.getTreeDocumentId(folderUri)
-                )
-                temporaryDocument = DocumentsContract.createDocument(
-                    context.contentResolver,
-                    parentDocumentUri,
-                    "application/octet-stream",
-                    "$fileName.part"
-                ) ?: throw IOException("تعذر إنشاء ملف مؤقت في المجلد المختار")
-                val output = context.contentResolver.openOutputStream(temporaryDocument, "w")
-                    ?: throw IOException("تعذر فتح الملف المؤقت للكتابة في المجلد المختار")
-                val transferContext = currentCoroutineContext()
-                val downloaded = output.use {
-                    RouterFtpClient(
-                        host = connection.host,
-                        port = ftpPort,
-                        username = connection.username,
-                        password = connection.password
-                    ).download(
-                        fileName = fileName,
-                        output = it,
-                        expectedSize = size,
-                        coroutineContext = transferContext,
-                        onProgress = { bytes ->
-                            downloadedBytes = bytes
-                            launch(Dispatchers.Main) { onProgress(bytes) }
-                        }
-                    )
-                }
-                if (DocumentsContract.renameDocument(context.contentResolver, temporaryDocument, fileName) == null) {
-                    throw IOException("موفر التخزين لا يدعم إكمال التنزيل الآمن بإعادة تسمية الملف المؤقت؛ اختر مجلدًا آخر")
-                }
-                temporaryDocument = null
-                insertActivityLog("تنزيل نسخة احتياطية", "تم تنزيل ملف النسخة '$fileName' إلى موقع الحفظ الذي اختاره المستخدم ($downloaded بايت)", connection.host)
-                OperationTelemetry.record(
-                    event = OperationTelemetry.Event.BACKUP_DOWNLOAD_RESULT,
-                    operation = OperationTelemetry.Operation.BACKUP_DOWNLOAD,
-                    operationId = operationId,
-                    outcome = OperationTelemetry.Outcome.SUCCESS,
-                    transport = OperationTelemetry.Transport.FTP,
-                    durationMs = OperationTelemetry.elapsedRealtime() - startedAt,
-                    bytesTransferred = downloaded
-                )
-                launch(Dispatchers.Main) { onSuccess(downloaded) }
-            } catch (e: Exception) {
-                var cleanupWarning = ""
-                temporaryDocument?.let { uri ->
-                    val deleted = runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }.getOrDefault(false)
-                    if (!deleted) cleanupWarning = " (تحذير: تعذر حذف الملف المؤقت الجزئي من موقع الحفظ؛ احذفه يدويًا إن ظهر باسم .part)"
-                }
-                val errorClass = OperationTelemetry.classify(e)
-                OperationTelemetry.record(
-                    event = OperationTelemetry.Event.BACKUP_DOWNLOAD_RESULT,
-                    operation = OperationTelemetry.Operation.BACKUP_DOWNLOAD,
-                    operationId = operationId,
-                    outcome = when {
-                        e is kotlinx.coroutines.CancellationException -> OperationTelemetry.Outcome.CANCELLED
-                        errorClass == OperationTelemetry.ErrorClass.TIMEOUT -> OperationTelemetry.Outcome.TIMEOUT
-                        downloadedBytes > 0L -> OperationTelemetry.Outcome.PARTIAL
-                        else -> OperationTelemetry.Outcome.FAILURE
-                    },
-                    errorClass = errorClass,
-                    transport = OperationTelemetry.Transport.FTP,
-                    durationMs = OperationTelemetry.elapsedRealtime() - startedAt,
-                    bytesTransferred = downloadedBytes
-                )
-                val message = (e.message ?: "فشل تنزيل النسخة الاحتياطية") + cleanupWarning
-                launch(Dispatchers.Main) { onError(message) }
+                deliverIfCurrent(generation) { onError(e.message ?: "فشل إنشاء النسخة الاحتياطية على الراوتر") }
             }
         }
     }
 
     /** Permanently deletes one of the router's own local backup files. */
     fun deleteRouterBackup(fileName: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-            val api = nativeApi
-            val host = _currentConnection.value?.host ?: ""
-            if (api == null) {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
+        }
+        val (generation, api) = session
+        val host = _currentConnection.value?.host ?: ""
+        repositoryScope.launch {
             try {
                 if (!fileName.endsWith(".backup", ignoreCase = true) || !fileName.matches(Regex("[A-Za-z0-9._ -]+"))) {
                     throw IOException("اسم ملف النسخة غير صالح")
@@ -2836,9 +3498,11 @@ class MikroTikRepository(
                     ?: throw java.io.IOException("الملف '$fileName' غير موجود على الراوتر")
                 api.executeStrict("/file/remove", mapOf("numbers" to id))
                 insertActivityLog("نسخ احتياطي", "تم حذف النسخة الاحتياطية: $fileName", host)
-                launch(Dispatchers.Main) { onSuccess() }
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError(e.message ?: "فشل حذف النسخة الاحتياطية") }
+                deliverIfCurrent(generation) { onError(e.message ?: "فشل حذف النسخة الاحتياطية") }
             }
         }
     }
@@ -2848,13 +3512,16 @@ class MikroTikRepository(
      *  reboot — mirrors rebootRouter()'s resilient handling of the connection
      *  dropping before a reply arrives, since the router goes down mid-command. */
     fun restoreRouterBackup(fileName: String, onSuccess: (String) -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-            val api = nativeApi
-            val host = _currentConnection.value?.host ?: ""
-            if (api == null) {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launch
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
+        }
+        val (generation, api) = session
+        val host = _currentConnection.value?.host ?: ""
+        repositoryScope.launch {
             try {
                 if (!fileName.endsWith(".backup", ignoreCase = true) || !fileName.matches(Regex("[A-Za-z0-9._ -]+"))) {
                     throw IOException("اسم ملف النسخة غير صالح")
@@ -2863,17 +3530,19 @@ class MikroTikRepository(
                 if (!exists) throw IOException("الملف '$fileName' غير موجود على الراوتر")
                 api.executeStrict("/system/backup/load", mapOf("name" to fileName))
                 insertActivityLog("استعادة نسخة احتياطية", "تم إرسال أمر استعادة النسخة الاحتياطية '$fileName' — الراوتر سيعيد تشغيل نفسه بالإعدادات المستعادة", host)
-                disconnect()
-                launch(Dispatchers.Main) { onSuccess("تم إرسال أمر الاستعادة بنجاح — الراوتر سيعيد تشغيل نفسه الآن بالإعدادات المستعادة") }
+                disconnect(generation)
+                repositoryScope.launch(Dispatchers.Main) { onSuccess("تم إرسال أمر الاستعادة بنجاح — الراوتر سيعيد تشغيل نفسه الآن بالإعدادات المستعادة") }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val msg = (e.message ?: "").lowercase()
                 if (msg.contains("reset") || msg.contains("econnreset") || msg.contains("closed") || msg.contains("broken pipe")) {
                     insertActivityLog("استعادة نسخة احتياطية", "أُرسل أمر الاستعادة وانقطع الاتصال (الراوتر يعيد التشغيل بالإعدادات المستعادة)", host)
-                    disconnect()
-                    launch(Dispatchers.Main) { onSuccess("تم إرسال أمر الاستعادة — انقطع الاتصال بالراوتر (دليل على بدء إعادة التشغيل بالإعدادات المستعادة)") }
+                    disconnect(generation)
+                    repositoryScope.launch(Dispatchers.Main) { onSuccess("تم إرسال أمر الاستعادة — انقطع الاتصال بالراوتر (دليل على بدء إعادة التشغيل بالإعدادات المستعادة)") }
                 } else {
                     insertActivityLog("استعادة نسخة احتياطية", "فشل إرسال أمر الاستعادة: ${e.message}", host)
-                    launch(Dispatchers.Main) { onError(e.message ?: "فشل استعادة النسخة الاحتياطية على الراوتر") }
+                    deliverIfCurrent(generation) { onError(e.message ?: "فشل استعادة النسخة الاحتياطية على الراوتر") }
                 }
             }
         }
@@ -2893,15 +3562,22 @@ class MikroTikRepository(
      *  duplicating them. Makes no router call at all. */
     fun archiveExpiredCardsLocally(onSuccess: (Int) -> Unit, onError: (String) -> Unit) {
         repositoryScope.launch {
-            val host = _currentConnection.value?.host ?: ""
+            val connection = _currentConnection.value
+            val host = connection?.host ?: ""
             try {
+                if (connection == null) {
+                    launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+                    return@launch
+                }
+                val routerKey = RouterIdentity.of(connection)
                 val expired = _userManagerUsers.value.filter { it.isConfirmedExpired }
                 if (expired.isNotEmpty()) {
                     val priceByProfile = _userManagerProfiles.value.associate { it.name to it.price }
                     val now = System.currentTimeMillis()
                     val entries = expired.map { u ->
                         ExpiredCardArchiveEntry(
-                            id = "$host|${u.username}",
+                            id = "$routerKey|${u.username}",
+                            routerKey = routerKey,
                             routerHost = host,
                             username = u.username,
                             profile = u.profile,
@@ -3115,6 +3791,7 @@ class MikroTikRepository(
                     _userManagerProfiles.value = umProfiles
                     cacheDao.insertUserManagerProfiles(umProfiles.map {
                         CachedUserManagerProfile(
+                            routerKey = RouterIdentity.of(conn),
                             name = it.name, routerHost = conn.host, validity = it.validity, price = it.price,
                             sharedUsers = it.sharedUsers, downloadLimit = it.downloadLimit,
                             uptimeLimit = it.uptimeLimit, templateName = it.templateName
@@ -3127,7 +3804,7 @@ class MikroTikRepository(
                 _userManagerUsers.value = umUsers
                 if (umUsers.isNotEmpty()) {
                     cacheDao.insertUserManagerUsers(
-                        umUsers.map { toCachedUserManagerUser(it, conn.host) }
+                        umUsers.map { toCachedUserManagerUser(it, conn) }
                     )
                 }
 
@@ -3338,111 +4015,45 @@ class MikroTikRepository(
     }
 
     fun toggleInterface(interfaceName: String, enable: Boolean, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
+            }
+            return
+        }
+        val (generation, api) = session
         repositoryScope.launch {
-                        val api = nativeApi
-            if (api != null) {
-                try {
-                    api.executeStrict("/interface/set", "=numbers=$interfaceName", "=disabled=${if (enable) "no" else "yes"}")
-                    refreshNativeInterfaces(api)
-                    launch(Dispatchers.Main) { onSuccess() }
-                } catch (e: Exception) {
-                    launch(Dispatchers.Main) { onError("تعذر تعديل المنفذ: ${e.message}") }
-                }
-            } else {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
+            try {
+                api.executeStrict("/interface/set", "=numbers=$interfaceName", "=disabled=${if (enable) "no" else "yes"}")
+                refreshNativeInterfaces(api, generation)
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) { onError("تعذر تعديل المنفذ: ${e.message}") }
             }
         }
     }
 
     fun resetInterfaceCounters(interfaceName: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-                        val api = nativeApi
-            if (api != null) {
-                try {
-                    api.executeStrict("/interface/reset-counters", "=numbers=$interfaceName")
-                    launch(Dispatchers.Main) { onSuccess() }
-                } catch (e: Exception) {
-                    launch(Dispatchers.Main) { onError("فشل تصفير العدادات: ${e.message}") }
-                }
-            } else {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
+            return
         }
-    }
-
-    fun fetchPppoeUsers(onSuccess: (List<PppoeUser>) -> Unit, onError: (String) -> Unit) {
+        val (generation, api) = session
         repositoryScope.launch {
-                        val api = nativeApi
-            if (api != null) {
-                try {
-                    val secrets = api.execute("/ppp/secret/print")
-                    val actives = api.execute("/ppp/active/print")
-                    val activeMap = actives.associateBy { it["name"] ?: "" }
-
-                    val list = secrets.map { sec ->
-                        val name = sec["name"] ?: ""
-                        val act = activeMap[name]
-                        PppoeUser(
-                            name = name,
-                            password = sec["password"] ?: "",
-                            service = sec["service"] ?: "pppoe",
-                            profile = sec["profile"] ?: "default",
-                            localAddress = sec["local-address"] ?: (act?.get("address") ?: ""),
-                            remoteAddress = sec["remote-address"] ?: "",
-                            comment = sec["comment"] ?: "",
-                            disabled = isDisabledValue(sec["disabled"]),
-                            callerId = act?.get("caller-id") ?: "",
-                            uptime = act?.get("uptime") ?: "0s",
-                            isActive = act != null
-                        )
-                    }
-                    launch(Dispatchers.Main) { onSuccess(list) }
-                } catch (e: Exception) {
-                    launch(Dispatchers.Main) { onError("فشل جلب حسابات البروباند: ${e.message}") }
-                }
-            } else {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-            }
-        }
-    }
-
-    fun addPppoeUser(user: PppoeUser, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-                        val api = nativeApi
-            if (api != null) {
-                try {
-                    api.executeStrict(
-                        "/ppp/secret/add",
-                        "=name=${user.name}",
-                        "=password=${user.password}",
-                        "=service=${user.service}",
-                        "=profile=${user.profile}",
-                        if (user.comment.isNotBlank()) "=comment=${user.comment}" else "=comment="
-                    )
-                    insertActivityLog("بروباند", "إضافة مشترك بروباند جديد ${user.name}", _currentConnection.value?.host ?: "")
-                    launch(Dispatchers.Main) { onSuccess() }
-                } catch (e: Exception) {
-                    launch(Dispatchers.Main) { onError("فشل إضافة المستخدم: ${e.message}") }
-                }
-            } else {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
-            }
-        }
-    }
-
-    fun deletePppoeUser(name: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repositoryScope.launch {
-                        val api = nativeApi
-            if (api != null) {
-                try {
-                    api.executeStrict("/ppp/secret/remove", "=numbers=$name")
-                    insertActivityLog("بروباند", "حذف مشترك بروباند $name", _currentConnection.value?.host ?: "")
-                    launch(Dispatchers.Main) { onSuccess() }
-                } catch (e: Exception) {
-                    launch(Dispatchers.Main) { onError("فشل حذف المستخدم: ${e.message}") }
-                }
-            } else {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
+            try {
+                api.executeStrict("/interface/reset-counters", "=numbers=$interfaceName")
+                refreshNativeInterfaces(api, generation)
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) { onError("فشل تصفير العدادات: ${e.message}") }
             }
         }
     }
@@ -3462,7 +4073,7 @@ class MikroTikRepository(
                             "/system/script/add",
                             "=name=$scriptName",
                             // Minimal least-privilege policy: the notification script only
-                            // reads state and sends one /tool fetch — no reboot, ftp,
+                            // reads state and sends one /tool fetch — no reboot, file-transfer,
                             // password, sniff or sensitive privileges.
                             "=policy=read,write,policy,test",
                             "=source=$scriptSource"
@@ -3508,9 +4119,16 @@ class MikroTikRepository(
     }
 
     fun fetchGenericSectionData(categoryKey: String, onSuccess: (List<RouterGenericItem>) -> Unit, onError: (String) -> Unit) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
+            }
+            return
+        }
+        val (generation, api) = session
         repositoryScope.launch {
-                        val api = nativeApi
-            if (api != null) {
+            run {
                 try {
                     val cmd = when (categoryKey) {
                         "dhcp_server" -> "/ip/dhcp-server/print"
@@ -3538,17 +4156,25 @@ class MikroTikRepository(
                         "bandwidth_test" -> "/tool/bandwidth-server/print"
                         "sniffer" -> "/tool/sniffer/print"
                         "torch" -> "" // interactive tool — see honest error below
+                        // Unknown/removed sections must fail explicitly; falling
+                        // back to /interface/print would show interfaces under
+                        // a wrong title (the old Layer7 bug).
                         "netwatch" -> "/tool/netwatch/print"
                         "graphing" -> "/tool/graphing/print"
                         "graphing_interface" -> "/tool/graphing/interface/print"
-                        "ppp_active" -> "/ppp/active/print"
                         "email" -> "/tool/e-mail/print"
                         "sms" -> "/tool/sms/print"
-                        else -> "/interface/print"
+                        else -> ""
                     }
                     if (cmd.isEmpty()) {
-                        launch(Dispatchers.Main) {
-                            onError("Torch أداة مراقبة تفاعلية مستمرة لا يمكن عرضها كقائمة — استخدم WinBox لتشغيلها مباشرة على الراوتر")
+                        deliverIfCurrent(generation) {
+                            onError(
+                                if (categoryKey == "torch") {
+                                    "Torch أداة مراقبة تفاعلية مستمرة لا يمكن عرضها كقائمة — استخدم WinBox لتشغيلها مباشرة على الراوتر"
+                                } else {
+                                    "قسم غير معروف أو أُزيل من التطبيق: $categoryKey"
+                                }
+                            )
                         }
                         return@launch
                     }
@@ -3576,12 +4202,14 @@ class MikroTikRepository(
                             }
                         )
                     }
-                    launch(Dispatchers.Main) { onSuccess(genericList) }
+                    deliverIfCurrent(generation) { onSuccess(genericList) }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    launch(Dispatchers.Main) { onError("خطأ أثناء قراءة البيانات من الراوتر: ${e.message}") }
+                    deliverIfCurrent(generation) {
+                        onError("خطأ أثناء قراءة البيانات من الراوتر: ${e.message}")
+                    }
                 }
-            } else {
-                launch(Dispatchers.Main) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
             }
         }
     }
@@ -3621,7 +4249,6 @@ class MikroTikRepository(
         "netwatch" to SectionFieldSpec(listOf("host", "name"), listOf("interval", "timeout", "status", "comment")),
         "graphing" to SectionFieldSpec(listOf("interface", "allow-address"), listOf("allow-address", "store-on-disk", "comment")),
         "graphing_interface" to SectionFieldSpec(listOf("interface", "allow-address"), listOf("allow-address", "store-on-disk", "comment")),
-        "ppp_active" to SectionFieldSpec(listOf("name", "service"), listOf("address", "uptime", "caller-id", "encoding")),
         "email" to SectionFieldSpec(listOf("server", "from"), listOf("from", "port", "user")),
         "sms" to SectionFieldSpec(listOf("port", "number"), listOf("channel", "allowed-number"))
     )

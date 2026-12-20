@@ -2,7 +2,6 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
-import android.net.Uri
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
@@ -13,6 +12,7 @@ import com.example.data.local.BatchJournalEntity
 import com.example.data.local.GeneratedBatchEntity
 import com.example.data.local.MaintenanceStateEntity
 import com.example.data.local.RouterConnection
+import com.example.data.local.RouterIdentity
 import com.example.data.model.HotspotProfile
 import com.example.data.model.HotspotUser
 import com.example.data.model.RouterBackupFile
@@ -22,10 +22,16 @@ import com.example.data.model.UserManagerSession
 import com.example.data.model.UserManagerUser
 import com.example.data.repository.AiFix
 import com.example.data.repository.MikroTikRepository
+import com.example.ui.components.AppFeedback
 import com.example.util.CryptoManager
 import com.example.util.OperationTelemetry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,7 +45,10 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     private val routerDao = database.routerDao()
     private val logDao = database.activityLogDao()
     
-    val repository = MikroTikRepository(application, logDao, database.cacheDao(), database.batchJournalDao())
+    val repository = MikroTikRepository(
+        application, logDao, database.cacheDao(),
+        database.batchJournalDao(), database.generatedBatchDao()
+    )
 
     private val uiPreferences =
         application.getSharedPreferences("netcraft_ui_preferences", Context.MODE_PRIVATE)
@@ -62,9 +71,47 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         .map { list -> list.map { it.copy(password = CryptoManager.decrypt(it.password)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Persisted batch history (real Room table, survives restarts)
-    val batchHistory: StateFlow<List<GeneratedBatchEntity>> = database.generatedBatchDao().getAll()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // Persisted batch history (real Room table, survives restarts), scoped
+    // to the CURRENT router identity: switching routers swaps the whole
+    // list via flatMapLatest (the previous router's collector is cancelled),
+    // and no connection means no batches — never another router's history.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val batchHistory: StateFlow<List<GeneratedBatchEntity>> =
+        repository.currentConnection
+            .flatMapLatest { connection ->
+                val routerKey = connection?.let {
+                    runCatching { RouterIdentity.of(it) }.getOrNull()
+                }
+                if (routerKey == null) flowOf(emptyList())
+                else database.generatedBatchDao().getForRouter(routerKey)
+                    .catch { e ->
+                        if (e is CancellationException) throw e
+                        // e.g. undecryptable cardsJson: surface it, never
+                        // present a silently-empty history as if no batches
+                        // existed. Caught per-router (inside flatMapLatest)
+                        // so switching routers resubscribes instead of the
+                        // whole history flow completing dead.
+                        AppFeedback.error(
+                            "تعذر قراءة سجل دفعات هذا الراوتر من التخزين المحلي؛ " +
+                                "لم تُحذف أي دفعة. ${e.message ?: ""}".trim()
+                        )
+                        emit(emptyList())
+                    }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Pre-v9 batches (host-only identity): shown separately for manual
+    // reconciliation, never merged into the current router's history.
+    val legacyBatchHistory: StateFlow<List<GeneratedBatchEntity>> =
+        database.generatedBatchDao().getLegacy(RouterIdentity.LEGACY_LIKE_PATTERN)
+            .catch { e ->
+                if (e is CancellationException) throw e
+                AppFeedback.error(
+                    "تعذر قراءة الدفعات القديمة من التخزين المحلي. ${e.message ?: ""}".trim()
+                )
+                emit(emptyList())
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Batches interrupted mid-creation (journal still IN_PROGRESS): surfaced
     // after relaunch so orphan router cards can be reconciled, not duplicated.
@@ -110,6 +157,15 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     val cloudInfo = repository.cloudInfo
     val cloudBackups = repository.cloudBackups
 
+    // Pending TLS trust-on-first-use prompt (LoginScreen dialog) and the
+    // pre-v9 legacy reconciliation count.
+    val tlsTrustRequest = repository.tlsTrustRequest
+    val legacyReconciliationCount = repository.legacyReconciliationCount
+
+    fun respondTlsTrust(promptId: Long, accept: Boolean) {
+        repository.respondTlsTrust(promptId, accept)
+    }
+
     // Local ViewModel UI States (Errors, active sub-tabs, filters)
     private val _connectionError = MutableStateFlow<String?>(null)
     val connectionError: StateFlow<String?> = _connectionError.asStateFlow()
@@ -121,6 +177,46 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         _connectionError.value = null
     }
 
+    // Single-flight connect at the UI layer too (the repository guard is
+    // authoritative): a second tap while connecting is ignored, and only
+    // the current attempt may clear isConnecting or deliver success/error.
+    private val connectLock = Any()
+    private var connectAttempt = 0L
+
+    private fun beginConnectAttempt(): Long? = synchronized(connectLock) {
+        if (_isConnecting.value) {
+            null
+        } else {
+            _isConnecting.value = true
+            _connectionError.value = null
+            ++connectAttempt
+        }
+    }
+
+    private fun isCurrentConnectAttempt(attempt: Long): Boolean = synchronized(connectLock) {
+        connectAttempt == attempt
+    }
+
+    private fun finishConnectAttempt(attempt: Long) {
+        synchronized(connectLock) {
+            if (connectAttempt == attempt) _isConnecting.value = false
+        }
+    }
+
+    /**
+     * Cancels the in-flight connect/test attempt for real: the repository
+     * invalidates its generation, cancels its Job and closes its socket.
+     * Any late result from that attempt is dropped here and there.
+     */
+    fun cancelConnectAttempt() {
+        synchronized(connectLock) {
+            connectAttempt++
+            _isConnecting.value = false
+        }
+        _connectionError.value = null
+        repository.cancelConnectAttempt()
+    }
+
     // Connect to real saved router
     fun connectRouter(connection: RouterConnection, onSuccess: () -> Unit) {
         connectRouter(connection, connection.host, connection.port, onSuccess)
@@ -129,18 +225,19 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     // Connect to a temporary target (such as the active VPN endpoint) while
     // preserving the saved router's original host and port in Room.
     fun connectRouter(connection: RouterConnection, targetHost: String, targetPort: Int, onSuccess: () -> Unit) {
-        _isConnecting.value = true
-        _connectionError.value = null
+        val attempt = beginConnectAttempt() ?: return
         repository.connectToRouter(
             connection = connection.copy(host = targetHost.trim(), port = targetPort),
             onSuccess = {
-                _isConnecting.value = false
+                if (!isCurrentConnectAttempt(attempt)) return@connectToRouter
+                finishConnectAttempt(attempt)
                 // Save/update connection timestamp in DB
                 persistEncryptedConnection(connection)
                 onSuccess()
             },
             onError = { errorMsg ->
-                _isConnecting.value = false
+                if (!isCurrentConnectAttempt(attempt)) return@connectToRouter
+                finishConnectAttempt(attempt)
                 _connectionError.value = errorMsg +
                     "\n\nالهدف: ${targetHost.trim()}:$targetPort" +
                     (if (connection.useSsl) " (SSL)" else "")
@@ -150,6 +247,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
 
     // Connect with manually input Router details
     fun connectManualRouter(name: String, host: String, port: Int, username: String, password: String, useSsl: Boolean, onSuccess: () -> Unit) {
+        val attempt = beginConnectAttempt() ?: return
         val conn = RouterConnection(
             name = name.ifBlank { "راوتر جديد" },
             host = host.trim(),
@@ -158,34 +256,40 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
             password = password,
             useSsl = useSsl
         )
-        
-        _isConnecting.value = true
-        _connectionError.value = null
-        
+
         repository.connectToRouter(
             connection = conn,
             onSuccess = {
-                _isConnecting.value = false
+                if (!isCurrentConnectAttempt(attempt)) return@connectToRouter
+                finishConnectAttempt(attempt)
                 // Persist to local contacts list in SQLite
                 persistEncryptedConnection(conn)
                 onSuccess()
             },
             onError = { error ->
-                _isConnecting.value = false
+                if (!isCurrentConnectAttempt(attempt)) return@connectToRouter
+                finishConnectAttempt(attempt)
                 _connectionError.value = error +
                     "\n\nالهدف: ${conn.host}:${conn.port}" +
                     (if (conn.useSsl) " (SSL)" else "")
             }
         )
     }
-    // Disconnect. repository.disconnect() acquires the native socket's lock to
-    // close it, which can briefly block if another coroutine is mid-command on
-    // that socket (e.g. a long-running maintenance command awaiting a reply) —
-    // run it off the main thread so a logout tap can never freeze the UI.
-    fun logout() {
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.disconnect()
+
+    /**
+     * Logout is synchronous and generation-bound: the generation is captured
+     * at call time and the repository invalidates/clears state before
+     * returning (only the physical socket close runs on IO), so this logout
+     * can never land late and close a newer session. Callers that captured a
+     * generation earlier may pass it explicitly.
+     */
+    fun logout(expectedGeneration: Long? = repository.currentSessionGeneration()) {
+        synchronized(connectLock) {
+            connectAttempt++
+            _isConnecting.value = false
         }
+        _connectionError.value = null
+        repository.disconnect(expectedGeneration)
     }
 
     // Delete router from database connection history
@@ -298,17 +402,6 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
 
     fun createRouterBackup(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
         repository.createRouterBackup(onSuccess, onError)
-    }
-
-    fun downloadRouterBackup(
-        fileName: String,
-        folderUri: Uri,
-        expectedSizeBytes: Long,
-        onProgress: (Long) -> Unit,
-        onSuccess: (Long) -> Unit,
-        onError: (String) -> Unit
-    ) {
-        repository.downloadRouterBackup(fileName, folderUri, expectedSizeBytes, onProgress, onSuccess, onError)
     }
 
     fun deleteRouterBackup(fileName: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
@@ -482,16 +575,35 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /* Persist / delete generated batch records in Room */
+    /* Persist / delete ONE generated batch record in Room. Failures are
+     * surfaced to the user — callers must not announce success at click
+     * time; the batchHistory flow only reflects rows that really landed. */
     fun saveGeneratedBatch(entity: GeneratedBatchEntity) {
         viewModelScope.launch {
-            database.generatedBatchDao().insert(entity)
+            try {
+                database.generatedBatchDao().insert(entity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppFeedback.error(
+                    "فشل حفظ سجل الدفعة محلياً؛ الكروت على الراوتر كما هي، " +
+                        "لكن سجل الدفعة لم يُحفظ. ${e.message ?: ""}".trim()
+                )
+            }
         }
     }
 
     fun deleteGeneratedBatch(batchId: String) {
         viewModelScope.launch {
-            database.generatedBatchDao().deleteById(batchId)
+            try {
+                database.generatedBatchDao().deleteById(batchId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppFeedback.error(
+                    "فشل حذف سجل الدفعة؛ ما زال محفوظاً محلياً. ${e.message ?: ""}".trim()
+                )
+            }
         }
     }
 
@@ -527,18 +639,6 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
 
     fun resetInterfaceCounters(interfaceName: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         repository.resetInterfaceCounters(interfaceName, onSuccess, onError)
-    }
-
-    fun fetchPppoeUsers(onSuccess: (List<com.example.data.model.PppoeUser>) -> Unit, onError: (String) -> Unit) {
-        repository.fetchPppoeUsers(onSuccess, onError)
-    }
-
-    fun addPppoeUser(user: com.example.data.model.PppoeUser, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repository.addPppoeUser(user, onSuccess, onError)
-    }
-
-    fun deletePppoeUser(name: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repository.deletePppoeUser(name, onSuccess, onError)
     }
 
     fun installTelegramScript(scriptName: String, scriptSource: String, onSuccess: () -> Unit, onError: (String) -> Unit) {

@@ -55,6 +55,14 @@ fun HotspotScreen(
     var showAddUserDialog by remember { mutableStateOf(false) }
     var showAddProfileDialog by remember { mutableStateOf(false) }
 
+    // Destructive actions require confirmation and are disabled while running
+    // (per-target, so a double tap can never fire the same remove twice).
+    var kickConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var deleteConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val operatingIds = remember { mutableStateListOf<String>() }
+    var isAddingUser by remember { mutableStateOf(false) }
+    var isAddingProfile by remember { mutableStateOf(false) }
+
     // Search query states
     var searchUserQuery by remember { mutableStateOf("") }
     var searchActiveQuery by remember { mutableStateOf("") }
@@ -240,30 +248,18 @@ fun HotspotScreen(
                         activeList = filteredActive,
                         searchQuery = searchActiveQuery,
                         onSearchChange = { searchActiveQuery = it },
+                        operatingIds = operatingIds.toSet(),
                         onKick = { id, user ->
-                            viewModel.kickActiveUser(id, user,
-                                onSuccess = {
-                                    AppFeedback.success("تم فصل المستخدم '$user' من الشبكة")
-                                },
-                                onError = { err ->
-                                    AppFeedback.error(err)
-                                }
-                            )
+                            if (id !in operatingIds) kickConfirm = id to user
                         }
                     )
                     1 -> HotspotUsersTab(
                         usersList = filteredUsers,
                         searchQuery = searchUserQuery,
                         onSearchChange = { searchUserQuery = it },
+                        operatingIds = operatingIds.toSet(),
                         onDelete = { id, name ->
-                            viewModel.deleteHotspotUser(id, name,
-                                onSuccess = {
-                                    AppFeedback.success("تم حذف الحساب '$name' نهائياً")
-                                },
-                                onError = { err ->
-                                    AppFeedback.error(err)
-                                }
-                            )
+                            if (id !in operatingIds) deleteConfirm = id to name
                         }
                     )
                     2 -> HotspotProfilesTab(profiles)
@@ -275,8 +271,11 @@ fun HotspotScreen(
             if (showAddUserDialog) {
                 AddUserDialog(
                     profiles = profiles,
-                    onDismiss = { showAddUserDialog = false },
+                    isSubmitting = isAddingUser,
+                    onDismiss = { if (!isAddingUser) showAddUserDialog = false },
                     onConfirm = { name, password, profile, limit, comment ->
+                        if (isAddingUser) return@AddUserDialog
+                        isAddingUser = true
                         viewModel.addHotspotUser(
                             HotspotUser(
                                 name = name,
@@ -286,10 +285,12 @@ fun HotspotScreen(
                                 comment = comment
                             ),
                             onSuccess = {
+                                isAddingUser = false
                                 showAddUserDialog = false
                                 AppFeedback.success("تم إنشاء كارت هوتسبوت جديد: $name")
                             },
                             onError = { err ->
+                                isAddingUser = false
                                 AppFeedback.error(err)
                             }
                         )
@@ -300,8 +301,11 @@ fun HotspotScreen(
             // Speed Profile Creation Modal Dialog
             if (showAddProfileDialog) {
                 AddProfileDialog(
-                    onDismiss = { showAddProfileDialog = false },
+                    isSubmitting = isAddingProfile,
+                    onDismiss = { if (!isAddingProfile) showAddProfileDialog = false },
                     onConfirm = { name, sharedUsers, rateLimit, keepalive ->
+                        if (isAddingProfile) return@AddProfileDialog
+                        isAddingProfile = true
                         viewModel.addHotspotProfile(
                             HotspotProfile(
                                 name = name,
@@ -310,13 +314,94 @@ fun HotspotScreen(
                                 keepaliveTimeout = keepalive
                             ),
                             onSuccess = {
+                                isAddingProfile = false
                                 showAddProfileDialog = false
                                 AppFeedback.success("تم إضافة بروفايل السرعة الجديد: $name")
                             },
                             onError = { err ->
+                                isAddingProfile = false
                                 AppFeedback.error(err)
                             }
                         )
+                    }
+                )
+            }
+            // Kick confirmation: cutting a live session is destructive.
+            kickConfirm?.let { (id, user) ->
+                val operating = id in operatingIds
+                AlertDialog(
+                    onDismissRequest = { if (!operating) kickConfirm = null },
+                    title = { Text("تأكيد فصل المستخدم", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Text("سيتم قطع اتصال '$user' بالشبكة فوراً. الحساب نفسه لن يُحذف، لكن جلسة الجهاز الحالية ستنتهي وسيحتاج لتسجيل الدخول من جديد.")
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (operating) return@Button
+                                operatingIds.add(id)
+                                viewModel.kickActiveUser(id, user,
+                                    onSuccess = {
+                                        operatingIds.remove(id)
+                                        kickConfirm = null
+                                        AppFeedback.success("تم فصل المستخدم '$user' من الشبكة")
+                                    },
+                                    onError = { err ->
+                                        operatingIds.remove(id)
+                                        AppFeedback.error(err)
+                                    }
+                                )
+                            },
+                            enabled = !operating,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Text(if (operating) "جارٍ الفصل..." else "نعم، افصل الآن")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { kickConfirm = null }, enabled = !operating) {
+                            Text("إلغاء")
+                        }
+                    }
+                )
+            }
+
+            // Delete confirmation: removing the account is permanent.
+            deleteConfirm?.let { (id, name) ->
+                val operating = id in operatingIds
+                AlertDialog(
+                    onDismissRequest = { if (!operating) deleteConfirm = null },
+                    title = { Text("تأكيد حذف الحساب نهائياً", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Text("سيتم حذف حساب الهوتسبوت '$name' من الراوتر نهائياً ولا يمكن التراجع. إن كان متصلاً الآن فقد تنقطع جلسته أيضاً.")
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (operating) return@Button
+                                operatingIds.add(id)
+                                viewModel.deleteHotspotUser(id, name,
+                                    onSuccess = {
+                                        operatingIds.remove(id)
+                                        deleteConfirm = null
+                                        AppFeedback.success("تم حذف الحساب '$name' نهائياً")
+                                    },
+                                    onError = { err ->
+                                        operatingIds.remove(id)
+                                        AppFeedback.error(err)
+                                    }
+                                )
+                            },
+                            enabled = !operating,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Text(if (operating) "جارٍ الحذف..." else "نعم، احذف نهائياً")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { deleteConfirm = null }, enabled = !operating) {
+                            Text("إلغاء")
+                        }
                     }
                 )
             }
@@ -331,6 +416,7 @@ fun ActiveConnectionsTab(
     activeList: List<HotspotActive>,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
+    operatingIds: Set<String> = emptySet(),
     onKick: (String, String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
@@ -363,7 +449,7 @@ fun ActiveConnectionsTab(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(activeList) { active ->
-                    ActiveUserItemCard(active, onKick)
+                    ActiveUserItemCard(active, active.id in operatingIds, onKick)
                 }
                 item { Spacer(modifier = Modifier.height(80.dp)) }
             }
@@ -374,6 +460,7 @@ fun ActiveConnectionsTab(
 @Composable
 fun ActiveUserItemCard(
     active: HotspotActive,
+    isOperating: Boolean = false,
     onKick: (String, String) -> Unit
 ) {
     val downloadedMb = active.bytesOut / 1024 / 1024
@@ -440,6 +527,7 @@ fun ActiveUserItemCard(
             // Kick user out button
             Button(
                 onClick = { onKick(active.id, active.user) },
+                enabled = !isOperating,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer
@@ -449,7 +537,7 @@ fun ActiveUserItemCard(
             ) {
                 Icon(Icons.Filled.PowerSettingsNew, null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("فصل", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text(if (isOperating) "جارٍ الفصل" else "فصل", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -462,6 +550,7 @@ fun HotspotUsersTab(
     usersList: List<HotspotUser>,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
+    operatingIds: Set<String> = emptySet(),
     onDelete: (String, String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
@@ -493,7 +582,7 @@ fun HotspotUsersTab(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(usersList) { u ->
-                    HotspotUserItemCard(u, onDelete)
+                    HotspotUserItemCard(u, u.id in operatingIds, onDelete)
                 }
                 item { Spacer(modifier = Modifier.height(110.dp)) }
             }
@@ -504,6 +593,7 @@ fun HotspotUsersTab(
 @Composable
 fun HotspotUserItemCard(
     user: HotspotUser,
+    isOperating: Boolean = false,
     onDelete: (String, String) -> Unit
 ) {
     Card(
@@ -577,6 +667,7 @@ fun HotspotUserItemCard(
 
             IconButton(
                 onClick = { onDelete(user.id, user.name) },
+                enabled = !isOperating,
                 colors = IconButtonDefaults.iconButtonColors(
                     contentColor = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
                 )
@@ -647,6 +738,7 @@ fun HotspotProfilesTab(profilesList: List<HotspotProfile>) {
 @Composable
 fun AddUserDialog(
     profiles: List<HotspotProfile>,
+    isSubmitting: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String, String, String, String, String) -> Unit
 ) {
@@ -726,14 +818,14 @@ fun AddUserDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (name.isNotBlank()) onConfirm(name, password, selectedProfile, limitUptime, comment) },
-                enabled = name.isNotBlank()
+                onClick = { if (name.isNotBlank() && !isSubmitting) onConfirm(name, password, selectedProfile, limitUptime, comment) },
+                enabled = name.isNotBlank() && !isSubmitting
             ) {
-                Text("إضافة وحفظ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(if (isSubmitting) "جارٍ الإضافة..." else "إضافة وحفظ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) {
                 Text("إلغاء", style = MaterialTheme.typography.titleMedium)
             }
         }
@@ -742,6 +834,7 @@ fun AddUserDialog(
 
 @Composable
 fun AddProfileDialog(
+    isSubmitting: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String, String, String, String) -> Unit
 ) {
@@ -794,14 +887,14 @@ fun AddProfileDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (name.isNotBlank() && rateLimit.isNotBlank()) onConfirm(name, sharedUsers, rateLimit, keepalive) },
-                enabled = name.isNotBlank() && rateLimit.isNotBlank()
+                onClick = { if (name.isNotBlank() && rateLimit.isNotBlank() && !isSubmitting) onConfirm(name, sharedUsers, rateLimit, keepalive) },
+                enabled = name.isNotBlank() && rateLimit.isNotBlank() && !isSubmitting
             ) {
-                Text("إنشاء البروفايل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(if (isSubmitting) "جارٍ الإنشاء..." else "إنشاء البروفايل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) {
                 Text("إلغاء", style = MaterialTheme.typography.titleMedium)
             }
         }

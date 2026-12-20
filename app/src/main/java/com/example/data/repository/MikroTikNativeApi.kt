@@ -27,16 +27,21 @@ class MikroTikNativeApi(
     private val useSsl: Boolean = false,
     private val sslSocketFactory: SSLSocketFactory? = null,
 ) {
-    private var socket: Socket? = null
-    private var inStream: InputStream? = null
-    private var outStream: OutputStream? = null
+    // @Volatile: abort() reads/clears these from another thread without
+    // taking socketLock, while a blocking login/command holds that lock.
+    @Volatile private var socket: Socket? = null
+    @Volatile private var inStream: InputStream? = null
+    @Volatile private var outStream: OutputStream? = null
+
+    /** Set by [abort]; terminal for this instance (create a new one to retry). */
+    @Volatile private var aborted: Boolean = false
 
     /** True only after the router proved login success with an explicit
      *  !done (modern or MD5-challenge). A bare open socket is NOT a session. */
-    private var authenticated: Boolean = false
+    @Volatile private var authenticated: Boolean = false
 
     /** Test-only stream injection (mock socket); null in production. */
-    private var injectedClose: (() -> Unit)? = null
+    @Volatile private var injectedClose: (() -> Unit)? = null
 
     internal constructor(
         input: InputStream,
@@ -52,8 +57,8 @@ class MikroTikNativeApi(
         get() = synchronized(socketLock) { authenticated && isSocketOpen() }
 
     private val socketLock = Any()
-    private var savedUsername: String = ""
-    private var savedPassword: String = ""
+    @Volatile private var savedUsername: String = ""
+    @Volatile private var savedPassword: String = ""
 
     companion object {
         fun testSocket(host: String, port: Int, timeoutMs: Int = 5000): Pair<Boolean, String> {
@@ -156,6 +161,10 @@ class MikroTikNativeApi(
         synchronized(socketLock) {
             lastConnectError = null
             authenticated = false
+            if (aborted) {
+                lastConnectError = "أُلغيت محاولة الاتصال"
+                return false
+            }
             if (injectedClose != null) return inStream != null && outStream != null
             return try {
                 val s = if (useSsl) {
@@ -163,6 +172,9 @@ class MikroTikNativeApi(
                     // then force the handshake immediately so certificate problems surface
                     // here (with a clear log) instead of corrupting the first command read.
                     val ssl = (sslSocketFactory ?: SSLSocketFactory.getDefault()).createSocket() as SSLSocket
+                    // Publish before the blocking connect/handshake so abort()
+                    // can close this exact socket immediately, mid-handshake.
+                    socket = ssl
                     ssl.tcpNoDelay = true
                     ssl.keepAlive = true
                     ssl.soTimeout = commandTimeoutMs
@@ -174,12 +186,18 @@ class MikroTikNativeApi(
                     }
                     ssl
                 } else {
-                    Socket()
+                    Socket().also { socket = it }
                 }
                 s.tcpNoDelay = true
                 s.keepAlive = true
                 s.soTimeout = commandTimeoutMs
                 if (!useSsl) s.connect(InetSocketAddress(host, port), connectTimeoutMs)
+                if (aborted) {
+                    // abort() raced the connect and already closed s.
+                    closeInternal()
+                    lastConnectError = "أُلغيت محاولة الاتصال"
+                    return false
+                }
                 socket = s
                 inStream = s.getInputStream()
                 outStream = s.getOutputStream()
@@ -270,12 +288,16 @@ class MikroTikNativeApi(
             if (status == "!done") {
                 // Check if challenge response was requested (Older ROS v6 pre-6.43)
                 val ret = response.firstOrNull { it.startsWith("=ret=") }
+                if (aborted) {
+                    closeInternal()
+                    return finish(Pair(false, "أُلغيت محاولة الاتصال"), OperationTelemetry.ErrorClass.CANCELLED)
+                }
                 if (ret != null) {
                     val challengeHex = ret.removePrefix("=ret=")
                     val challengeHash = md5Response(challengeHex, pass)
                     writeSentence(listOf("/login", "=name=$user", "=response=00$challengeHash"))
                     val resp2 = readSentence()
-                    if (resp2.firstOrNull() == "!done") {
+                    if (resp2.firstOrNull() == "!done" && !aborted) {
                         authenticated = true
                         return finish(Pair(true, "تم تسجيل الدخول بنجاح"))
                     }
@@ -607,6 +629,35 @@ class MikroTikNativeApi(
             savedPassword = ""
             closeInternal()
         }
+    }
+
+    /**
+     * Immediate, lock-free teardown for cancelling a connect attempt whose
+     * blocking login/handshake currently holds [socketLock]: closes the
+     * physical socket right now (unblocking that read/handshake with an
+     * I/O error) instead of waiting for the login to return or time out.
+     *
+     * Safe to call repeatedly and concurrently: fields are volatile, the
+     * socket reference is detached before closing, and closing an already
+     * closed socket is a no-op. Terminal for this instance — [connect]
+     * refuses afterwards and saved credentials are wiped, so a late
+     * ensureConnected() can never resurrect an aborted session; callers
+     * create a fresh instance for a new attempt. Login still requires the
+     * router's explicit !done, so aborting can never fabricate success.
+     */
+    fun abort() {
+        aborted = true
+        authenticated = false
+        savedUsername = ""
+        savedPassword = ""
+        val s = socket
+        socket = null
+        inStream = null
+        outStream = null
+        try { s?.close() } catch (_: Exception) {}
+        val injected = injectedClose
+        injectedClose = null
+        try { injected?.invoke() } catch (_: Exception) {}
     }
 
     /** After a !trap, consume sentences until the trailing !done so the

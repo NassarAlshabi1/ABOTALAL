@@ -15,6 +15,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -55,6 +59,7 @@ import com.example.ui.components.SegmentedIpField
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.util.CryptoManager
 import com.example.util.RouterOsTls
+import com.example.util.RouterOsTlsPolicy
 import com.example.util.NetworkUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,6 +71,7 @@ fun LoginScreen(
     val savedConnections by viewModel.savedConnections.collectAsState()
     val isConnecting by viewModel.isConnecting.collectAsState()
     val connectionError by viewModel.connectionError.collectAsState()
+    val tlsTrustPrompt by viewModel.tlsTrustRequest.collectAsState()
     val isDarkMode by viewModel.isDarkMode.collectAsState()
     val l2tpStatus by L2tpStatusRepository.state.collectAsState()
 
@@ -1224,7 +1230,7 @@ fun LoginScreen(
                                         },
                                         modifier = Modifier.weight(1.1f),
                                         shape = RoundedCornerShape(12.dp),
-                                        enabled = !isTestingConnection
+                                        enabled = !isTestingConnection && !isConnecting
                                     ) {
                                         if (isTestingConnection) {
                                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -1261,7 +1267,7 @@ fun LoginScreen(
                                             containerColor = MaterialTheme.colorScheme.primary,
                                             contentColor = MaterialTheme.colorScheme.onPrimary
                                         ),
-                                        enabled = !isConnecting
+                                        enabled = !isConnecting && !isTestingConnection
                                     ) {
                                         if (isConnecting) {
                                             CircularProgressIndicator(
@@ -1691,6 +1697,7 @@ fun LoginScreen(
                                         // Delete Trash icon
                                         IconButton(
                                             onClick = { deleteConfirmRouter = conn },
+                                            enabled = !isConnecting && !isTestingConnection,
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
@@ -1703,6 +1710,7 @@ fun LoginScreen(
 
                                         // Quick Connect Lightning
                                         IconButton(
+                                            enabled = !isConnecting && !isTestingConnection,
                                             onClick = {
                                                 // Saved routers store a direct host/port, so never
                                                 // route them through the L2TP/Cloud/Domain fields.
@@ -1780,7 +1788,7 @@ fun LoginScreen(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 ),
-                                enabled = !isConnecting
+                                enabled = !isConnecting && !isTestingConnection
                             ) {
                                 if (isConnecting) {
                                     CircularProgressIndicator(
@@ -1813,7 +1821,7 @@ fun LoginScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // Full width: استرجاع نسخة مشفرة ⬆
+                        // Full width: استرجاع نسخة مشفرة (غير متاح — الحوار يصرّح بذلك)
                         OutlinedButton(
                             onClick = { showBackupRestoreDialog = true },
                             modifier = Modifier
@@ -1882,14 +1890,7 @@ fun LoginScreen(
             },
             text = {
                 Column {
-                    Text("معرف الجهاز الحالي:")
-                    Text(
-                        text = "NETCRAFT-ID-773114243",
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0C5A60)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("NetCraft - ترخيص رقم #8472")
+                    Text("لا يوجد معرف حساب أو ترخيص مرتبط بهذا التطبيق؛ الاتصال يتم مباشرة براوترك ببياناتك أنت، ولا تُرسل إلى أي خادم حسابات.")
                 }
             },
             confirmButton = {
@@ -1965,6 +1966,7 @@ fun LoginScreen(
         var newPort by remember { mutableStateOf("8729") }
         var newUser by remember { mutableStateOf("") }
         var newPass by remember { mutableStateOf("") }
+        var addRouterError by remember { mutableStateOf<String?>(null) }
 
         AlertDialog(
             onDismissRequest = { showAddRouterDialog = false },
@@ -1998,12 +2000,19 @@ fun LoginScreen(
                         label = { Text("كلمة المرور") },
                         visualTransformation = PasswordVisualTransformation()
                     )
+                    addRouterError?.let { error ->
+                        Text(error, color = Color(0xFFEF4444), fontSize = 12.sp)
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val p = newPort.toIntOrNull() ?: 8729
+                        val p = newPort.trim().toIntOrNull()
+                        if (newHost.isBlank() || newUser.isBlank() || p == null || p !in 1..65535) {
+                            addRouterError = "أدخل عنوان الراوتر واسم المستخدم ومنفذاً صحيحاً (1-65535) قبل الحفظ"
+                            return@Button
+                        }
                         viewModel.saveRouterConnection(
                             RouterConnection(
                                 name = newName.ifBlank { "راوتر $newHost" },
@@ -2060,7 +2069,7 @@ fun LoginScreen(
             onDismissRequest = { showBackupRestoreDialog = false },
             title = { Text("استرجاع نسخة احتياطية", fontWeight = FontWeight.Bold) },
             text = {
-                Text("خاصية استرجاع واستيراد ملفات النسخ الاحتياطي المشفرة لليوزرمانجر وقواعد بيانات NetCraft جاهزة ومجهزة بالكامل.")
+                Text("استرجاع ملفات نسخ احتياطية من الهاتف غير متاح في هذا الإصدار، وتنزيل ملف النسخة إلى الهاتف أُزيل أيضاً. النسخ الاحتياطية تُنشأ وتُستعاد من الراوتر نفسه عبر API، أو عبر MikroTik Cloud إن فعّلته.")
             },
             confirmButton = {
                 Button(
@@ -2113,7 +2122,107 @@ fun LoginScreen(
             routerName = targetName,
             host = targetHost,
             onCancel = {
-                viewModel.clearConnectionError()
+                // Real cancel: invalidates the attempt generation, cancels
+                // its Job and closes its socket in the repository.
+                viewModel.cancelConnectAttempt()
+            }
+        )
+    }
+
+    // TLS trust-on-first-use: the handshake (IO thread) is blocked waiting
+    // for this explicit decision. Shown after the connecting overlay so it
+    // sits on top of it. Dismissing (back/outside) rejects — fail closed.
+    tlsTrustPrompt?.let { prompt ->
+        val request = prompt.request
+        val dateFormat = remember {
+            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+        }
+        val reasonText = when (request.reason) {
+            RouterOsTlsPolicy.ConfirmationReason.FIRST_USE ->
+                "هذه أول مرة ترى فيها شهادة SSL لهذا الراوتر. قارن البصمة أدناه مع بصمة الشهادة على الراوتر نفسه (WinBox / IP ← Services ← api-ssl) قبل القبول."
+            RouterOsTlsPolicy.ConfirmationReason.CHANGED ->
+                "تغيّرت شهادة SSL عن الشهادة التي أكّدتها سابقاً لهذا العنوان. قد يكون السبب تجديد الشهادة أو إعادة ضبط الراوتر — أو اعتراض الاتصال. لا تقبل إلا إذا تحققت من البصمة الجديدة على الراوتر نفسه."
+            RouterOsTlsPolicy.ConfirmationReason.LEGACY_UNCONFIRMED ->
+                "حُفظت هذه الشهادة تلقائياً في إصدار سابق دون تأكيدك. أكّد بصمتها مرة واحدة الآن للمتابعة، بعد مقارنتها مع الراوتر نفسه."
+        }
+        AlertDialog(
+            onDismissRequest = { viewModel.respondTlsTrust(prompt.id, false) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = Color(0xFFD97706),
+                    modifier = Modifier.size(40.dp)
+                )
+            },
+            title = { Text("تأكيد شهادة SSL للراوتر", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(reasonText)
+                    Text(
+                        "الراوتر: ${request.host}:${request.port}",
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("بصمة SHA-256 (كاملة للمقارنة):", fontWeight = FontWeight.Bold)
+                    SelectionContainer {
+                        Text(
+                            text = request.fingerprintDisplay,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp
+                        )
+                    }
+                    request.previousFingerprint?.let { previous ->
+                        Text("البصمة المؤكدة سابقاً:", fontWeight = FontWeight.Bold)
+                        SelectionContainer {
+                            Text(
+                                text = previous,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Text("الموضوع (Subject): ${request.subject}", fontSize = 12.sp)
+                    Text("المُصدِر (Issuer): ${request.issuer}", fontSize = 12.sp)
+                    Text(
+                        "الصلاحية: من ${dateFormat.format(request.notBefore)} " +
+                            "إلى ${dateFormat.format(request.notAfter)}",
+                        fontSize = 12.sp
+                    )
+                    val san = (request.sanDnsNames + request.sanIpAddresses)
+                        .joinToString("، ")
+                    Text(
+                        "أسماء الشهادة (SAN): ${san.ifBlank { "لا يوجد" }}",
+                        fontSize = 12.sp
+                    )
+                    if (!request.hostnameMatches) {
+                        Text(
+                            "تنبيه: اسم الشهادة لا يطابق عنوان الاتصال (شائع في شهادات RouterOS الافتراضية)؛ لذلك مقارنة البصمة مع الراوتر نفسه ضرورية قبل القبول.",
+                            color = Color(0xFFB45309),
+                            fontSize = 12.sp
+                        )
+                    }
+                    Text(
+                        "إن لم تؤكد خلال دقيقتين سيُرفض الاتصال تلقائياً. الرفض يلغي الاتصال ولا يحفظ أي ثقة.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.respondTlsTrust(prompt.id, true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                ) { Text("قارنت البصمة — قبول والاتصال") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.respondTlsTrust(prompt.id, false) }) {
+                    Text("رفض وإلغاء الاتصال")
+                }
             }
         )
     }

@@ -351,13 +351,18 @@ fun PortsBandwidthScreen(
                     items(filteredList) { iface ->
                         PortCard(
                             iface = iface,
+                            isOperating = isOperating,
                             onToggle = {
-                                actionTargetInterface = iface
-                                showToggleDialog = true
+                                if (!isOperating) {
+                                    actionTargetInterface = iface
+                                    showToggleDialog = true
+                                }
                             },
                             onResetCounters = {
-                                actionTargetInterface = iface
-                                showResetDialog = true
+                                if (!isOperating) {
+                                    actionTargetInterface = iface
+                                    showResetDialog = true
+                                }
                             }
                         )
                     }
@@ -374,7 +379,7 @@ fun PortsBandwidthScreen(
         val target = actionTargetInterface!!
         val actionText = if (target.running) "تعطيل المنفذ" else "تشغيل المنفذ"
         AlertDialog(
-            onDismissRequest = { showToggleDialog = false },
+            onDismissRequest = { if (!isOperating) showToggleDialog = false },
             title = { Text("$actionText (${target.name})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -389,7 +394,9 @@ fun PortsBandwidthScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = !isOperating,
                     onClick = {
+                        if (isOperating) return@Button
                         isOperating = true
                         viewModel.toggleInterface(
                             interfaceName = target.name,
@@ -409,11 +416,18 @@ fun PortsBandwidthScreen(
                         containerColor = if (target.running) Color(0xFFEF4444) else Color(0xFF10B981)
                     )
                 ) {
-                    Text(if (target.running) "نعم، عطل المنفذ" else "نعم، شغل المنفذ", fontFamily = CairoFontFamily)
+                    Text(
+                        when {
+                            isOperating -> "جارٍ التنفيذ..."
+                            target.running -> "نعم، عطل المنفذ"
+                            else -> "نعم، شغل المنفذ"
+                        },
+                        fontFamily = CairoFontFamily
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showToggleDialog = false }) {
+                TextButton(onClick = { showToggleDialog = false }, enabled = !isOperating) {
                     Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }
@@ -424,7 +438,7 @@ fun PortsBandwidthScreen(
     if (showResetDialog && actionTargetInterface != null) {
         val target = actionTargetInterface!!
         AlertDialog(
-            onDismissRequest = { showResetDialog = false },
+            onDismissRequest = { if (!isOperating) showResetDialog = false },
             title = { Text("إعادة ضبط عدادات المنفذ (${target.name})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -435,7 +449,9 @@ fun PortsBandwidthScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = !isOperating,
                     onClick = {
+                        if (isOperating) return@Button
                         isOperating = true
                         viewModel.resetInterfaceCounters(
                             interfaceName = target.name,
@@ -452,11 +468,11 @@ fun PortsBandwidthScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                 ) {
-                    Text("تصفير العدادات الآن", fontFamily = CairoFontFamily)
+                    Text(if (isOperating) "جارٍ التصفير..." else "تصفير العدادات الآن", fontFamily = CairoFontFamily)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
+                TextButton(onClick = { showResetDialog = false }, enabled = !isOperating) {
                     Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }
@@ -467,6 +483,7 @@ fun PortsBandwidthScreen(
 @Composable
 private fun PortCard(
     iface: InterfaceStats,
+    isOperating: Boolean = false,
     onToggle: () -> Unit,
     onResetCounters: () -> Unit
 ) {
@@ -641,6 +658,7 @@ private fun PortCard(
             ) {
                 OutlinedButton(
                     onClick = onToggle,
+                    enabled = !isOperating,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -658,6 +676,7 @@ private fun PortCard(
 
                 OutlinedButton(
                     onClick = onResetCounters,
+                    enabled = !isOperating,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(8.dp)
                 ) {
