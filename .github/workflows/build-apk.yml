@@ -29,6 +29,9 @@ jobs:
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
+      - name: l2tp-core unit tests
+        run: ./gradlew :l2tp-core:test --stacktrace
+
       - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace
 
