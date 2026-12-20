@@ -1096,14 +1096,16 @@ fun UserManagerCardsScreen(
                                                 ) {
                                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         Text(
-                                                            text = "الرمز: ${user.password}",
+                                                            text = "الرمز: " +
+                                                                user.password.ifBlank { "غير معروفة/فارغة" },
                                                             fontFamily = CairoFontFamily,
                                                             fontSize = 11.sp,
                                                             color = Color(0xFF0C5A60),
                                                             fontWeight = FontWeight.Bold
                                                         )
                                                         Text(
-                                                            text = "الباقة: ${user.profile}",
+                                                            text = "الباقة: " +
+                                                                user.profile.ifBlank { "غير معروفة" },
                                                             fontFamily = CairoFontFamily,
                                                             fontSize = 11.sp,
                                                             color = Color(0xFF475569)
@@ -1430,7 +1432,18 @@ fun UserManagerCardsScreen(
                 selectedCardForDetails = null
             },
             onPrint = {
-                CardPrintAndExportHelper.printSingleCardDirectly(context, user)
+                if (user.password.isBlank() || user.profile.isBlank()) {
+                    AppFeedback.error(
+                        "لا يمكن طباعة هذا الكرت: " + listOfNotNull(
+                            "كلمة المرور فارغة/غير معروفة"
+                                .takeIf { user.password.isBlank() },
+                            "الباقة غير معروفة".takeIf { user.profile.isBlank() }
+                        ).joinToString(" و") + ".",
+                        long = true
+                    )
+                } else {
+                    CardPrintAndExportHelper.printSingleCardDirectly(context, user)
+                }
             }
         )
     }
@@ -1730,21 +1743,37 @@ fun CardDetailsDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    // An empty password is unknown — it is
+                                    // shown as such and never copied as the
+                                    // username (audit H5/B03).
                                     Text(
-                                        text = user.password.ifEmpty { user.username },
+                                        text = user.password.ifBlank { "غير معروفة/فارغة" },
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = Color(0xFF1E293B)
+                                        color = if (user.password.isBlank()) {
+                                            Color(0xFFDC2626)
+                                        } else {
+                                            Color(0xFF1E293B)
+                                        }
                                     )
                                     IconButton(
                                         onClick = {
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("password", user.password.ifEmpty { user.username }))
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("password", user.password))
                                             AppFeedback.success("تم نسخ كلمة المرور")
                                         },
+                                        enabled = user.password.isNotBlank(),
                                         modifier = Modifier.size(24.dp)
                                     ) {
-                                        Icon(Icons.Filled.ContentCopy, contentDescription = "نسخ", modifier = Modifier.size(14.dp))
+                                        Icon(
+                                            Icons.Filled.ContentCopy,
+                                            contentDescription = if (user.password.isBlank()) {
+                                                "النسخ غير متاح: كلمة المرور فارغة/غير معروفة"
+                                            } else {
+                                                "نسخ كلمة المرور"
+                                            },
+                                            modifier = Modifier.size(14.dp)
+                                        )
                                     }
                                 }
                             }
@@ -1762,7 +1791,7 @@ fun CardDetailsDialog(
                                     color = Color(0xFF64748B)
                                 )
                                 Text(
-                                    text = user.profile,
+                                    text = user.profile.ifBlank { "غير معروفة" },
                                     fontFamily = CairoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
@@ -1862,6 +1891,8 @@ fun CardDetailsDialog(
 
                             OutlinedButton(
                                 onClick = onPrint,
+                                enabled = user.password.isNotBlank() &&
+                                    user.profile.isNotBlank(),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -1869,6 +1900,21 @@ fun CardDetailsDialog(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("طباعة الكرت", fontFamily = CairoFontFamily, fontSize = 12.sp)
                             }
+                        }
+
+                        if (user.password.isBlank() || user.profile.isBlank()) {
+                            Text(
+                                text = "الطباعة معطلة: " + listOfNotNull(
+                                    "كلمة المرور فارغة/غير معروفة"
+                                        .takeIf { user.password.isBlank() },
+                                    "الباقة غير معروفة"
+                                        .takeIf { user.profile.isBlank() }
+                                ).joinToString(" و") +
+                                    "؛ لن يُطبع الكرت باعتماد أو باقة مخترعة.",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 11.sp,
+                                color = Color(0xFFDC2626)
+                            )
                         }
 
                         // 3. زر حذف الكرت

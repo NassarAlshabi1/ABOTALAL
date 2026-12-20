@@ -3,7 +3,9 @@ package com.example
 import com.example.util.VoucherHtmlTemplate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,7 +16,7 @@ import org.junit.Test
  */
 class VoucherHtmlTemplateTest {
 
-    private val style = VoucherHtmlTemplate.Style(showPassword = true)
+    private val style = VoucherHtmlTemplate.Style()
     private val card = VoucherHtmlTemplate.Card(
         username = "A482913",
         password = "X7K9P2",
@@ -109,12 +111,102 @@ class VoucherHtmlTemplateTest {
     }
 
     @Test
-    fun `password line follows the showPassword flag`() {
-        val hidden = VoucherHtmlTemplate.renderSingleCard(
-            card, style.copy(showPassword = false)
+    fun `password line is derived from the actual credential not a flag`() {
+        // Differing password always prints (there is no toggle that can
+        // hide it), equal or empty password never gets its own line.
+        val differing = VoucherHtmlTemplate.renderSingleCard(card, style)
+        assertTrue(differing.contains("P: X7K9P2"))
+
+        val equal = VoucherHtmlTemplate.renderSingleCard(
+            card.copy(password = card.username), style
         )
-        assertFalse(hidden.contains("P: X7K9P2"))
-        assertTrue(hidden.contains("U: A482913"))
+        assertFalse(equal.contains("P:"))
+        assertTrue(equal.contains("U: A482913"))
+
+        assertTrue(VoucherHtmlTemplate.shouldShowPassword("user1", "pass2"))
+        assertFalse(VoucherHtmlTemplate.shouldShowPassword("user1", "user1"))
+        assertFalse(VoucherHtmlTemplate.shouldShowPassword("user1", ""))
+    }
+
+    @Test
+    fun `empty password never prints as the username`() {
+        val html = VoucherHtmlTemplate.renderSingleCard(
+            card.copy(password = ""), style
+        )
+        assertFalse(html.contains("P:"))
+        // The username appears exactly once: as itself, never dressed up
+        // as the password.
+        assertEquals(1, html.split("A482913").size - 1)
+        assertNotNull(
+            VoucherHtmlTemplate.unprintableReason(card.copy(password = ""), style)
+        )
+    }
+
+    @Test
+    fun `long credential shrinks instead of being ellipsised`() {
+        val longUser = "A".repeat(32)
+        val longPass = "B".repeat(30)
+        val html = VoucherHtmlTemplate.renderSingleCard(
+            card.copy(username = longUser, password = longPass), style
+        )
+        // Whole credential present, both lines.
+        assertTrue(html.contains("U: $longUser"))
+        assertTrue(html.contains("P: $longPass"))
+        // Credential CSS wraps instead of clipping/ellipsising.
+        assertTrue(html.contains("overflow-wrap: anywhere"))
+        assertFalse(html.contains(".card .brand, .card .cred"))
+        // Font shrunk below the style size to fit the card width.
+        val userFont = Regex("cred user\" style=\"font-size: ([0-9.]+)pt")
+            .find(html)!!.groupValues[1].toFloat()
+        assertTrue(userFont < style.sizeUserPt)
+        assertTrue(userFont >= VoucherHtmlTemplate.MIN_CREDENTIAL_FONT_PT)
+        // Sizing is monotonic in length and floored at the readable min.
+        assertTrue(
+            VoucherHtmlTemplate.credentialFontSizePt(10, 9.8f, 150f) >
+                VoucherHtmlTemplate.credentialFontSizePt(35, 9.8f, 150f)
+        )
+        assertEquals(
+            VoucherHtmlTemplate.MIN_CREDENTIAL_FONT_PT,
+            VoucherHtmlTemplate.credentialFontSizePt(500, 9.8f, 150f),
+            0.001f
+        )
+    }
+
+    @Test
+    fun `credential too long for two lines at min font is refused explicitly`() {
+        val huge = card.copy(username = "A".repeat(200))
+        assertNotNull(VoucherHtmlTemplate.credentialFitError(huge, style))
+        assertNotNull(VoucherHtmlTemplate.unprintableReason(huge, style))
+        assertThrows(IllegalArgumentException::class.java) {
+            VoucherHtmlTemplate.renderSingleCard(huge, style)
+        }
+        // A long-but-wrappable credential (fits two lines at min font)
+        // still renders whole.
+        val wrappable = card.copy(username = "A".repeat(60), password = "B".repeat(60))
+        assertNull(VoucherHtmlTemplate.credentialFitError(wrappable, style))
+        val html = VoucherHtmlTemplate.renderSingleCard(wrappable, style)
+        assertTrue(html.contains("U: " + "A".repeat(60)))
+        assertTrue(html.contains("P: " + "B".repeat(60)))
+    }
+
+    @Test
+    fun `unprintableReason excludes unknown password profile and blank username`() {
+        assertNull(VoucherHtmlTemplate.unprintableReason(card, style))
+        assertNotNull(
+            VoucherHtmlTemplate.unprintableReason(card.copy(password = " "), style)
+        )
+        assertNotNull(
+            VoucherHtmlTemplate.unprintableReason(card.copy(profile = ""), style)
+        )
+        assertNotNull(
+            VoucherHtmlTemplate.unprintableReason(card.copy(username = ""), style)
+        )
+        // Username-equal password is a valid printable credential.
+        assertNull(
+            VoucherHtmlTemplate.unprintableReason(
+                card.copy(password = card.username), style
+            )
+        )
     }
 
     @Test

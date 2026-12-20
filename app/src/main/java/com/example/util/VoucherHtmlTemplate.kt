@@ -59,6 +59,28 @@ object VoucherHtmlTemplate {
      */
     const val MAX_BACKGROUND_DATA_URI_CHARS: Int = 400_000
 
+    /**
+     * Smallest credential font (print points) the template will shrink to.
+     * A credential that does not fit on one line at this size wraps onto a
+     * second line; one that does not fit on two lines at this size is
+     * refused with an explicit error ([credentialFitError]) instead of
+     * being clipped or ellipsised — a printed card must carry the whole
+     * credential or not be printed at all (audit B04).
+     */
+    const val MIN_CREDENTIAL_FONT_PT: Float = 5f
+
+    /** Lines a wrapped credential may occupy before it is refused. */
+    const val MAX_CREDENTIAL_LINES: Int = 2
+
+    /**
+     * Conservative monospace advance width as a fraction of the font size
+     * (typical monospace is 0.6em; bold faces can be wider). Used only to
+     * size the credential font from its length — the CSS additionally
+     * allows wrapping, so a wider-than-estimated face wraps instead of
+     * clipping.
+     */
+    private const val MONOSPACE_ADVANCE_EM: Float = 0.65f
+
     private const val BACKGROUND_PREFIX = "data:image/jpeg;base64,"
     private val HEX_COLOR = Regex("^#[0-9A-Fa-f]{6}$")
     private val BASE64 = Regex("^[A-Za-z0-9+/=]+$")
@@ -94,8 +116,11 @@ object VoucherHtmlTemplate {
         val sizeUserPt: Float = 9.8f,
         val sizePassPt: Float = 8.4f,
         val sizeDetailsPt: Float = 7.0f,
-        /** Canvas parity: the password line follows the match-password flag. */
-        val showPassword: Boolean = false,
+        // No show-password flag: whether the password line prints is
+        // derived per card from the actual credential
+        // ([shouldShowPassword]), never from a UI toggle that can drift
+        // from the data (audit B04). A differing password always prints;
+        // an empty or username-equal password never does.
         /** App-produced JPEG data URI, or null for the gradient. */
         val backgroundDataUri: String? = null,
         /** Black shade over the background image, 0..0.85, for readability. */
@@ -202,17 +227,143 @@ object VoucherHtmlTemplate {
             cardsPerPageLimit = style.cardsPerPage
         )
 
-    /** The one card markup used by preview, sheet, print and PDF alike. */
+    /**
+     * Whether the password line prints for this credential, derived from
+     * the credential itself: only a non-empty password that differs from
+     * the username needs (and gets) its own line. An empty password is
+     * unknown, not "the username", and is never printed as one; a
+     * differing password prints even if a UI toggle claims they match.
+     */
+    fun shouldShowPassword(username: String, password: String): Boolean =
+        password.isNotBlank() && password != username
+
+    /**
+     * Width (pt) a centre-anchored credential line may occupy without
+     * crossing either card edge, given its anchor fraction [xFraction].
+     */
+    private fun credentialAvailableWidthPt(style: Style, xFraction: Float): Float {
+        val cardWidthPt = layout(style).cardWidthPt
+        val x = xFraction.coerceIn(0f, 1f)
+        // 97% of the card at the centre anchor, less when the operator
+        // moved the anchor toward an edge (the line is centre-anchored).
+        return (2f * minOf(x, 1f - x) * cardWidthPt * 0.97f).coerceAtLeast(1f)
+    }
+
+    /**
+     * Font size (pt) for one credential line of [textLength] characters
+     * (including its "U: "/"P: " prefix): the style size, shrunk by length
+     * so the whole line fits [availableWidthPt], never below
+     * [MIN_CREDENTIAL_FONT_PT]. Below that floor the CSS wraps the line
+     * instead of shrinking further.
+     */
+    fun credentialFontSizePt(
+        textLength: Int,
+        baseSizePt: Float,
+        availableWidthPt: Float
+    ): Float {
+        val chars = textLength.coerceAtLeast(1)
+        val fitting = availableWidthPt / (chars * MONOSPACE_ADVANCE_EM)
+        return minOf(baseSizePt.coerceIn(4f, 40f), fitting)
+            .coerceAtLeast(MIN_CREDENTIAL_FONT_PT)
+    }
+
+    /** Characters that fit on one line at [MIN_CREDENTIAL_FONT_PT]. */
+    private fun minFontCharsPerLine(availableWidthPt: Float): Int =
+        (availableWidthPt / (MIN_CREDENTIAL_FONT_PT * MONOSPACE_ADVANCE_EM))
+            .toInt().coerceAtLeast(1)
+
+    /**
+     * Explicit refusal reason when a credential is too long to print
+     * whole — it would need more than [MAX_CREDENTIAL_LINES] lines even
+     * at the minimum readable font — or null when it fits (shrunk and/or
+     * wrapped). The password itself is never included in the message.
+     */
+    fun credentialFitError(card: Card, style: Style): String? {
+        val userTextLength = "U: ".length + card.username.length
+        if (userTextLength >
+            minFontCharsPerLine(credentialAvailableWidthPt(style, style.xUser)) *
+            MAX_CREDENTIAL_LINES
+        ) {
+            return "اسم المستخدم «${card.username}» طويل جداً (${card.username.length} حرفاً) " +
+                "ولا يتسع على الكرت بخط مقروء؛ لن يُطبع مقصوصاً."
+        }
+        if (shouldShowPassword(card.username, card.password)) {
+            val passTextLength = "P: ".length + card.password.length
+            if (passTextLength >
+                minFontCharsPerLine(credentialAvailableWidthPt(style, style.xPass)) *
+                MAX_CREDENTIAL_LINES
+            ) {
+                return "كلمة مرور الكرت «${card.username}» طويلة جداً " +
+                    "(${card.password.length} حرفاً) ولا تتسع على الكرت بخط مقروء؛ " +
+                    "لن تُطبع مقصوصة."
+            }
+        }
+        return null
+    }
+
+    /**
+     * Why [card] must be excluded from a print/export list, or null when
+     * it may print. A card with an unknown (empty) password or profile
+     * is never printed with an invented substitute (audit B03/B04);
+     * callers surface this reason to the operator.
+     */
+    fun unprintableReason(card: Card, style: Style): String? = when {
+        card.username.isBlank() -> "اسم مستخدم فارغ"
+        card.password.isBlank() -> "كلمة مرور فارغة/غير معروفة"
+        card.profile.isBlank() -> "باقة غير معروفة"
+        else -> credentialFitError(card, style)
+    }
+
+    private fun credentialLine(
+        cssClass: String,
+        prefix: String,
+        value: String,
+        baseSizePt: Float,
+        style: Style,
+        xFraction: Float
+    ): String {
+        val availableWidthPt = credentialAvailableWidthPt(style, xFraction)
+        val fontPt = credentialFontSizePt(
+            textLength = prefix.length + value.length,
+            baseSizePt = baseSizePt,
+            availableWidthPt = availableWidthPt
+        )
+        // Inline sizes are computed numbers, never user text. The explicit
+        // width pins the centre-anchored box inside the card at any anchor
+        // position, so wrapping happens at the width the font was sized
+        // for instead of the box spilling past a card edge and clipping.
+        val fontSize = String.format(Locale.US, "%.2fpt", fontPt)
+        val width = String.format(Locale.US, "%.2fpt", availableWidthPt)
+        return "<div class=\"cred $cssClass\" " +
+            "style=\"font-size: $fontSize; width: $width\">" +
+            "${escapeHtml(prefix + value)}</div>"
+    }
+
+    /**
+     * The one card markup used by preview, sheet, print and PDF alike.
+     *
+     * @throws IllegalArgumentException when a credential cannot fit whole
+     * at the minimum readable font within [MAX_CREDENTIAL_LINES] lines —
+     * generation is refused explicitly rather than clipping the
+     * credential. Callers that list cards should pre-filter with
+     * [unprintableReason] and show the reason instead.
+     */
     fun cardHtml(card: Card, style: Style): String {
-        val passLine = if (style.showPassword) {
-            "\n      <div class=\"cred pass\">P: ${escapeHtml(card.password)}</div>"
+        credentialFitError(card, style)?.let { throw IllegalArgumentException(it) }
+        val userLine = credentialLine(
+            "user", "U: ", card.username, style.sizeUserPt, style, style.xUser
+        )
+        val passLine = if (shouldShowPassword(card.username, card.password)) {
+            "\n      " + credentialLine(
+                "pass", "P: ", card.password, style.sizePassPt, style, style.xPass
+            )
         } else {
             ""
         }
         return """<div class="card">
       <div class="shade"></div>
       <div class="brand">${escapeHtml(style.brand)}</div>
-      <div class="cred user">U: ${escapeHtml(card.username)}</div>$passLine
+      $userLine$passLine
       <div class="details">باقة: ${escapeHtml(card.profile)} | السعر: ${escapeHtml(card.priceText)}</div>
     </div>"""
     }
@@ -334,12 +485,24 @@ body {
   position: absolute; inset: 0;
   background: rgba(0,0,0,var(--shade));
 }
-.card .brand, .card .cred, .card .details {
+.card .brand, .card .details {
   position: absolute;
   white-space: nowrap;
   max-width: 97%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.card .cred {
+  /* Credentials are never clipped or ellipsised: the font shrinks by
+     length (inline size from cardHtml) and, at the minimum readable
+     size, the line wraps instead (audit B04). */
+  position: absolute;
+  white-space: normal;
+  max-width: 97%;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  line-height: 1.15;
 }
 .card .brand {
   top: 8%; left: 50%;

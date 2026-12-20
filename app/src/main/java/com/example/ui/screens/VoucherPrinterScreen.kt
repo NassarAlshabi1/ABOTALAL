@@ -219,8 +219,9 @@ fun VoucherPrinterScreen(
         sizeDetails = detailsFontSize,
         textColorArgb = textDesignColor.toArgb(),
         profileName = selectedProfile,
-        profilePrice = selectedProfilePrice,
-        matchPasswordWithUsername = matchPasswordWithUsername
+        profilePrice = selectedProfilePrice
+        // No match-password flag in the style: both renderers derive the
+        // password line from each card's actual credential (audit B04).
     )
 
     // HTML snapshot of the same style: identical positions/sizes/colours,
@@ -244,7 +245,6 @@ fun VoucherPrinterScreen(
         sizeUserPt = usernameFontSize * 0.7f,
         sizePassPt = passwordFontSize * 0.7f,
         sizeDetailsPt = detailsFontSize * 0.7f,
-        showPassword = !matchPasswordWithUsername,
         backgroundDataUri = if (designTheme == CardDesignTheme.CUSTOM_IMAGE) bgDataUri else null,
         overlayOpacity = bgOverlay
     )
@@ -254,10 +254,34 @@ fun VoucherPrinterScreen(
             VoucherHtmlTemplate.Card(
                 username = voucher.username,
                 password = voucher.password,
-                profile = voucher.profile.ifBlank { selectedProfile },
+                // No invented profile: a blank profile stays blank and
+                // the card is excluded from print/export below.
+                profile = voucher.profile,
                 priceText = CardPrintLayout.formatPrice(selectedProfilePrice)
             )
         }
+
+    // Print/export gate (audit B03/B04): a card whose password or profile
+    // is unknown (blank), or whose credential cannot fit whole, never
+    // enters the print/export list with an invented substitute. It is
+    // excluded and the reason is shown to the operator.
+    fun partitionPrintable(
+        vouchers: List<TempVoucher>
+    ): Pair<List<TempVoucher>, List<Pair<TempVoucher, String>>> {
+        val printable = mutableListOf<TempVoucher>()
+        val excluded = mutableListOf<Pair<TempVoucher, String>>()
+        for (voucher in vouchers) {
+            val reason = VoucherHtmlTemplate.unprintableReason(
+                htmlCards(listOf(voucher)).first(), htmlStyle
+            )
+            if (reason == null) printable += voucher else excluded += voucher to reason
+        }
+        return printable to excluded
+    }
+
+    fun excludedSummary(excluded: List<Pair<TempVoucher, String>>): String =
+        excluded.groupingBy { it.second }.eachCount().entries
+            .joinToString("؛ ") { (reason, count) -> "$count كرت: $reason" }
 
     // Reload the persisted background into UI state (bitmap for Canvas,
     // capped data URI for HTML). Missing/corrupt falls back to gradient.
@@ -381,7 +405,9 @@ fun VoucherPrinterScreen(
                 TempVoucher(
                     username = userStr,
                     password = passStr,
-                    profile = selectedProfile.ifEmpty { "default" },
+                    // Blank until a real profile is chosen; never an
+                    // invented "default" profile (audit B03).
+                    profile = selectedProfile,
                     securityCode = UUID.randomUUID().toString().take(4).uppercase(),
                     bindOnFirstLogin = bindMacOnFirstLogin
                 )
@@ -821,8 +847,24 @@ fun VoucherPrinterScreen(
                     // generation), so positions/sizes/colours are WYSIWYG.
                     Text("المعاينة والتصميم المباشر (تعديل دقة وموضع الخطوط):", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     val previewSample = generatedVouchersList.firstOrNull()
-                        ?: TempVoucher("NETCRAFT-101", "653412", selectedProfile, "", false)
-                    if (voucherRenderer == VoucherRenderer.HTML) {
+                        ?: TempVoucher(
+                            "NETCRAFT-101",
+                            if (matchPasswordWithUsername) "NETCRAFT-101" else "653412",
+                            selectedProfile, "", false
+                        )
+                    // A credential too long to fit whole is refused with a
+                    // visible reason instead of crashing the preview or
+                    // printing clipped (audit B04).
+                    val previewFitError = VoucherHtmlTemplate.credentialFitError(
+                        htmlCards(listOf(previewSample)).first(), htmlStyle
+                    )
+                    if (previewFitError != null) {
+                        Text(
+                            previewFitError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (voucherRenderer == VoucherRenderer.HTML) {
                         // Same template/markup as sheet, print and PDF.
                         val singleHtml = remember(previewSample, htmlStyle, selectedProfile, selectedProfilePrice) {
                             VoucherHtmlTemplate.renderSingleCard(
@@ -884,8 +926,17 @@ fun VoucherPrinterScreen(
                             }
                         }
 
-                        // Password Alignment (If separate password is checked)
-                        AnimatedVisibility(visible = !matchPasswordWithUsername) {
+                        // Password Alignment: shown when separate passwords
+                        // are being generated OR an actual card already
+                        // carries a differing password that will print.
+                        AnimatedVisibility(
+                            visible = !matchPasswordWithUsername ||
+                                generatedVouchersList.any {
+                                    VoucherHtmlTemplate.shouldShowPassword(
+                                        it.username, it.password
+                                    )
+                                }
+                        ) {
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text("تعديل محاذاة كلمة المرور (Password):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
@@ -1315,26 +1366,66 @@ fun VoucherPrinterScreen(
                     )
                 }
 
+                // Excluded cards (unknown password/profile, credential too
+                // long to fit whole) are named here and never reach print
+                // or export with an invented substitute (audit B03/B04).
+                val excludedForPrint = if (generatedVouchersList.isEmpty()) {
+                    emptyList()
+                } else {
+                    partitionPrintable(generatedVouchersList.toList()).second
+                }
+                if (excludedForPrint.isNotEmpty()) {
+                    Text(
+                        "يُستبعد ${excludedForPrint.size} كرت من الطباعة والتصدير: " +
+                            excludedSummary(excludedForPrint) + ".",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
                 // Print button: routed by the selected renderer. Both use a
-                // snapshot of the succeeded-only list + the exact style the
-                // preview is showing (P0: failed cards were already removed).
+                // snapshot of the succeeded-only, printable-only list + the
+                // exact style the preview is showing (P0: failed cards were
+                // already removed).
                 Button(
                     onClick = {
+                        val (printable, excluded) =
+                            partitionPrintable(generatedVouchersList.toList())
                         if (!pushedToRouter) {
                             AppFeedback.warning("يجب توليد وإضافة الكروت إلى السيرفر أولاً قبل الطباعة.", long = true)
+                        } else if (printable.isEmpty()) {
+                            AppFeedback.error(
+                                "لا يوجد كرت قابل للطباعة؛ استُبعدت كل الكروت: " +
+                                    excludedSummary(excluded) + ".",
+                                long = true
+                            )
                         } else if (voucherRenderer == VoucherRenderer.HTML) {
+                            if (excluded.isNotEmpty()) {
+                                AppFeedback.warning(
+                                    "استُبعد ${excluded.size} كرت من الطباعة: " +
+                                        excludedSummary(excluded) + ".",
+                                    long = true
+                                )
+                            }
                             VoucherHtmlPrinter.print(
                                 context = context,
-                                cards = htmlCards(generatedVouchersList.toList()),
+                                cards = htmlCards(printable),
                                 style = htmlStyle,
                                 jobName = "NetCraft Cards",
                                 onNotice = { AppFeedback.info(it, long = true) },
                                 onError = { AppFeedback.error(it, long = true) }
                             )
                         } else {
+                            if (excluded.isNotEmpty()) {
+                                AppFeedback.warning(
+                                    "استُبعد ${excluded.size} كرت من الطباعة: " +
+                                        excludedSummary(excluded) + ".",
+                                    long = true
+                                )
+                            }
                             val printerHelper = VoucherPDFPrinter(
                                 context = context,
-                                vouchers = generatedVouchersList.toList(),
+                                vouchers = printable,
                                 style = voucherStyle,
                                 cols = columnsCount,
                                 cardsPerPage = limitPerPage
@@ -1360,10 +1451,25 @@ fun VoucherPrinterScreen(
                 if (voucherRenderer == VoucherRenderer.HTML) {
                     OutlinedButton(
                         onClick = {
+                            val (printable, excluded) =
+                                partitionPrintable(generatedVouchersList.toList())
                             if (!pushedToRouter) {
                                 AppFeedback.warning("يجب توليد وإضافة الكروت إلى السيرفر أولاً قبل التصدير.", long = true)
+                            } else if (printable.isEmpty()) {
+                                AppFeedback.error(
+                                    "لا يوجد كرت قابل للتصدير؛ استُبعدت كل الكروت: " +
+                                        excludedSummary(excluded) + ".",
+                                    long = true
+                                )
                             } else {
-                                val cardsSnapshot = htmlCards(generatedVouchersList.toList())
+                                if (excluded.isNotEmpty()) {
+                                    AppFeedback.warning(
+                                        "استُبعد ${excluded.size} كرت من التصدير: " +
+                                            excludedSummary(excluded) + ".",
+                                        long = true
+                                    )
+                                }
+                                val cardsSnapshot = htmlCards(printable)
                                 val styleSnapshot = htmlStyle
                                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
                                     .format(Date())
@@ -1579,23 +1685,27 @@ fun VoucherPrinterScreen(
                     } else if (voucherRenderer == VoucherRenderer.HTML) {
                         // HTML sheet preview: first printed page only, from
                         // the same template as print/PDF (one WebView bounds
-                        // memory; every page still prints/exports).
+                        // memory; every page still prints/exports). Only
+                        // printable cards appear — the preview is what
+                        // will actually print.
+                        val printableSheet =
+                            partitionPrintable(generatedVouchersList.toList()).first
                         val totalPages = VoucherHtmlTemplate.pageCount(
-                            generatedVouchersList.size, limitPerPage
+                            printableSheet.size, limitPerPage
                         )
                         Text(
                             "معاينة الصفحة الأولى من $totalPages بمحرك HTML " +
-                                "(${generatedVouchersList.size} كرت). " +
+                                "(${printableSheet.size} كرت قابل للطباعة). " +
                                 "تُطبع وتُصدَّر كل الصفحات عند التأكيد.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         val sheetHtml = remember(
-                            generatedVouchersList.toList(), htmlStyle,
+                            printableSheet, htmlStyle,
                             selectedProfile, selectedProfilePrice
                         ) {
                             VoucherHtmlTemplate.renderSheetPage(
-                                htmlCards(generatedVouchersList.toList()), htmlStyle
+                                htmlCards(printableSheet), htmlStyle
                             )
                         }
                         VoucherHtmlPreview(
@@ -1608,8 +1718,10 @@ fun VoucherPrinterScreen(
                                 .border(1.dp, Color(0xFFDDE3EA))
                         )
                     } else {
-                        val previewVouchers = generatedVouchersList.take(MAX_PREVIEW_VOUCHERS)
-                        if (previewVouchers.size < generatedVouchersList.size) {
+                        val printableSheet =
+                            partitionPrintable(generatedVouchersList.toList()).first
+                        val previewVouchers = printableSheet.take(MAX_PREVIEW_VOUCHERS)
+                        if (previewVouchers.size < printableSheet.size) {
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1618,7 +1730,7 @@ fun VoucherPrinterScreen(
                                 color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Text(
-                                    text = "تتم معاينة أول ${previewVouchers.size} كرت فقط من أصل ${generatedVouchersList.size} لتفادي استهلاك الذاكرة. تُطبع كل الكروت المولدة عند التأكيد.",
+                                    text = "تتم معاينة أول ${previewVouchers.size} كرت فقط من أصل ${printableSheet.size} كرت قابل للطباعة لتفادي استهلاك الذاكرة. تُطبع كل الكروت القابلة للطباعة عند التأكيد.",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.padding(10.dp)
@@ -1711,8 +1823,7 @@ fun PrintVoucherCardItem(
     passwordFontSize: Int,
     detailsFontSize: Int,
     textDesignColor: Color,
-    selectedProfile: String,
-    matchPasswordWithUsername: Boolean
+    selectedProfile: String
 ) {
     val style = VoucherCardStyle(
         theme = theme,
@@ -1728,8 +1839,9 @@ fun PrintVoucherCardItem(
         sizeDetails = detailsFontSize,
         textColorArgb = textDesignColor.toArgb(),
         profileName = selectedProfile,
-        profilePrice = selectedProfilePrice,
-        matchPasswordWithUsername = matchPasswordWithUsername
+        profilePrice = selectedProfilePrice
+        // No match-password flag in the style: both renderers derive the
+        // password line from each card's actual credential (audit B04).
     )
     val bitmap = remember(voucher, style) {
         VoucherPrintRenderer.renderCardBitmap(voucher, style)
@@ -1807,8 +1919,9 @@ data class VoucherCardStyle(
     val sizeDetails: Int,
     val textColorArgb: Int,
     val profileName: String,
-    val profilePrice: Int,
-    val matchPasswordWithUsername: Boolean
+    val profilePrice: Int
+    // No match-password flag: the password line is derived per card from
+    // the actual credential (audit B04).
 )
 
 object VoucherPrintRenderer {
@@ -1887,13 +2000,46 @@ object VoucherPrintRenderer {
                     if (monospace) typeface = Typeface.MONOSPACE
                 }
 
-            // Centre-anchored text shrinks to the card width instead of
-            // being clipped at both edges (long prefix/profile names).
-            fun fit(paint: AndroidPaint, text: String) {
-                val maxW = (rect.width() - 8f).coerceAtLeast(1f)
+            // Centre-anchored text shrinks to the width available around
+            // its anchor instead of being clipped at a card edge (long
+            // prefix/profile names, off-centre anchors).
+            fun availableWidth(anchorX: Float): Float =
+                (2f * minOf(anchorX - rect.left, rect.right - anchorX) - 8f)
+                    .coerceAtLeast(1f)
+
+            fun fit(paint: AndroidPaint, text: String, anchorX: Float) {
+                val maxW = availableWidth(anchorX)
                 val measured = paint.measureText(text)
                 if (measured > maxW) {
-                    paint.textSize = (paint.textSize * maxW / measured).coerceAtLeast(4f)
+                    paint.textSize = (paint.textSize * maxW / measured)
+                        .coerceAtLeast(VoucherHtmlTemplate.MIN_CREDENTIAL_FONT_PT)
+                }
+            }
+
+            // A credential is never clipped: shrink to the minimum
+            // readable size, then wrap onto two lines — the same rule as
+            // the HTML template (audit B04). Longer than that is excluded
+            // upstream by partitionPrintable.
+            fun drawCredential(
+                paint: AndroidPaint,
+                text: String,
+                anchorX: Float,
+                anchorY: Float
+            ) {
+                fit(paint, text, anchorX)
+                if (paint.measureText(text) <= availableWidth(anchorX)) {
+                    canvas.drawText(text, anchorX, anchorY - paint.fontMetrics.ascent, paint)
+                } else {
+                    val mid = (text.length + 1) / 2
+                    val lineHeight = paint.textSize * 1.15f
+                    canvas.drawText(
+                        text.substring(0, mid), anchorX,
+                        anchorY - lineHeight / 2f - paint.fontMetrics.ascent, paint
+                    )
+                    canvas.drawText(
+                        text.substring(mid), anchorX,
+                        anchorY + lineHeight / 2f - paint.fontMetrics.ascent, paint
+                    )
                 }
             }
 
@@ -1913,22 +2059,19 @@ object VoucherPrintRenderer {
             val userPaint = textPaint(style.sizeUser * 0.7f, style.textColorArgb, monospace = true)
             val uX = rect.left + rect.width() * style.xUser
             val uY = rect.top + rect.height() * style.yUser
-            fit(userPaint, "U: ${voucher.username}")
-            canvas.drawText(
-                "U: ${voucher.username}", uX,
-                uY - userPaint.fontMetrics.ascent, userPaint
-            )
+            drawCredential(userPaint, "U: ${voucher.username}", uX, uY)
 
-            // Password (only when it differs from the username)
-            if (!style.matchPasswordWithUsername) {
+            // Password: derived from the actual credential, never a UI
+            // flag — a differing password always prints, an empty or
+            // username-equal one never does (audit B04).
+            if (VoucherHtmlTemplate.shouldShowPassword(
+                    voucher.username, voucher.password
+                )
+            ) {
                 val passPaint = textPaint(style.sizePass * 0.7f, style.textColorArgb, monospace = true)
                 val pX = rect.left + rect.width() * style.xPass
                 val pY = rect.top + rect.height() * style.yPass
-                fit(passPaint, "P: ${voucher.password}")
-                canvas.drawText(
-                    "P: ${voucher.password}", pX,
-                    pY - passPaint.fontMetrics.ascent, passPaint
-                )
+                drawCredential(passPaint, "P: ${voucher.password}", pX, pY)
             }
 
             // Profile + price, one currency source for every renderer.
@@ -1936,12 +2079,14 @@ object VoucherPrintRenderer {
                 style.sizeDetails * 0.7f,
                 if (minimal) AndroidColor.DKGRAY else AndroidColor.WHITE
             )
-            val profile = voucher.profile.ifBlank { style.profileName }
+            // No invented profile fallback (audit B03): blank stays blank
+            // here and such cards are excluded from print/export upstream.
+            val profile = voucher.profile
             val detailsText =
                 "باقة: $profile | السعر: ${CardPrintLayout.formatPrice(style.profilePrice)}"
             val dX = rect.left + rect.width() * style.xDetails
             val dY = rect.top + rect.height() * style.yDetails
-            fit(detailsPaint, detailsText)
+            fit(detailsPaint, detailsText, rect.left + rect.width() * style.xDetails)
             canvas.drawText(
                 detailsText, dX,
                 dY - detailsPaint.fontMetrics.ascent, detailsPaint
