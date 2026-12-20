@@ -3570,7 +3570,10 @@ class MikroTikRepository(
                             status = status,
                             extra = map["comment"] ?: "",
                             isEnabled = !disabled,
-                            rawProperties = map
+                            // Never surface credential fields in generic lists/details.
+                            rawProperties = map.filterKeys {
+                                it.lowercase() !in setOf("secret", "password", "psk", "key")
+                            }
                         )
                     }
                     launch(Dispatchers.Main) { onSuccess(genericList) }
@@ -3620,7 +3623,7 @@ class MikroTikRepository(
         "graphing_interface" to SectionFieldSpec(listOf("interface", "allow-address"), listOf("allow-address", "store-on-disk", "comment")),
         "ppp_active" to SectionFieldSpec(listOf("name", "service"), listOf("address", "uptime", "caller-id", "encoding")),
         "email" to SectionFieldSpec(listOf("server", "from"), listOf("from", "port", "user")),
-        "sms" to SectionFieldSpec(listOf("port", "number"), listOf("channel", "secret", "allowed-number"))
+        "sms" to SectionFieldSpec(listOf("port", "number"), listOf("channel", "allowed-number"))
     )
 
     // ==========================================

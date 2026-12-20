@@ -632,6 +632,15 @@ fun CloudScreen(
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp
                     )
+                    if (cloudBackups.isNotEmpty()) {
+                        Text(
+                            text = "⚠️ توجد نسخة سحابية حالية (${cloudBackups.joinToString("، ") { it.name }}). " +
+                                "لدى RouterOS v6 خانة سحابية واحدة، وسيتم استبدال النسخة الحالية نهائياً بالنسخة الجديدة ولا يمكن التراجع.",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 12.sp,
+                            color = Color(0xFFB45309)
+                        )
+                    }
 
                     OutlinedTextField(
                         value = backupName,
@@ -678,7 +687,7 @@ fun CloudScreen(
                     if (isUploading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                     } else {
-                        Text("رفع النسخة", fontFamily = CairoFontFamily)
+                        Text(if (cloudBackups.isNotEmpty()) "استبدال النسخة الحالية ورفع" else "رفع النسخة", fontFamily = CairoFontFamily)
                     }
                 }
             },

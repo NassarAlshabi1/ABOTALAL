@@ -532,7 +532,8 @@ fun UserManagerCardsScreen(
                             .size(46.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
-                                exportCardsCsv(context, filteredUsers)
+                                // Same password-export warning as the menu path.
+                                showExportCredentialsConfirmDialog = true
                             }
                             .testTag("cards_download_button")
                     ) {

@@ -78,6 +78,7 @@ fun TelegramBotConfigScreen(
     var secretStorageWarning by remember { mutableStateOf(false) }
     var showAddBotDialog by remember { mutableStateOf(false) }
     var showScriptPreviewDialog by remember { mutableStateOf(false) }
+    var showCopyScriptConfirm by remember { mutableStateOf(false) }
 
     fun persistCurrentBot() {
         val updatedList = savedBots.toMutableList()
@@ -434,6 +435,9 @@ fun TelegramBotConfigScreen(
     // Dialog: Script Preview & Direct Install to Router
     if (showScriptPreviewDialog) {
         val scriptSource = TelegramHelper.generateRouterOsScript(botToken, chatId, botName)
+        // Preview never shows the real token.
+        val maskedScript = if (botToken.isBlank()) scriptSource
+            else scriptSource.replace(botToken, "••••••••")
         AlertDialog(
             onDismissRequest = { showScriptPreviewDialog = false },
             title = {
@@ -458,7 +462,7 @@ fun TelegramBotConfigScreen(
                             .heightIn(max = 160.dp)
                     ) {
                         Text(
-                            text = scriptSource,
+                            text = maskedScript,
                             color = Color(0xFF38BDF8),
                             fontSize = 11.sp,
                             modifier = Modifier.padding(8.dp)
@@ -495,12 +499,41 @@ fun TelegramBotConfigScreen(
             },
             dismissButton = {
                 OutlinedButton(
-                    onClick = {
-                        clipboardManager.setText(AnnotatedString(scriptSource))
-                        AppFeedback.success("تم نسخ كود السكربت للحافظة")
-                    }
+                    onClick = { showCopyScriptConfirm = true }
                 ) {
                     Text("نسخ الكود", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
+    if (showScriptPreviewDialog && showCopyScriptConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCopyScriptConfirm = false },
+            title = { Text("⚠️ النسخ يحتوي توكن البوت", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "السكربت المنسوخ يحتوي توكن بوت Telegram بنصه الصريح. أي تطبيق يقرأ الحافظة " +
+                    "يمكنه التقاط التوكن والتحكم بالبوت. انسخه فقط إذا كنت ستضعه فوراً في مكان آمن، " +
+                    "وامسح الحافظة بعدها.",
+                    fontFamily = CairoFontFamily, fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showCopyScriptConfirm = false
+                        clipboardManager.setText(
+                            AnnotatedString(TelegramHelper.generateRouterOsScript(botToken, chatId, botName))
+                        )
+                        AppFeedback.success("تم نسخ كود السكربت للحافظة — امسحها بعد الاستخدام")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                ) { Text("أفهم الخطر، انسخ", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCopyScriptConfirm = false }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }
         )
@@ -767,7 +800,16 @@ private fun BotAlertsCustomizationTab(
     ) {
         item {
             Text(
-                text = "حدد الأحداث التي تود تلقي إشعارات فورية عنها:",
+                text = "⚠️ تنبيهات الأحداث التالية غير مفعّلة بعد في هذا الإصدار؛ تفعيل المفاتيح لا يرسل أي إشعار حالياً. السكربت المثبّت على الراوتر يرسل إشعار بدء فقط.",
+                fontFamily = CairoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                color = Color(0xFFB45309)
+            )
+        }
+        item {
+            Text(
+                text = "الأحداث المخطط لها مستقبلاً:",
                 fontFamily = CairoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
@@ -885,8 +927,9 @@ private fun AlertToggleCard(
             }
 
             Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
+                checked = false,
+                onCheckedChange = null,
+                enabled = false,
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF0088CC))
             )
         }
@@ -927,7 +970,7 @@ private fun BotCommandsTab(
                 ) {
                     Icon(Icons.Filled.Terminal, contentDescription = null, tint = Color(0xFF0284C7))
                     Text(
-                        text = "يمكنك إرسال هذه الأوامر مباشرة إلى محادثة البوت للتحكم في الراوتر وتلقي الردود اللحظية:",
+                        text = "⚠️ أوامر البوت التالية غير مفعّلة بعد في هذا الإصدار؛ إرسالها إلى البوت لن ينفّذ شيئاً على الراوتر. القائمة للاطلاع على المخطط فقط:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -971,7 +1014,7 @@ private fun BotCommandsTab(
                         color = Color(0xFFF1F5F9)
                     ) {
                         Text(
-                            text = "أمر معتمد",
+                            text = "غير مفعّل بعد",
                             fontFamily = CairoFontFamily,
                             fontSize = 10.sp,
                             color = Color.Gray,

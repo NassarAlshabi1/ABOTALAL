@@ -538,12 +538,13 @@ fun VoucherPrinterScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("ربط وتثبيت أول مستخدم متصل (MAC Bind)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                            Text("قفل الحساب تلقائياً على عنوان MAC لأول هاتف يسجل فيه أمنياً", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("ربط وتثبيت أول مستخدم متصل (MAC Bind) — غير مفعّل بعد", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            Text("هذه الميزة غير منفذة حالياً ولن يُقفل الكرت على أي MAC. ستُفعّل في إصدار لاحق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
-                            checked = bindMacOnFirstLogin,
-                            onCheckedChange = { bindMacOnFirstLogin = it },
+                            checked = false,
+                            onCheckedChange = null,
+                            enabled = false,
                             colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF10B981))
                         )
                     }
