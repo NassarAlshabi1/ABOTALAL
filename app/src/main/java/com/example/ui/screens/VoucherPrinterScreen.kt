@@ -1507,7 +1507,8 @@ fun VoucherPrinterScreen(
                 // explicit action that regenerates preview codes.
                 sentSnapshot?.let { snapshot ->
                     Text(
-                        text = "الدفعة مجمّدة كما أُرسلت: ${snapshot.quantity} كرت، باقة " +
+                        text = "الدفعة مجمّدة كما أُرسلت: ${generatedVouchersList.size} كرت " +
+                            "قابل للطباعة من أصل ${snapshot.quantity}، باقة " +
                             "\"${snapshot.profile}\"، والأكواد المعروضة هي المرسلة نفسها. " +
                             "الضوابط مقفلة حتى تبدأ دفعة جديدة.",
                         style = MaterialTheme.typography.bodySmall,
