@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MaintenanceStateEntity::class
     ],
     version = 11,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun routerDao(): RouterDao
