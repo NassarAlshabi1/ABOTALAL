@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import android.content.Context
+import com.example.util.CryptoManager
 import com.example.util.OperationTelemetry
 import androidx.room.Database
 import androidx.room.Room
@@ -22,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BatchJournalEntity::class,
         MaintenanceStateEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -232,6 +233,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v8 → v9: encrypt card passwords / batch & journal cardsJson at rest
+         * (AES-GCM via Keystore, no Context needed) and scope cache/batches
+         * by stable router identity. Existing rows get legacy host-only keys
+         * and are preserved for explicit reconciliation — see
+         * DatabaseMigration8To9. Internal so tests can inject a fake encryptor
+         * via DatabaseMigration8To9.migration(...).
+         */
+        internal val MIGRATION_8_9 =
+            DatabaseMigration8To9.migration(CryptoManager::encryptCardSecret)
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -242,7 +254,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations going forward. v1/v2 databases predate schema
                     // tracking (they were always rebuilt destructively), so only
                     // those two legacy versions keep the destructive fallback.
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .fallbackToDestructiveMigrationFrom(false, 1, 2)
                     .build()
                 INSTANCE = instance

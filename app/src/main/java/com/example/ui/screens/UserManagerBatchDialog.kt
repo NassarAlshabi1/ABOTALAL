@@ -61,12 +61,40 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.pow
 
+/**
+ * Immutable snapshot of one batch submission, captured at send time.
+ * Callbacks and the saved record are built from this — never from live UI
+ * state — so changing controls while the router is answering cannot alter
+ * what gets recorded/printed for the batch that was actually sent.
+ */
+private data class BatchSubmissionSnapshot(
+    val profileName: String,
+    val pricePerCard: Int,
+    val prefix: String,
+    val posName: String,
+    val showPosOnCard: Boolean,
+    val templateName: String,
+    val users: List<UserManagerUser>
+)
+
+/**
+ * Batch create/import dialog.
+ *
+ * Persistence contract is explicit single-batch operations ([onInsertBatch],
+ * [onDeleteBatch]) — there is intentionally no whole-list update callback:
+ * diffing a possibly-stale list against Room used to delete newer batches
+ * that were merely absent from the stale copy. [batchRecords] must already
+ * be filtered to the current router; [legacyBatchRecords] (pre-v9, host-only
+ * identity) are shown separately and can only be deleted, not printed.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserManagerBatchFullDialog(
     viewModel: MikroTikViewModel,
     batchRecords: List<GeneratedBatchRecord>,
-    onUpdateBatches: (List<GeneratedBatchRecord>) -> Unit,
+    legacyBatchRecords: List<GeneratedBatchRecord> = emptyList(),
+    onInsertBatch: (GeneratedBatchRecord) -> Unit,
+    onDeleteBatch: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -78,6 +106,13 @@ fun UserManagerBatchFullDialog(
     val userManagerProfiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
     val userManagerUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
 
+    // Sending state is declared before any effect/control that must respect
+    // it. While a batch is being sent (create or import), every control that
+    // could change the submission or the saved record is locked.
+    var isGenerating by remember { mutableStateOf(false) }
+    var isImporting by remember { mutableStateOf(false) }
+    val controlsLocked = isGenerating || isImporting
+
     // Top Tabs: 0 -> إنشاء دفعة (Create Batch), 1 -> استيراد دفعة (Import Batch)
     var selectedTopTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -85,7 +120,7 @@ fun UserManagerBatchFullDialog(
     var selectedProfileName by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(userManagerProfiles) {
         val names = userManagerProfiles.map { it.name }
-        if (names.isNotEmpty() && selectedProfileName !in names) {
+        if (!controlsLocked && names.isNotEmpty() && selectedProfileName !in names) {
             selectedProfileName = names.first()
         }
     }
@@ -136,9 +171,22 @@ fun UserManagerBatchFullDialog(
         .coerceIn(1, CardPrintAndExportHelper.MAX_ROWS)
     val cardsPerPage = templateCols * templateRows
     var cardCountInput by rememberSaveable { mutableStateOf("1") }
+    // Accurate sheet count from the full template config (fixed-size cards
+    // can fit fewer per A4 sheet than columns*rows); grid estimate only
+    // when no saved design/template is linked.
+    val pageCountConfig = remember(linkedDesign, linkedTemplateName) {
+        linkedDesign?.let { CardPrintAndExportHelper.designToTemplateConfig(it) }
+            ?: linkedTemplateName.takeIf {
+                it.isNotBlank() && it in CardPrintAndExportHelper.getTemplatesList(context)
+            }?.let { CardPrintAndExportHelper.loadTemplateConfig(context, it) }
+    }
     val pageCountDisplay = cardCountInput.toAsciiDigits().toIntOrNull()
         ?.takeIf { it > 0 }
-        ?.let { CardPrintAndExportHelper.pageCountFor(it, templateCols, templateRows).toString() }
+        ?.let { count ->
+            (pageCountConfig?.let { CardPrintAndExportHelper.pageCountFor(count, it) }
+                ?: CardPrintAndExportHelper.pageCountFor(count, templateCols, templateRows)
+            ).toString()
+        }
         .orEmpty()
     var cardPrefixInput by rememberSaveable { mutableStateOf("") }
     var cardSuffixInput by rememberSaveable { mutableStateOf("") }
@@ -147,8 +195,6 @@ fun UserManagerBatchFullDialog(
     var excludedCharInput by rememberSaveable { mutableStateOf("0") }
 
     // UI Feedback & Dialogs
-    var isGenerating by remember { mutableStateOf(false) }
-    var isImporting by remember { mutableStateOf(false) }
     var successNotification by remember { mutableStateOf<String?>(null) }
     var previewBatchForPrint by remember { mutableStateOf<GeneratedBatchRecord?>(null) }
     var previewBatchUsers by remember { mutableStateOf<List<UserManagerUser>>(emptyList()) }
@@ -163,12 +209,14 @@ fun UserManagerBatchFullDialog(
 
     // Update template link when profile changes
     LaunchedEffect(selectedProfileName) {
-        linkedTemplateName = sharedPrefs.getString("${selectedProfileName}_template", "") ?: ""
+        if (!controlsLocked) {
+            linkedTemplateName = sharedPrefs.getString("${selectedProfileName}_template", "") ?: ""
+        }
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Dialog(
-            onDismissRequest = onDismiss,
+            onDismissRequest = { if (!controlsLocked) onDismiss() },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(
@@ -209,7 +257,7 @@ fun UserManagerBatchFullDialog(
                                             modifier = Modifier
                                                 .size(36.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .clickable { onDismiss() }
+                                                .clickable(enabled = !controlsLocked) { onDismiss() }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
@@ -259,7 +307,7 @@ fun UserManagerBatchFullDialog(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clickable { selectedTopTab = 0 }
+                                            .clickable(enabled = !controlsLocked) { selectedTopTab = 0 }
                                             .padding(vertical = 8.dp)
                                     ) {
                                         Row(
@@ -297,7 +345,7 @@ fun UserManagerBatchFullDialog(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clickable { selectedTopTab = 1 }
+                                            .clickable(enabled = !controlsLocked) { selectedTopTab = 1 }
                                             .padding(vertical = 8.dp)
                                     ) {
                                         Row(
@@ -387,6 +435,7 @@ fun UserManagerBatchFullDialog(
                                             if (previewBatchForPrint != null && previewBatchUsers.isNotEmpty()) {
                                                 TextButton(
                                                     onClick = { showInAppPrintPreview = true },
+                                                    enabled = !controlsLocked,
                                                     modifier = Modifier.heightIn(min = 48.dp)
                                                 ) {
                                                     Icon(Icons.Filled.Print, contentDescription = null, tint = Color(0xFF166534))
@@ -487,7 +536,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(46.dp)
-                                                        .clickable { profileDropdownExpanded = true }
+                                                        .clickable(enabled = !controlsLocked) { profileDropdownExpanded = true }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier
@@ -512,7 +561,7 @@ fun UserManagerBatchFullDialog(
                                                 }
 
                                                 DropdownMenu(
-                                                    expanded = profileDropdownExpanded,
+                                                    expanded = profileDropdownExpanded && !controlsLocked,
                                                     onDismissRequest = { profileDropdownExpanded = false }
                                                 ) {
                                                     if (userManagerProfiles.isEmpty()) {
@@ -542,7 +591,7 @@ fun UserManagerBatchFullDialog(
                                                 border = BorderStroke(1.dp, Color(0xFF0C5A60)),
                                                 modifier = Modifier
                                                     .size(44.dp)
-                                                    .clickable { showAddProfileDialog = true }
+                                                    .clickable(enabled = !controlsLocked) { showAddProfileDialog = true }
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
@@ -571,7 +620,7 @@ fun UserManagerBatchFullDialog(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(46.dp)
-                                                .clickable { showLinkTemplateDialog = true }
+                                                .clickable(enabled = !controlsLocked) { showLinkTemplateDialog = true }
                                         ) {
                                             Row(
                                                 modifier = Modifier
@@ -636,7 +685,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(46.dp)
-                                                        .clickable { posDropdownExpanded = true }
+                                                        .clickable(enabled = !controlsLocked) { posDropdownExpanded = true }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier
@@ -661,7 +710,7 @@ fun UserManagerBatchFullDialog(
                                                 }
 
                                                 DropdownMenu(
-                                                    expanded = posDropdownExpanded,
+                                                    expanded = posDropdownExpanded && !controlsLocked,
                                                     onDismissRequest = { posDropdownExpanded = false }
                                                 ) {
                                                     posList.forEach { pos ->
@@ -683,7 +732,7 @@ fun UserManagerBatchFullDialog(
                                                 border = BorderStroke(1.dp, Color(0xFF0C5A60)),
                                                 modifier = Modifier
                                                     .size(44.dp)
-                                                    .clickable { showAddPosDialog = true }
+                                                    .clickable(enabled = !controlsLocked) { showAddPosDialog = true }
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
@@ -700,7 +749,7 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { showPosOnCard = !showPosOnCard }
+                                                .clickable(enabled = !controlsLocked) { showPosOnCard = !showPosOnCard }
                                                 .padding(vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.End
@@ -715,6 +764,7 @@ fun UserManagerBatchFullDialog(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Checkbox(
                                                 checked = showPosOnCard,
+                                                enabled = !controlsLocked,
                                                 onCheckedChange = { showPosOnCard = it },
                                                 colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0C5A60))
                                             )
@@ -777,7 +827,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(46.dp)
-                                                        .clickable { cardTypeDropdownExpanded = true }
+                                                        .clickable(enabled = !controlsLocked) { cardTypeDropdownExpanded = true }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier
@@ -802,7 +852,7 @@ fun UserManagerBatchFullDialog(
                                                 }
 
                                                 DropdownMenu(
-                                                    expanded = cardTypeDropdownExpanded,
+                                                    expanded = cardTypeDropdownExpanded && !controlsLocked,
                                                     onDismissRequest = { cardTypeDropdownExpanded = false }
                                                 ) {
                                                     cardTypeOptions.forEach { type ->
@@ -841,7 +891,7 @@ fun UserManagerBatchFullDialog(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .height(46.dp)
-                                                            .clickable { namePatternDropdownExpanded = true }
+                                                            .clickable(enabled = !controlsLocked) { namePatternDropdownExpanded = true }
                                                     ) {
                                                         Row(
                                                             modifier = Modifier
@@ -866,7 +916,7 @@ fun UserManagerBatchFullDialog(
                                                     }
 
                                                     DropdownMenu(
-                                                        expanded = namePatternDropdownExpanded,
+                                                        expanded = namePatternDropdownExpanded && !controlsLocked,
                                                         onDismissRequest = { namePatternDropdownExpanded = false }
                                                     ) {
                                                         namePatternOptions.forEach { pat ->
@@ -895,6 +945,7 @@ fun UserManagerBatchFullDialog(
                                                 OutlinedTextField(
                                                     value = nameLengthInput,
                                                     onValueChange = { nameLengthInput = it },
+                                                    enabled = !controlsLocked,
                                                     singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                                     modifier = Modifier
@@ -940,6 +991,7 @@ fun UserManagerBatchFullDialog(
                                         OutlinedTextField(
                                             value = cardCountInput,
                                             onValueChange = { cardCountInput = it },
+                                            enabled = !controlsLocked,
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.fillMaxWidth(),
@@ -958,6 +1010,7 @@ fun UserManagerBatchFullDialog(
                                         OutlinedTextField(
                                             value = cardSuffixInput,
                                             onValueChange = { cardSuffixInput = it },
+                                            enabled = !controlsLocked,
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(10.dp),
@@ -975,6 +1028,7 @@ fun UserManagerBatchFullDialog(
                                         OutlinedTextField(
                                             value = cardPrefixInput,
                                             onValueChange = { cardPrefixInput = it },
+                                            enabled = !controlsLocked,
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(10.dp),
@@ -985,7 +1039,7 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { excludeCharEnabled = !excludeCharEnabled }
+                                                .clickable(enabled = !controlsLocked) { excludeCharEnabled = !excludeCharEnabled }
                                                 .padding(vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.End
@@ -1000,6 +1054,7 @@ fun UserManagerBatchFullDialog(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Checkbox(
                                                 checked = excludeCharEnabled,
+                                                enabled = !controlsLocked,
                                                 onCheckedChange = { excludeCharEnabled = it },
                                                 colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0C5A60))
                                             )
@@ -1009,6 +1064,7 @@ fun UserManagerBatchFullDialog(
                                             OutlinedTextField(
                                                 value = excludedCharInput,
                                                 onValueChange = { excludedCharInput = it },
+                                            enabled = !controlsLocked,
                                                 singleLine = true,
                                                 placeholder = { Text("رقم واحد أو حرف واحد (مثال: 0 أو O أو 1)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                                                 modifier = Modifier.fillMaxWidth(),
@@ -1023,6 +1079,7 @@ fun UserManagerBatchFullDialog(
                             item {
                                 Button(
                                     onClick = {
+                                        if (controlsLocked) return@Button
                                         if (selectedProfileName.isBlank() || userManagerProfiles.none { it.name == selectedProfileName }) {
                                             AppFeedback.info("يرجى اختيار باقة User Manager موجودة أولاً", long = true)
                                             return@Button
@@ -1039,6 +1096,12 @@ fun UserManagerBatchFullDialog(
                                         }
                                         val cleanPrefix = cardPrefixInput.toAsciiDigits()
                                         val cleanSuffix = cardSuffixInput.toAsciiDigits()
+                                        if (!cleanPrefix.matches(Regex("^[A-Za-z0-9_-]*$")) ||
+                                            !cleanSuffix.matches(Regex("^[A-Za-z0-9_-]*$"))
+                                        ) {
+                                            AppFeedback.info("البادئة واللاحقة يجب أن تكونا أحرفاً إنجليزية أو أرقاماً أو - أو _ فقط، بلا مسافات", long = true)
+                                            return@Button
+                                        }
                                         if (cleanPrefix.length + cleanSuffix.length + 3 > len) {
                                             AppFeedback.info("البادئة واللاحقة يجب أن تتركا مساحة لثلاثة أحرف عشوائية على الأقل ضمن الطول المحدد", long = true)
                                             return@Button
@@ -1106,22 +1169,34 @@ fun UserManagerBatchFullDialog(
                                         }
 
                                         val batchCode = "BATCH-${UUID.randomUUID()}"
+                                        // Freeze everything the record/print will
+                                        // use; live controls are locked anyway,
+                                        // and callbacks read only this snapshot.
+                                        val snapshot = BatchSubmissionSnapshot(
+                                            profileName = selectedProfileName,
+                                            pricePerCard = price,
+                                            prefix = cleanPrefix,
+                                            posName = selectedPos,
+                                            showPosOnCard = showPosOnCard,
+                                            templateName = linkedTemplateName,
+                                            users = generatedUsers.toList()
+                                        )
 
                                         // Send to router via ViewModel
                                         viewModel.batchAddUserManagerUsers(
-                                            users = generatedUsers,
+                                            users = snapshot.users,
                                             batchName = batchCode,
                                             onSuccess = { created ->
                                                 val newRecord = GeneratedBatchRecord(
                                                     batchId = batchCode,
                                                     date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date()),
-                                                    profileName = selectedProfileName,
+                                                    profileName = snapshot.profileName,
                                                     count = created.size,
-                                                    pricePerCard = price,
-                                                    prefix = cleanPrefix,
+                                                    pricePerCard = snapshot.pricePerCard,
+                                                    prefix = snapshot.prefix,
                                                     cards = created
                                                 )
-                                                onUpdateBatches(listOf(newRecord) + batchRecords)
+                                                onInsertBatch(newRecord)
                                                 isGenerating = false
                                                 successNotification = "تم توليد وإضافة ${created.size} كرت بنجاح في راوتر المايكروتيك!"
                                                 previewBatchForPrint = newRecord
@@ -1134,13 +1209,13 @@ fun UserManagerBatchFullDialog(
                                                     val partialRecord = GeneratedBatchRecord(
                                                         batchId = batchCode,
                                                         date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date()),
-                                                        profileName = selectedProfileName,
+                                                        profileName = snapshot.profileName,
                                                         count = created.size,
-                                                        pricePerCard = price,
-                                                        prefix = cleanPrefix,
+                                                        pricePerCard = snapshot.pricePerCard,
+                                                        prefix = snapshot.prefix,
                                                         cards = created
                                                     )
-                                                    onUpdateBatches(listOf(partialRecord) + batchRecords)
+                                                    onInsertBatch(partialRecord)
                                                 }
                                                 AppFeedback.error("خطأ في التوليد: $err")
                                             }
@@ -1152,7 +1227,7 @@ fun UserManagerBatchFullDialog(
                                         .shadow(elevation = 2.dp, shape = RoundedCornerShape(12.dp)),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60)),
                                     shape = RoundedCornerShape(12.dp),
-                                    enabled = !isGenerating
+                                    enabled = !controlsLocked
                                 ) {
                                     if (isGenerating) {
                                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -1233,6 +1308,7 @@ fun UserManagerBatchFullDialog(
 
                                             OutlinedButton(
                                                 onClick = { showLinkTemplateDialog = true },
+                                                enabled = !controlsLocked,
                                                 modifier = Modifier.fillMaxWidth(),
                                                 shape = RoundedCornerShape(10.dp),
                                                 border = BorderStroke(1.dp, Color(0xFF0284C7))
@@ -1276,7 +1352,7 @@ fun UserManagerBatchFullDialog(
                                                         }
                                                     }
 
-                                                    TextButton(onClick = { showLinkTemplateDialog = true }) {
+                                                    TextButton(onClick = { showLinkTemplateDialog = true }, enabled = !controlsLocked) {
                                                         Text("تغيير", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = Color(0xFF0C5A60))
                                                     }
                                                 }
@@ -1409,13 +1485,16 @@ fun UserManagerBatchFullDialog(
                                                                         AppFeedback.info("لا توجد كروت فعلية لهذه الدفعة في بيانات الراوتر", long = true)
                                                                         return@TextButton
                                                                     }
-                                                                    val printDesign = savedDesigns.firstOrNull { it.name == linkedTemplateName }
+                                                                    // The batch prints with the template linked to ITS
+                                                                    // profile, not whichever profile is selected now.
+                                                                    val batchTemplateName = sharedPrefs.getString("${batch.profileName}_template", "") ?: ""
+                                                                    val printDesign = savedDesigns.firstOrNull { it.name == batchTemplateName }
                                                                     if (printDesign == null) {
-                                                                        AppFeedback.info("اختر تصميمًا محفوظًا من شاشة تصاميم الكروت أولًا", long = true)
+                                                                        AppFeedback.info("باقة هذه الدفعة (${batch.profileName}) غير مرتبطة بتصميم محفوظ؛ اربطها من شاشة تصاميم الكروت أولًا", long = true)
                                                                         return@TextButton
                                                                     }
                                                                     CardPrintAndExportHelper.saveDesignAsTemplate(context, printDesign)
-                                                                    val templateCfg = CardPrintAndExportHelper.loadTemplateConfig(context, linkedTemplateName)
+                                                                    val templateCfg = CardPrintAndExportHelper.loadTemplateConfig(context, batchTemplateName)
                                                                     CardPrintAndExportHelper.printVoucherBatchDirectly(
                                                                         context = context,
                                                                         batch = batch,
@@ -1423,6 +1502,7 @@ fun UserManagerBatchFullDialog(
                                                                         config = templateCfg.copy(posConfig = templateCfg.posConfig.copy(visible = templateCfg.posConfig.visible && showPosOnCard))
                                                                     )
                                                                 },
+                                                                enabled = !controlsLocked,
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
                                                                 Icon(Icons.Filled.Print, contentDescription = null, tint = Color(0xFF0C5A60), modifier = Modifier.size(16.dp))
@@ -1438,13 +1518,16 @@ fun UserManagerBatchFullDialog(
                                                                         AppFeedback.info("لا توجد كروت فعلية لهذه الدفعة في بيانات الراوتر", long = true)
                                                                         return@TextButton
                                                                     }
-                                                                    val printDesign = savedDesigns.firstOrNull { it.name == linkedTemplateName }
+                                                                    // The batch prints with the template linked to ITS
+                                                                    // profile, not whichever profile is selected now.
+                                                                    val batchTemplateName = sharedPrefs.getString("${batch.profileName}_template", "") ?: ""
+                                                                    val printDesign = savedDesigns.firstOrNull { it.name == batchTemplateName }
                                                                     if (printDesign == null) {
-                                                                        AppFeedback.info("اختر تصميمًا محفوظًا من شاشة تصاميم الكروت أولًا", long = true)
+                                                                        AppFeedback.info("باقة هذه الدفعة (${batch.profileName}) غير مرتبطة بتصميم محفوظ؛ اربطها من شاشة تصاميم الكروت أولًا", long = true)
                                                                         return@TextButton
                                                                     }
                                                                     CardPrintAndExportHelper.saveDesignAsTemplate(context, printDesign)
-                                                                    val templateCfg = CardPrintAndExportHelper.loadTemplateConfig(context, linkedTemplateName)
+                                                                    val templateCfg = CardPrintAndExportHelper.loadTemplateConfig(context, batchTemplateName)
                                                                     CardPrintAndExportHelper.saveBatchAsPdf(
                                                                         context = context,
                                                                         batch = batch,
@@ -1453,6 +1536,7 @@ fun UserManagerBatchFullDialog(
                                                                         onComplete = {}
                                                                     )
                                                                 },
+                                                                enabled = !controlsLocked,
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
                                                                 Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
@@ -1475,6 +1559,7 @@ fun UserManagerBatchFullDialog(
                                                                         posName = selectedPos
                                                                     )
                                                                 },
+                                                                enabled = !controlsLocked,
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
                                                                 Icon(Icons.Filled.FileDownload, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(16.dp))
@@ -1485,11 +1570,72 @@ fun UserManagerBatchFullDialog(
                                                             // 3. Delete Batch
                                                             IconButton(
                                                                 onClick = { pendingDeleteBatch = batch },
+                                                                enabled = !controlsLocked,
                                                                 modifier = Modifier.size(28.dp)
                                                             ) {
                                                                 Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                                             }
                                                         }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Legacy batches (pre-v9, host-only identity): shown
+                            // separately, never merged into this router's
+                            // history. Delete-only — printing them could put
+                            // another router's cards on paper.
+                            if (legacyBatchRecords.isNotEmpty()) {
+                                item {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "دفعات قديمة بلا هوية راوتر مؤكدة (${legacyBatchRecords.size})",
+                                                fontFamily = CairoFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                color = Color(0xFF92400E)
+                                            )
+                                            Text(
+                                                text = "هذه الدفعات سُجّلت قبل ربط السجل بهوية الراوتر (المضيف فقط)، لذلك لا تُعرض ضمن دفعات الراوتر الحالي ولا يمكن طباعتها من هنا. راجعها واحذف ما لا يلزمك.",
+                                                fontFamily = CairoFontFamily,
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF78350F),
+                                                lineHeight = 16.sp
+                                            )
+                                            legacyBatchRecords.forEach { batch ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "${batch.batchId} • ${batch.profileName} • ${batch.count} • ${batch.date}",
+                                                        fontFamily = CairoFontFamily,
+                                                        fontSize = 11.sp,
+                                                        color = Color(0xFF451A03),
+                                                        modifier = Modifier.weight(1f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    IconButton(
+                                                        onClick = { pendingDeleteBatch = batch },
+                                                        enabled = !controlsLocked,
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف دفعة قديمة", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                                     }
                                                 }
                                             }
@@ -1542,6 +1688,7 @@ fun UserManagerBatchFullDialog(
                                         OutlinedTextField(
                                             value = importRawText,
                                             onValueChange = { importRawText = it },
+                                            enabled = !controlsLocked,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(160.dp),
@@ -1557,8 +1704,11 @@ fun UserManagerBatchFullDialog(
 
                                         Button(
                                             onClick = {
-                                                if (selectedProfileName.isBlank()) {
-                                                    AppFeedback.info("يرجى اختيار باقة User Manager أولاً", long = true)
+                                                if (controlsLocked) return@Button
+                                                if (selectedProfileName.isBlank() ||
+                                                    userManagerProfiles.none { it.name == selectedProfileName }
+                                                ) {
+                                                    AppFeedback.info("يرجى اختيار باقة User Manager موجودة أولاً", long = true)
                                                     return@Button
                                                 }
 
@@ -1588,6 +1738,14 @@ fun UserManagerBatchFullDialog(
                                                     AppFeedback.info("يرجى إدخال بيانات الكروت أولاً")
                                                     return@Button
                                                 }
+                                                if (importedUsers.size > 5000) {
+                                                    AppFeedback.info("الحد الأقصى 5000 كرت في الدفعة الواحدة؛ قسّم الاستيراد على دفعات", long = true)
+                                                    return@Button
+                                                }
+                                                if (importedUsers.any { it.first.length > 64 || it.second.length > 64 }) {
+                                                    AppFeedback.info("اسم المستخدم أو كلمة المرور أطول من 64 حرفاً في أحد الأسطر؛ راجع البيانات", long = true)
+                                                    return@Button
+                                                }
 
                                                 val users = importedUsers.map { (u, p) ->
                                                     UserManagerUser(
@@ -1599,24 +1757,32 @@ fun UserManagerBatchFullDialog(
                                                         downloadLimit = "unlimited"
                                                     )
                                                 }
-                                                if (isImporting) return@Button
                                                 val batchId = "IMPORT-${UUID.randomUUID()}"
+                                                val snapshot = BatchSubmissionSnapshot(
+                                                    profileName = selectedProfileName,
+                                                    pricePerCard = userManagerProfiles.firstOrNull { it.name == selectedProfileName }?.price?.toInt() ?: 0,
+                                                    prefix = "IMP",
+                                                    posName = selectedPos,
+                                                    showPosOnCard = showPosOnCard,
+                                                    templateName = linkedTemplateName,
+                                                    users = users.toList()
+                                                )
 
                                                 isImporting = true
                                                 viewModel.batchAddUserManagerUsers(
-                                                    users = users,
+                                                    users = snapshot.users,
                                                     batchName = batchId,
                                                     onSuccess = { created ->
                                                         val record = GeneratedBatchRecord(
                                                             batchId = batchId,
                                                             date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date()),
-                                                            profileName = selectedProfileName,
+                                                            profileName = snapshot.profileName,
                                                             count = created.size,
-                                                            pricePerCard = userManagerProfiles.firstOrNull { it.name == selectedProfileName }?.price?.toInt() ?: 0,
-                                                            prefix = "IMP",
+                                                            pricePerCard = snapshot.pricePerCard,
+                                                            prefix = snapshot.prefix,
                                                             cards = created
                                                         )
-                                                        onUpdateBatches(listOf(record) + batchRecords)
+                                                        onInsertBatch(record)
                                                         importRawText = ""
                                                         selectedTopTab = 0
                                                         successNotification = "تم استيراد ${created.size} كرت وإضافتها للراوتر بنجاح!"
@@ -1627,22 +1793,22 @@ fun UserManagerBatchFullDialog(
                                                     onError = { err, created ->
                                                         isImporting = false
                                                         if (created.isNotEmpty()) {
-                                                            onUpdateBatches(listOf(GeneratedBatchRecord(
+                                                            onInsertBatch(GeneratedBatchRecord(
                                                                 batchId = batchId,
                                                                 date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date()),
-                                                                profileName = selectedProfileName,
+                                                                profileName = snapshot.profileName,
                                                                 count = created.size,
-                                                                pricePerCard = userManagerProfiles.firstOrNull { it.name == selectedProfileName }?.price?.toInt() ?: 0,
-                                                                prefix = "IMP",
+                                                                pricePerCard = snapshot.pricePerCard,
+                                                                prefix = snapshot.prefix,
                                                                 cards = created
-                                                            )) + batchRecords)
+                                                            ))
                                                         }
                                                         AppFeedback.error("خطأ أثناء الاستيراد: $err")
                                                     }
                                                 )
                                             },
                                             modifier = Modifier.fillMaxWidth(),
-                                            enabled = !isImporting,
+                                            enabled = !controlsLocked,
                                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60)),
                                             shape = RoundedCornerShape(10.dp)
                                         ) {
@@ -1698,7 +1864,7 @@ fun UserManagerBatchFullDialog(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
+                                    .clickable(enabled = !controlsLocked) {
                                         savedDesigns.firstOrNull { it.name == tmpl }?.let { design ->
                                             CardPrintAndExportHelper.saveDesignAsTemplate(context, design)
                                         }
@@ -1754,6 +1920,7 @@ fun UserManagerBatchFullDialog(
                 OutlinedTextField(
                     value = newPosInput,
                     onValueChange = { newPosInput = it },
+                    enabled = !controlsLocked,
                     label = { Text("اسم نقطة البيع أو المتجر", fontFamily = CairoFontFamily) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -1793,6 +1960,7 @@ fun UserManagerBatchFullDialog(
                     OutlinedTextField(
                         value = newProfileNameInput,
                         onValueChange = { newProfileNameInput = it },
+                    enabled = !controlsLocked,
                         label = { Text("اسم الباقة (مثلاً: باقة 2000 د.ع)", fontFamily = CairoFontFamily) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -1801,6 +1969,7 @@ fun UserManagerBatchFullDialog(
                     OutlinedTextField(
                         value = newProfilePriceInput,
                         onValueChange = { newProfilePriceInput = it },
+                    enabled = !controlsLocked,
                         label = { Text("السعر (د.ع)", fontFamily = CairoFontFamily) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -1858,8 +2027,10 @@ fun UserManagerBatchFullDialog(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onUpdateBatches(batchRecords.filter { it.batchId != batch.batchId })
+                TextButton(
+                    enabled = !controlsLocked,
+                    onClick = {
+                    onDeleteBatch(batch.batchId)
                     AppFeedback.success("تم حذف الدفعة ${batch.batchId}")
                     pendingDeleteBatch = null
                 }) {

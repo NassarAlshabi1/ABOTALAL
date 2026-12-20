@@ -2,6 +2,7 @@ package com.example.data.local
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -18,9 +19,15 @@ import androidx.room.Query
  * same row instead of duplicating it (matches the wizard's own description:
  * "وإعادة التنفيذ تحدّث السجلات نفسها بلا تكرار").
  */
-@Entity(tableName = "expired_card_archive")
+@Entity(
+    tableName = "expired_card_archive",
+    indices = [Index(value = ["routerKey", "archivedAt"])]
+)
 data class ExpiredCardArchiveEntry(
     @PrimaryKey val id: String,
+    /** Stable router identity (host+port+username); legacy key for pre-v9 rows.
+     *  New ids should be built from routerKey+username, not host+username. */
+    val routerKey: String,
     val routerHost: String,
     val username: String,
     val profile: String,
@@ -35,12 +42,16 @@ interface ExpiredCardArchiveDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<ExpiredCardArchiveEntry>)
 
-    @Query("SELECT * FROM expired_card_archive WHERE routerHost = :host ORDER BY archivedAt DESC")
-    suspend fun getForRouter(host: String): List<ExpiredCardArchiveEntry>
+    @Query("SELECT * FROM expired_card_archive WHERE routerKey = :routerKey ORDER BY archivedAt DESC")
+    suspend fun getForRouter(routerKey: String): List<ExpiredCardArchiveEntry>
 
-    @Query("SELECT COALESCE(SUM(price), 0) FROM expired_card_archive WHERE routerHost = :host")
-    suspend fun totalValueForRouter(host: String): Int
+    @Query("SELECT COALESCE(SUM(price), 0) FROM expired_card_archive WHERE routerKey = :routerKey")
+    suspend fun totalValueForRouter(routerKey: String): Int
 
-    @Query("SELECT COUNT(*) FROM expired_card_archive WHERE routerHost = :host")
-    suspend fun countForRouter(host: String): Int
+    @Query("SELECT COUNT(*) FROM expired_card_archive WHERE routerKey = :routerKey")
+    suspend fun countForRouter(routerKey: String): Int
+
+    /** Pre-v9 archive rows (host-only identity), newest first. */
+    @Query("SELECT * FROM expired_card_archive WHERE routerKey LIKE :legacyPattern ORDER BY archivedAt DESC")
+    suspend fun getLegacy(legacyPattern: String): List<ExpiredCardArchiveEntry>
 }

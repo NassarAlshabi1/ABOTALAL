@@ -2,10 +2,12 @@ package com.example.data.local
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.TypeConverters
 import com.example.data.model.UserManagerUser
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +25,9 @@ data class JournalCard(
     val error: String = ""
 ) {
     val printable: Boolean get() = status == JournalCardStatus.PROFILE_LINKED && profile.isNotBlank()
+    // Never let a card password reach a log via toString().
+    override fun toString(): String =
+        "JournalCard(username=$username, password=***, profile=$profile, status=$status, error=$error)"
     fun toUser(): UserManagerUser = UserManagerUser(
         username = username, password = password, profile = profile,
         active = true, uptimeUsed = "0s", downloadLimit = "unlimited"
@@ -53,7 +58,12 @@ object BatchCardFilter {
     }
 }
 
-fun encodeJournalCards(cards: List<JournalCard>): String {
+/**
+ * Serializes journal cards. The result is plaintext JSON in memory only;
+ * [BatchJournalCardsConverter] stores it as AES-GCM ciphertext in Room.
+ * Never log the returned value.
+ */
+fun encodeJournalCards(cards: List<JournalCard>): StoredCardsJson {
     val arr = JSONArray()
     cards.forEach { c ->
         arr.put(JSONObject().apply {
@@ -64,8 +74,11 @@ fun encodeJournalCards(cards: List<JournalCard>): String {
             put("error", c.error)
         })
     }
-    return arr.toString()
+    return StoredCardsJson(arr.toString())
 }
+
+fun decodeJournalCards(json: StoredCardsJson): List<JournalCard> =
+    decodeJournalCards(json.plain)
 
 fun decodeJournalCards(json: String): List<JournalCard> = try {
     val arr = JSONArray(json)
@@ -92,15 +105,25 @@ fun decodeJournalCards(json: String): List<JournalCard> = try {
  * state: IN_PROGRESS while running; COMPLETED/PARTIAL when finished.
  * Incomplete (IN_PROGRESS) rows are surfaced on next launch.
  */
-@Entity(tableName = "batch_journal")
+@Entity(
+    tableName = "batch_journal",
+    indices = [
+        Index(value = ["routerKey", "state", "createdAt"]),
+        Index(value = ["state", "createdAt"])
+    ]
+)
 data class BatchJournalEntity(
     @PrimaryKey val batchId: String,
+    /** Stable router identity (host+port+username); legacy key for pre-v9 rows. */
+    val routerKey: String,
     val routerHost: String = "",
     val profileName: String = "",
     val state: String = "IN_PROGRESS",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val cardsJson: String = "[]"
+    /** Card JSON incl. passwords: ciphertext at rest, plaintext in memory. */
+    @TypeConverters(BatchJournalCardsConverter::class)
+    val cardsJson: StoredCardsJson = StoredCardsJson.EMPTY
 ) {
     fun cards(): List<JournalCard> = decodeJournalCards(cardsJson)
     val isIncomplete: Boolean get() = state == "IN_PROGRESS"
@@ -111,14 +134,35 @@ interface BatchJournalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(journal: BatchJournalEntity)
 
+    /**
+     * ALL incomplete journals regardless of router. This stays unfiltered on
+     * purpose: an interrupted batch on another router must remain visible
+     * for reconciliation, not disappear when the user switches routers.
+     */
     @Query("SELECT * FROM batch_journal WHERE state = 'IN_PROGRESS' ORDER BY createdAt DESC")
     fun incomplete(): kotlinx.coroutines.flow.Flow<List<BatchJournalEntity>>
+
+    @Query(
+        "SELECT * FROM batch_journal WHERE state = 'IN_PROGRESS' AND routerKey = :routerKey " +
+            "ORDER BY createdAt DESC"
+    )
+    fun incompleteForRouter(routerKey: String): kotlinx.coroutines.flow.Flow<List<BatchJournalEntity>>
+
+    @Query(
+        "SELECT * FROM batch_journal WHERE state = 'IN_PROGRESS' AND routerKey LIKE :legacyPattern " +
+            "ORDER BY createdAt DESC"
+    )
+    fun incompleteLegacy(legacyPattern: String): kotlinx.coroutines.flow.Flow<List<BatchJournalEntity>>
 
     @Query("SELECT * FROM batch_journal WHERE batchId = :batchId")
     suspend fun byId(batchId: String): BatchJournalEntity?
 
     @Query("DELETE FROM batch_journal WHERE batchId = :batchId")
     suspend fun deleteById(batchId: String)
+
+    /** Re-encryption sweep only (LegacyCardSecretReencryptor). */
+    @Query("SELECT * FROM batch_journal")
+    suspend fun getAllForReencryption(): List<BatchJournalEntity>
 }
 
 /** Persisted maintenance-wizard state (single row, id=1) so leaving/killing

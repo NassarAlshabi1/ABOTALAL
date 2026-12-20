@@ -2,10 +2,14 @@ package com.example.data.local
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.TypeConverters
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,46 +17,84 @@ import org.json.JSONObject
  * A persisted record of one generated card batch. Replaces the old session-only
  * in-memory list, so batch history (and the exact cards that were created) now
  * survives app restarts.
+ *
+ * Since v9: scoped by [routerKey] (host+port+username, see [RouterIdentity];
+ * pre-v9 rows carry a legacy host-only key and are listed separately, never
+ * mixed into a router's history), ordered by real creation time
+ * [createdAtEpochMs] (the old `ORDER BY batchId` was UUID-random), and
+ * [cardsJson] is AES-GCM ciphertext at rest via [GeneratedBatchCardsConverter]
+ * (plaintext JSON only in memory; never log it).
  */
-@Entity(tableName = "generated_batches")
+@Entity(
+    tableName = "generated_batches",
+    indices = [Index(value = ["routerKey", "createdAtEpochMs"])]
+)
 data class GeneratedBatchEntity(
     @PrimaryKey val batchId: String,
+    val routerKey: String,
     val date: String,
+    val createdAtEpochMs: Long,
     val profileName: String,
     val count: Int,
     val pricePerCard: Int,
     val prefix: String,
     val routerHost: String = "",
-    /** JSON array of [{username,password,profile,comment}] — the exact cards created. */
-    val cardsJson: String = "[]"
+    /** JSON array of [{username,password,profile,comment}] — exact cards created. */
+    @TypeConverters(GeneratedBatchCardsConverter::class)
+    val cardsJson: StoredCardsJson = StoredCardsJson.EMPTY
 ) {
     companion object
 }
 
 @Dao
 interface GeneratedBatchDao {
+    /** Explicit insert/upsert of ONE batch. There is deliberately no
+     *  "replace whole list" operation: absence from a stale UI list must
+     *  never delete newer batches. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(batch: GeneratedBatchEntity)
 
-    @Query("SELECT * FROM generated_batches ORDER BY batchId DESC")
-    fun getAll(): kotlinx.coroutines.flow.Flow<List<GeneratedBatchEntity>>
+    @Update
+    suspend fun update(batch: GeneratedBatchEntity)
 
+    /** One router's batches, newest first (real chronological order). */
+    @Query(
+        "SELECT * FROM generated_batches WHERE routerKey = :routerKey " +
+            "ORDER BY createdAtEpochMs DESC, batchId DESC"
+    )
+    fun getForRouter(routerKey: String): Flow<List<GeneratedBatchEntity>>
+
+    /** Pre-v9 batches with host-only identity, newest first. Surface these
+     *  separately for reconciliation; do not merge or auto-delete. */
+    @Query(
+        "SELECT * FROM generated_batches WHERE routerKey LIKE :legacyPattern " +
+            "ORDER BY createdAtEpochMs DESC, batchId DESC"
+    )
+    fun getLegacy(legacyPattern: String): Flow<List<GeneratedBatchEntity>>
+
+    @Query("SELECT * FROM generated_batches WHERE batchId = :batchId")
+    suspend fun getById(batchId: String): GeneratedBatchEntity?
+
+    /** Explicit delete of ONE batch by id (user-confirmed in UI). */
     @Query("DELETE FROM generated_batches WHERE batchId = :batchId")
     suspend fun deleteById(batchId: String)
 
-    @Query("DELETE FROM generated_batches")
-    suspend fun deleteAll()
+    /** Re-encryption sweep only (LegacyCardSecretReencryptor). */
+    @Query("SELECT * FROM generated_batches")
+    suspend fun getAllForReencryption(): List<GeneratedBatchEntity>
 }
 
 /** Serializes the exact cards of a batch into the entity's cardsJson column. */
 fun GeneratedBatchEntity.Companion.fromCards(
     batchId: String,
+    routerKey: String,
     date: String,
     profileName: String,
     pricePerCard: Int,
     prefix: String,
     routerHost: String,
-    cards: List<com.example.data.model.UserManagerUser>
+    cards: List<com.example.data.model.UserManagerUser>,
+    createdAtEpochMs: Long = System.currentTimeMillis()
 ): GeneratedBatchEntity {
     val arr = JSONArray()
     cards.forEach { u ->
@@ -68,33 +110,42 @@ fun GeneratedBatchEntity.Companion.fromCards(
     }
     return GeneratedBatchEntity(
         batchId = batchId,
+        routerKey = routerKey,
         date = date,
+        createdAtEpochMs = createdAtEpochMs,
         profileName = profileName,
         count = cards.size,
         pricePerCard = pricePerCard,
         prefix = prefix,
         routerHost = routerHost,
-        cardsJson = arr.toString()
+        cardsJson = StoredCardsJson(arr.toString())
     )
 }
 
-/** Parses cardsJson back into models (empty list on any corruption). */
+/**
+ * Parses cardsJson back into models.
+ *
+ * Throws on corruption instead of returning an empty list: an empty result
+ * used to trigger prefix-matching fallbacks that can print cards which are
+ * not part of this batch. Callers must surface the error and must not print.
+ * The exception message contains no card data.
+ */
 fun GeneratedBatchEntity.toCards(): List<com.example.data.model.UserManagerUser> {
-    return try {
-        val arr = JSONArray(cardsJson)
-        (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            com.example.data.model.UserManagerUser(
-                username = o.optString("username"),
-                password = o.optString("password"),
-                profile = o.optString("profile", "default"),
-                active = o.optBoolean("active", true),
-                uptimeUsed = o.optString("uptimeUsed", "0s"),
-                serialNumber = o.optString("serialNumber", "-"),
-                comment = o.optString("comment", "")
-            )
-        }
-    } catch (_: Exception) {
-        emptyList()
+    val arr = try {
+        JSONArray(cardsJson.plain)
+    } catch (e: Exception) {
+        throw IllegalStateException("Stored cards for batch $batchId are unreadable", e)
+    }
+    return (0 until arr.length()).map { i ->
+        val o = arr.getJSONObject(i)
+        com.example.data.model.UserManagerUser(
+            username = o.optString("username"),
+            password = o.optString("password"),
+            profile = o.optString("profile", "default"),
+            active = o.optBoolean("active", true),
+            uptimeUsed = o.optString("uptimeUsed", "0s"),
+            serialNumber = o.optString("serialNumber", "-"),
+            comment = o.optString("comment", "")
+        )
     }
 }

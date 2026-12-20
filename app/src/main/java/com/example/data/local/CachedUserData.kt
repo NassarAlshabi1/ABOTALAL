@@ -3,12 +3,29 @@ package com.example.data.local
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "cached_hotspot_users")
+/**
+ * Router-state cache, scoped by [RouterIdentity] key (`routerKey` =
+ * host+port+username) since v9. Before v9 rows were keyed by host only and
+ * primary keys collided across routers (same username/profile name on two
+ * routers overwrote each other); composite keys below fix that. Pre-v9 rows
+ * live under legacy keys — see RouterIdentity — and are only reachable via
+ * the explicit `*Legacy*` DAO queries, never mixed into a real router.
+ *
+ * Card passwords are [CardPassword] in memory and AES-GCM ciphertext at
+ * rest (see CardSecretConverters.kt). `routerHost` is kept for display and
+ * legacy reconciliation only; never filter by it.
+ */
+@Entity(
+    tableName = "cached_hotspot_users",
+    primaryKeys = ["routerKey", "id"]
+)
 data class CachedHotspotUser(
-    @PrimaryKey val id: String,
+    val routerKey: String,
+    val id: String,
     val routerHost: String,
     val name: String,
-    val password: String = "",
+    @TypeConverters(CachedHotspotPasswordConverter::class)
+    val password: CardPassword = CardPassword.EMPTY,
     val profile: String = "default",
     val limitUptime: String = "unlimited",
     val comment: String = "",
@@ -17,11 +34,16 @@ data class CachedHotspotUser(
     val bytesIn: Long = 0
 )
 
-@Entity(tableName = "cached_usermanager_users")
+@Entity(
+    tableName = "cached_usermanager_users",
+    primaryKeys = ["routerKey", "username"]
+)
 data class CachedUserManagerUser(
-    @PrimaryKey val username: String,
+    val routerKey: String,
+    val username: String,
     val routerHost: String,
-    val password: String = "",
+    @TypeConverters(CachedUserManagerPasswordConverter::class)
+    val password: CardPassword = CardPassword.EMPTY,
     val profile: String = "default",
     val active: Boolean = true,
     val uptimeUsed: String = "0s",
@@ -31,7 +53,8 @@ data class CachedUserManagerUser(
 
 @Entity(tableName = "cached_router_stats")
 data class CachedRouterStats(
-    @PrimaryKey val routerHost: String,
+    @PrimaryKey val routerKey: String,
+    val routerHost: String,
     val cpuUsage: Int = 0,
     val totalMemoryBytes: Long = 128 * 1024 * 1024L,
     val freeMemoryBytes: Long = 48 * 1024 * 1024L,
@@ -48,9 +71,13 @@ data class CachedRouterStats(
     val lastSyncTime: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "cached_usermanager_profiles")
+@Entity(
+    tableName = "cached_usermanager_profiles",
+    primaryKeys = ["routerKey", "name"]
+)
 data class CachedUserManagerProfile(
-    @PrimaryKey val name: String,
+    val routerKey: String,
+    val name: String,
     val routerHost: String,
     val validity: String = "30d",
     // Whole currency units — see UserManagerProfile.price for rationale.
@@ -61,9 +88,13 @@ data class CachedUserManagerProfile(
     val templateName: String = ""
 )
 
-@Entity(tableName = "cached_hotspot_profiles")
+@Entity(
+    tableName = "cached_hotspot_profiles",
+    primaryKeys = ["routerKey", "name"]
+)
 data class CachedHotspotProfile(
-    @PrimaryKey val name: String,
+    val routerKey: String,
+    val name: String,
     val routerHost: String,
     val sharedUsers: String = "1",
     val rateLimit: String = "unlimited",
@@ -72,51 +103,89 @@ data class CachedHotspotProfile(
 
 @Dao
 interface CacheDao {
-    @Query("SELECT * FROM cached_hotspot_users WHERE routerHost = :host")
-    suspend fun getHotspotUsers(host: String): List<CachedHotspotUser>
-
-    @Query("SELECT * FROM cached_hotspot_users")
-    suspend fun getAllHotspotUsers(): List<CachedHotspotUser>
+    // --- Hotspot users (one router) ---
+    @Query("SELECT * FROM cached_hotspot_users WHERE routerKey = :routerKey")
+    suspend fun getHotspotUsers(routerKey: String): List<CachedHotspotUser>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHotspotUsers(users: List<CachedHotspotUser>)
 
-    @Query("DELETE FROM cached_hotspot_users WHERE routerHost = :host")
-    suspend fun clearHotspotUsers(host: String)
+    @Query("DELETE FROM cached_hotspot_users WHERE routerKey = :routerKey")
+    suspend fun clearHotspotUsers(routerKey: String)
 
-    @Query("DELETE FROM cached_hotspot_users WHERE routerHost = :host AND id IN (:ids)")
-    suspend fun deleteHotspotUsers(host: String, ids: List<String>)
+    @Query("DELETE FROM cached_hotspot_users WHERE routerKey = :routerKey AND id IN (:ids)")
+    suspend fun deleteHotspotUsers(routerKey: String, ids: List<String>)
 
-    @Query("SELECT * FROM cached_usermanager_users WHERE routerHost = :host")
-    suspend fun getUserManagerUsers(host: String): List<CachedUserManagerUser>
-
-    @Query("SELECT * FROM cached_usermanager_users")
-    suspend fun getAllUserManagerUsers(): List<CachedUserManagerUser>
+    // --- User Manager users (one router) ---
+    @Query("SELECT * FROM cached_usermanager_users WHERE routerKey = :routerKey")
+    suspend fun getUserManagerUsers(routerKey: String): List<CachedUserManagerUser>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUserManagerUsers(users: List<CachedUserManagerUser>)
 
-    @Query("DELETE FROM cached_usermanager_users WHERE routerHost = :host AND username IN (:usernames)")
-    suspend fun deleteUserManagerUsers(host: String, usernames: List<String>)
+    @Query("DELETE FROM cached_usermanager_users WHERE routerKey = :routerKey AND username IN (:usernames)")
+    suspend fun deleteUserManagerUsers(routerKey: String, usernames: List<String>)
 
-    @Query("SELECT * FROM cached_usermanager_profiles")
-    suspend fun getAllUserManagerProfiles(): List<CachedUserManagerProfile>
+    @Query("DELETE FROM cached_usermanager_users WHERE routerKey = :routerKey")
+    suspend fun clearUserManagerUsers(routerKey: String)
+
+    // --- Profiles (one router) ---
+    @Query("SELECT * FROM cached_usermanager_profiles WHERE routerKey = :routerKey")
+    suspend fun getUserManagerProfiles(routerKey: String): List<CachedUserManagerProfile>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUserManagerProfiles(profiles: List<CachedUserManagerProfile>)
 
-    @Query("SELECT * FROM cached_hotspot_profiles")
-    suspend fun getAllHotspotProfiles(): List<CachedHotspotProfile>
+    @Query("DELETE FROM cached_usermanager_profiles WHERE routerKey = :routerKey")
+    suspend fun clearUserManagerProfiles(routerKey: String)
+
+    @Query("SELECT * FROM cached_hotspot_profiles WHERE routerKey = :routerKey")
+    suspend fun getHotspotProfiles(routerKey: String): List<CachedHotspotProfile>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHotspotProfiles(profiles: List<CachedHotspotProfile>)
 
-    @Query("SELECT * FROM cached_router_stats WHERE routerHost = :host LIMIT 1")
-    suspend fun getStats(host: String): CachedRouterStats?
+    @Query("DELETE FROM cached_hotspot_profiles WHERE routerKey = :routerKey")
+    suspend fun clearHotspotProfiles(routerKey: String)
 
-    @Query("SELECT * FROM cached_router_stats ORDER BY lastSyncTime DESC LIMIT 1")
-    suspend fun getLatestStats(): CachedRouterStats?
+    // --- Stats (one router) ---
+    @Query("SELECT * FROM cached_router_stats WHERE routerKey = :routerKey LIMIT 1")
+    suspend fun getStats(routerKey: String): CachedRouterStats?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStats(stats: CachedRouterStats)
+
+    // --- Legacy (pre-v9, host-only identity): explicit, never auto-merged ---
+    @Query("SELECT * FROM cached_hotspot_users WHERE routerKey LIKE :legacyPattern")
+    suspend fun getLegacyHotspotUsers(
+        legacyPattern: String
+    ): List<CachedHotspotUser>
+
+    @Query("SELECT * FROM cached_usermanager_users WHERE routerKey LIKE :legacyPattern")
+    suspend fun getLegacyUserManagerUsers(
+        legacyPattern: String
+    ): List<CachedUserManagerUser>
+
+    @Query("SELECT COUNT(*) FROM cached_usermanager_users WHERE routerKey LIKE :legacyPattern")
+    suspend fun countLegacyUserManagerUsers(
+        legacyPattern: String
+    ): Int
+
+    /** Explicit user-confirmed cleanup of legacy cache rows only. */
+    @Query("DELETE FROM cached_hotspot_users WHERE routerKey LIKE :legacyPattern")
+    suspend fun deleteLegacyHotspotUsers(
+        legacyPattern: String
+    )
+
+    @Query("DELETE FROM cached_usermanager_users WHERE routerKey LIKE :legacyPattern")
+    suspend fun deleteLegacyUserManagerUsers(
+        legacyPattern: String
+    )
+
+    // --- Re-encryption sweep (LegacyCardSecretReencryptor only) ---
+    @Query("SELECT * FROM cached_hotspot_users")
+    suspend fun getAllHotspotUsersForReencryption(): List<CachedHotspotUser>
+
+    @Query("SELECT * FROM cached_usermanager_users")
+    suspend fun getAllUserManagerUsersForReencryption(): List<CachedUserManagerUser>
 }

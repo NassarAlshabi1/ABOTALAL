@@ -130,6 +130,27 @@ import java.nio.charset.StandardCharsets
 private fun isExpiredCard(user: UserManagerUser): Boolean =
     user.isConfirmedExpired
 
+/**
+ * Generation gate for router-side card search. The search callback is not
+ * cancellable (it arrives from the repository whenever the router answers),
+ * so each new query/field/connection state begins a new generation and only
+ * the latest generation may publish results. A slow answer to an older
+ * query can therefore never overwrite a newer query's results.
+ */
+internal class LatestSearchGate {
+    private var generation = 0
+    @Synchronized fun begin(): Int = ++generation
+    @Synchronized fun invalidate() { generation++ }
+    @Synchronized fun isCurrent(candidate: Int): Boolean = candidate == generation
+}
+
+/** Router search results tagged with the query they answer. */
+private data class RouterSearchState(
+    val query: String,
+    val field: String,
+    val results: List<UserManagerUser>
+)
+
 @Composable
 private fun CardStatPill(modifier: Modifier, label: String, value: Int, color: Color) {
     Surface(
@@ -175,21 +196,34 @@ fun UserManagerCardsScreen(
     // Router-side search results (?name~ / ?profile~ executed on the router itself).
     // When null, the locally synced list is used; a non-empty query while connected
     // triggers a live router search so huge card databases need no full sync first.
-    var routerSearchResults by remember { mutableStateOf<List<UserManagerUser>?>(null) }
+    var routerSearchState by remember { mutableStateOf<RouterSearchState?>(null) }
+    val searchGate = remember { LatestSearchGate() }
     LaunchedEffect(searchQuery, searchFieldType, isConnected) {
         val q = searchQuery.trim()
+        val field = searchFieldType
+        // Every change starts a new generation; callbacks from older
+        // generations are dropped even if they arrive last.
+        val generation = searchGate.begin()
         // Status is a local-only derived field; asking the router for it would
         // always return no rows and block the local filter.
-        if (q.length < 2 || !isConnected || searchFieldType == "الحالة") {
-            routerSearchResults = null
+        if (q.length < 2 || !isConnected || field == "الحالة") {
+            routerSearchState = null
             return@LaunchedEffect
         }
-        kotlinx.coroutines.delay(500) // debounce
+        kotlinx.coroutines.delay(500) // debounce; cancelled by the next change
+        if (!searchGate.isCurrent(generation)) return@LaunchedEffect
         viewModel.searchUserManagerUsers(
             query = q,
-            field = searchFieldType,
-            onSuccess = { routerSearchResults = it },
-            onError = { routerSearchResults = null } // fall back to local filter
+            field = field,
+            onSuccess = { results ->
+                if (searchGate.isCurrent(generation)) {
+                    routerSearchState = RouterSearchState(q, field, results)
+                }
+            },
+            onError = {
+                // Fall back to local filter — only if still the latest query.
+                if (searchGate.isCurrent(generation)) routerSearchState = null
+            }
         )
     }
 
@@ -217,7 +251,11 @@ fun UserManagerCardsScreen(
 
     // Filtered list computation — uses the router-side search results when a live
     // search is active, otherwise the locally synced list.
-    val effectiveUsers = routerSearchResults ?: rawUsers
+    // Tagged results are used only while they still answer the current
+    // query+field; otherwise the locally synced list is filtered instead.
+    val effectiveUsers = routerSearchState
+        ?.takeIf { it.query == searchQuery.trim() && it.field == searchFieldType }
+        ?.results ?: rawUsers
     val filteredUsers = remember(effectiveUsers, selectedScope, searchQuery, searchFieldType) {
         effectiveUsers.filter { user ->
             // 1. Scope filter
