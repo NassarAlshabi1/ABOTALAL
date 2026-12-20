@@ -161,6 +161,14 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         database.batchJournalDao().incomplete()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Records first print of a batch; later reprints warn (B24). */
+    fun markBatchPrinted(batchId: String) {
+        if (batchId.isBlank()) return
+        viewModelScope.launch {
+            database.generatedBatchDao().markPrinted(batchId, System.currentTimeMillis())
+        }
+    }
+
     fun dismissBatchJournal(batchId: String) {
         viewModelScope.launch { database.batchJournalDao().deleteById(batchId) }
     }

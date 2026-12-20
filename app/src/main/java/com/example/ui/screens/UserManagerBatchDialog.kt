@@ -114,6 +114,8 @@ fun UserManagerBatchFullDialog(
     // Sending state is declared before any effect/control that must respect
     // it. While a batch is being sent (create or import), every control that
     // could change the submission or the saved record is locked.
+    var pendingReprintBatch by remember { mutableStateOf<GeneratedBatchRecord?>(null) }
+    var reprintConfirmedId by remember { mutableStateOf<String?>(null) }
     var isGenerating by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     val controlsLocked = isGenerating || isImporting
@@ -1744,6 +1746,10 @@ fun UserManagerBatchFullDialog(
                                                             // 1. In-App Print Preview & Direct Print
                                                             TextButton(
                                                                 onClick = {
+                                                                    if (batch.printedAtEpochMs > 0 && reprintConfirmedId != batch.batchId) {
+                                                                        pendingReprintBatch = batch
+                                                                        return@TextButton
+                                                                    }
                                                                     // Get users for this batch
                                                                     val usersForBatch = batch.resolveCards(userManagerUsers)
                                                                     if (usersForBatch.isEmpty()) {
@@ -1766,6 +1772,8 @@ fun UserManagerBatchFullDialog(
                                                                         users = usersForBatch,
                                                                         config = templateCfg.copy(posConfig = templateCfg.posConfig.copy(visible = templateCfg.posConfig.visible && showPosOnCard))
                                                                     )
+                                                                    viewModel.markBatchPrinted(batch.batchId)
+                                                                    reprintConfirmedId = null
                                                                 },
                                                                 enabled = !controlsLocked,
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -1778,6 +1786,10 @@ fun UserManagerBatchFullDialog(
                                                             // 2. Export to PDF
                                                             TextButton(
                                                                 onClick = {
+                                                                    if (batch.printedAtEpochMs > 0 && reprintConfirmedId != batch.batchId) {
+                                                                        pendingReprintBatch = batch
+                                                                        return@TextButton
+                                                                    }
                                                                     val usersForBatch = batch.resolveCards(userManagerUsers)
                                                                     if (usersForBatch.isEmpty()) {
                                                                         AppFeedback.info("لا توجد كروت فعلية لهذه الدفعة في بيانات الراوتر", long = true)
@@ -2257,6 +2269,31 @@ fun UserManagerBatchFullDialog(
         )
     }
 
+    pendingReprintBatch?.let { batch ->
+        AlertDialog(
+            onDismissRequest = { pendingReprintBatch = null },
+            title = { Text("إعادة طباعة دفعة مطبوعة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "هذه الدفعة طُبعت من قبل؛ كروتها قد تكون مباعة أو مستعملة، وإعادة طباعتها قد تبيع الاعتماد نفسه مرتين. " +
+                        "إن كنت متأكداً أكّد ثم اضغط زر الطباعة/التصدير مجدداً.",
+                    fontFamily = CairoFontFamily
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    reprintConfirmedId = batch.batchId
+                    pendingReprintBatch = null
+                }) { Text("أؤكد إعادة الطباعة", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReprintBatch = null }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
     // --- NATIVE PRINT PREVIEW TRIGGER ---
     if (showInAppPrintPreview && previewBatchForPrint != null) {
         LaunchedEffect(previewBatchForPrint, previewBatchTemplateName, showInAppPrintPreview) {
@@ -2295,6 +2332,7 @@ fun UserManagerBatchFullDialog(
                 users = previewBatchUsers,
                 config = cfg
             )
+            viewModel.markBatchPrinted(batch.batchId)
             showInAppPrintPreview = false
         }
     }

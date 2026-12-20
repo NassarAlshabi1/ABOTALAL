@@ -72,7 +72,10 @@ data class GeneratedBatchRecord(
     val pricePerCard: Int,
     val prefix: String,
     /** The exact cards created for this batch, in generation order. Printing/PDF/Excel use only these. */
-    val cards: List<UserManagerUser> = emptyList()
+    val cards: List<UserManagerUser> = emptyList(),
+    /** First print time (epoch ms); 0 = never printed. Reprint needs
+     *  explicit confirmation: cards may already be sold (B24). */
+    val printedAtEpochMs: Long = 0L
 )
 
 /**
@@ -162,7 +165,8 @@ fun UserManagerScreen(
                 count = e.count,
                 pricePerCard = e.pricePerCard,
                 prefix = e.prefix,
-                cards = cards
+                cards = cards,
+                printedAtEpochMs = e.printedAtEpochMs
             )
         }
         Triple(
