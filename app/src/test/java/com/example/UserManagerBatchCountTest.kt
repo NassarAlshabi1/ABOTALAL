@@ -99,9 +99,10 @@ class UserManagerBatchCountTest {
         assertEquals(1, CardPrintAndExportHelper.pageCountFor(51, cfg))
         assertEquals(2, CardPrintAndExportHelper.pageCountFor(52, cfg))
         assertEquals(20, CardPrintAndExportHelper.pageCountFor(1000, cfg))
-        // rows above the renderer's limit are clamped the same way the renderer clamps them
+        // The unified renderer supports the full editor range (rows up to 40),
+        // so a 2x40 grid really is 80 cards per sheet.
         val tall = CardTemplateConfig(columns = 2, rows = 40)
-        assertEquals(60, CardPrintAndExportHelper.cardsPerPage(tall))
+        assertEquals(80, CardPrintAndExportHelper.cardsPerPage(tall))
         assertEquals(2, CardPrintAndExportHelper.pageCountFor(100, tall))
     }
 }

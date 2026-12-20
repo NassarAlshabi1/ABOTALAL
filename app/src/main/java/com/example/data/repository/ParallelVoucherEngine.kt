@@ -5,6 +5,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -543,6 +545,10 @@ class ParallelVoucherEngine(
                 async(dispatcher) {
                     try {
                         for (index in channel) {
+                            // Buffered items reach a cancelled worker without
+                            // suspending; without this check it would keep
+                            // creating cards after the user cancelled.
+                            currentCoroutineContext().ensureActive()
                             started += index
                             action(worker, index)
                             if (worker.session == null) break
@@ -635,6 +641,7 @@ class ParallelVoucherEngine(
             val card = cards[index]
             var attempts = 0
             while (true) {
+                currentCoroutineContext().ensureActive()
                 val session = worker.session
                 if (session == null) {
                     record(failed(index, "لا جلسة إنشاء متاحة؛ لم يُرسل الكرت").copy(attempts = attempts))
@@ -757,6 +764,7 @@ class ParallelVoucherEngine(
             var routerId = outcomes[index]?.routerId
             var attempts = outcomes[index]?.attempts ?: 0
             while (true) {
+                currentCoroutineContext().ensureActive()
                 val session = worker.session
                 if (session == null) {
                     record(
