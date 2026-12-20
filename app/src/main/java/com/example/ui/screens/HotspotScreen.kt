@@ -26,6 +26,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -744,6 +747,7 @@ fun AddUserDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var selectedProfile by remember { mutableStateOf(profiles.firstOrNull()?.name ?: "default") }
     var limitUptime by remember { mutableStateOf("unlimited") }
     var comment by remember { mutableStateOf("") }
@@ -771,6 +775,18 @@ fun AddUserDialog(
                     onValueChange = { password = it },
                     label = { Text("كلمة المرور (اختياري)") },
                     singleLine = true,
+                    // Masked by default like every other password field.
+                    visualTransformation = if (passwordVisible) VisualTransformation.None
+                        else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (passwordVisible) "إخفاء كلمة المرور" else "إظهار كلمة المرور"
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 
