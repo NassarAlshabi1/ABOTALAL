@@ -5,7 +5,6 @@ plugins {
   alias(libs.plugins.kotlin.jvm) apply false
   alias(libs.plugins.google.devtools.ksp) apply false
   alias(libs.plugins.roborazzi) apply false
-  alias(libs.plugins.secrets) apply false
 }
 
 // Dependency locking: every version in the catalog is already pinned exactly (no dynamic

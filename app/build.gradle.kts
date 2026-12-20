@@ -4,7 +4,6 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
-  alias(libs.plugins.secrets)
 }
 
 android {
@@ -21,7 +20,19 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     // No provider API key is embedded in the APK. Each user enters their own
-    // key in AI Doctor; it is stored encrypted on-device only.
+    // key in AI Doctor; it is stored encrypted on-device only. These fields
+    // exist only so debug App Check can take a token from the build
+    // environment; both default to empty and are properly quoted here
+    // (the Secrets plugin inlined empty .env values verbatim, producing
+    // uncompilable BuildConfig).
+    fun envField(name: String): String =
+        "\"" + (System.getenv(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    buildConfigField("String", "GEMINI_API_KEY", envField("GEMINI_API_KEY"))
+    buildConfigField(
+        "String",
+        "FIREBASE_APP_CHECK_DEBUG_TOKEN",
+        envField("FIREBASE_APP_CHECK_DEBUG_TOKEN")
+    )
   }
 
   signingConfigs {
@@ -69,13 +80,6 @@ android {
       }
     }
   }
-}
-
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
 }
 
 // Some unused dependencies are commented out below instead of being removed.
