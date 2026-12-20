@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.core.graphics.toColorInt
 
 
 import com.example.ui.components.AppFeedback
@@ -10,6 +9,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
+import android.graphics.LinearGradient
+import android.graphics.Path as AndroidPath
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Rect as AndroidRect
 import android.graphics.RectF as AndroidRectF
@@ -48,25 +51,24 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.BatchCardFilter
 import com.example.data.local.BatchJournalEntity
+import com.example.data.local.RouterIdentity
 import com.example.data.local.JournalCard
 import com.example.data.local.JournalCardStatus
 import com.example.data.local.encodeJournalCards
 import com.example.data.model.HotspotUser
 import com.example.data.model.UserManagerUser
+import com.example.util.CardPrintLayout
 import com.example.ui.viewmodel.MikroTikViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -178,6 +180,26 @@ fun VoucherPrinterScreen(
     var columnsCount by remember { mutableStateOf(3) }
     var limitPerPage by remember { mutableStateOf(12) }
 
+    // One style snapshot for preview + print: both render through
+    // VoucherPrintRenderer with this exact data, so they cannot diverge.
+    val voucherStyle = VoucherCardStyle(
+        theme = designTheme,
+        customBg = customImageBitmap,
+        xUser = usernameX,
+        yUser = usernameY,
+        xPass = passwordX,
+        yPass = passwordY,
+        xDetails = detailsX,
+        yDetails = detailsY,
+        sizeUser = usernameFontSize,
+        sizePass = passwordFontSize,
+        sizeDetails = detailsFontSize,
+        textColorArgb = textDesignColor.toArgb(),
+        profileName = selectedProfile,
+        profilePrice = selectedProfilePrice,
+        matchPasswordWithUsername = matchPasswordWithUsername
+    )
+
     // Loaded Image Picker launcher (Fully functional custom uploads!)
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -269,6 +291,10 @@ fun VoucherPrinterScreen(
     }
 
     LaunchedEffect(selectedMode, selectedProfile, qtyToGenerate, prefixText, usernameLength, generationTypeSeq, startSeqNum, matchPasswordWithUsername, bindMacOnFirstLogin) {
+        // Never regenerate the on-screen list mid-send: the list being sent
+        // (and later reduced to the succeeded-only printable set) must stay
+        // exactly the batch the router is receiving.
+        if (isGeneratingAndAdding) return@LaunchedEffect
         pushedToRouter = false
         generatedVouchersList.clear()
         val safeQty = qtyToGenerate.coerceIn(0, MAX_VOUCHERS_PER_BATCH)
@@ -399,7 +425,7 @@ fun VoucherPrinterScreen(
                                         .border(1.dp, Color(0xFFDDE3EA), RoundedCornerShape(10.dp))
                                         .padding(12.dp)
                                 ) {
-                                    Text("لا توجد بروفايلات متوفرة! سيتم التوليد على البروفايل default", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("لا توجد باقات متوفرة على الراوتر! أنشئ باقة أولاً؛ لن تُولّد كروت بباقة افتراضية.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             } else {
                                 activeList.forEach { profileName ->
@@ -622,129 +648,31 @@ fun VoucherPrinterScreen(
 
                     HorizontalDivider()
 
-                    // LIVE CARD PREVIEW CONTAINER - High Graphic Polish
+                    // LIVE CARD PREVIEW: rendered by the same
+                    // VoucherPrintRenderer that prints, with the first real
+                    // generated card (or a clearly-sample card before
+                    // generation), so positions/sizes/colours are WYSIWYG.
                     Text("المعاينة والتصميم المباشر (تعديل دقة وموضع الخطوط):", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                    Box(
+                    val previewSample = generatedVouchersList.firstOrNull()
+                        ?: TempVoucher("NETCRAFT-101", "653412", selectedProfile, "", false)
+                    val livePreviewBitmap = remember(previewSample, voucherStyle) {
+                        VoucherPrintRenderer.renderCardBitmap(previewSample, voucherStyle)
+                    }
+                    Image(
+                        bitmap = livePreviewBitmap.asImageBitmap(),
+                        contentDescription = "معاينة الكرت كما سيُطبع",
+                        contentScale = ContentScale.FillBounds,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1.5f)
+                            .aspectRatio(CardPrintLayout.VOUCHER_CARD_ASPECT)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                when (designTheme) {
-                                    CardDesignTheme.CLASSIC_BLUE -> Brush.linearGradient(
-                                        listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364))
-                                    )
-
-                                    CardDesignTheme.ROYAL_GOLD -> Brush.linearGradient(
-                                        listOf(Color(0xFF141414), Color(0xFF332010), Color(0xFF141414))
-                                    )
-
-                                    CardDesignTheme.SHINY_PURPLE -> Brush.linearGradient(
-                                        listOf(Color(0xFF3F2B96), Color(0xFFA8C0FF))
-                                    )
-
-                                    CardDesignTheme.MINIMAL_WHITE -> Brush.linearGradient(
-                                        listOf(Color(0xFFE2E8F0), Color(0xFFF8FAFC))
-                                    )
-
-                                    else -> Brush.linearGradient(listOf(Color.DarkGray, Color.Gray))
-                                }
-                            )
-                            .border(
-                                1.dp,
-                                if (designTheme == CardDesignTheme.MINIMAL_WHITE) Color.DarkGray.copy(alpha = 0.2f) else Color.White.copy(
-                                    alpha = 0.15f
-                                ),
-                                RoundedCornerShape(16.dp)
-                            ),
-                        contentAlignment = Alignment.TopStart
-                    ) {
-                        if (designTheme == CardDesignTheme.CUSTOM_IMAGE && customImageBitmap != null) {
-                            Image(
-                                bitmap = customImageBitmap!!.asImageBitmap(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        // Drag-like positioning indicators or pure absolute coords overlay representation
-                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val cardW = maxWidth
-                            val cardH = maxHeight
-
-                            // Static Brand
-                            Text(
-                                text = "شبكة NetCraft",
-                                color = if (designTheme == CardDesignTheme.MINIMAL_WHITE) Color.Black else Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .absoluteOffset(x = (cardW.value * 0.5f).dp, y = (cardH.value * 0.08f).dp)
-                                    .graphicsLayer { translationX = -size.width / 2f }
-                            )
-
-                            // Username layout mapping
-                            Box(
-                                modifier = Modifier
-                                    .absoluteOffset(
-                                        x = (cardW.value * usernameX).dp,
-                                        y = (cardH.value * usernameY).dp
-                                    )
-                                    .graphicsLayer { translationX = -size.width / 2f }
-                            ) {
-                                Text(
-                                    text = "U: ${if (generatedVouchersList.isNotEmpty()) generatedVouchersList.first().username else "NETCRAFT-101"}",
-                                    color = textDesignColor,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = (usernameFontSize * 0.7f).sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    maxLines = 1
-                                )
-                            }
-
-                            // Password layout mapping
-                            if (!matchPasswordWithUsername) {
-                                Box(
-                                    modifier = Modifier
-                                        .absoluteOffset(
-                                            x = (cardW.value * passwordX).dp,
-                                            y = (cardH.value * passwordY).dp
-                                        )
-                                        .graphicsLayer { translationX = -size.width / 2f }
-                                ) {
-                                    Text(
-                                        text = "P: ${if (generatedVouchersList.isNotEmpty()) generatedVouchersList.first().password else "653412"}",
-                                        color = textDesignColor,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = (passwordFontSize * 0.7f).sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-
-                            // Details (Profile & price details) layer
-                            Box(
-                                modifier = Modifier
-                                    .absoluteOffset(
-                                        x = (cardW.value * detailsX).dp,
-                                        y = (cardH.value * detailsY).dp
-                                    )
-                                    .graphicsLayer { translationX = -size.width / 2f }
-                            ) {
-                                Text(
-                                    text = "باقة: $selectedProfile | السعر: ${if (selectedProfilePrice > 0) "$selectedProfilePrice د.ع" else "—"}",
-                                    color = if (designTheme == CardDesignTheme.MINIMAL_WHITE) Color.DarkGray else Color.White.copy(
-                                        alpha = 0.9f
-                                    ),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = (detailsFontSize * 0.7f).sp,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                    )
+                    if (generatedVouchersList.isEmpty()) {
+                        Text(
+                            "المعاينة ببيانات توضيحية؛ بعد التوليد تظهر هنا الكروت الفعلية، وبعد الإرسال للراوتر تبقى الناجحة فقط قابلة للطباعة.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     // Placement Offset controls
@@ -892,7 +820,7 @@ fun VoucherPrinterScreen(
                     }
 
                     // Display warning if columns and cards count is suboptimal
-                    val requiredPages = Math.ceil(qtyToGenerate.toDouble() / limitPerPage).toInt()
+                    val requiredPages = CardPrintLayout.computeVoucherSheet(columnsCount, limitPerPage).pageCount(qtyToGenerate)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -929,10 +857,42 @@ fun VoucherPrinterScreen(
                 // Generate and append to server button
                 Button(
                     onClick = {
+                        // A new send invalidates the previous batch's
+                        // printability immediately: until THIS batch finishes,
+                        // the on-screen list holds cards the router has not
+                        // accepted yet and must not be printable.
+                        pushedToRouter = false
                         isGeneratingAndAdding = true
                         generationProgress = 0.0f
                         syncStatusText = "جاري مزامنة كروت الراوتر..."
+                        // Freeze mode/profile for the whole send; live
+                        // controls must not relabel the journal or the log.
+                        val sendMode = selectedMode
+                        val sendProfile = selectedProfile
                         scope.launch {
+                            val validProfiles = if (sendMode == VoucherMode.HOTSPOT) {
+                                viewModel.hotspotProfiles.value.map { it.name }
+                            } else {
+                                viewModel.userManagerProfiles.value.map { it.name }
+                            }
+                            if (sendProfile.isBlank() || sendProfile !in validProfiles) {
+                                isGeneratingAndAdding = false
+                                syncStatusText = null
+                                AppFeedback.info("اختر باقة موجودة على الراوتر أولاً؛ لن تُنشأ كروت بباقة افتراضية.", long = true)
+                                return@launch
+                            }
+                            if (qtyToGenerate !in 1..MAX_VOUCHERS_PER_BATCH) {
+                                isGeneratingAndAdding = false
+                                syncStatusText = null
+                                AppFeedback.info("أدخل عدداً من 1 إلى $MAX_VOUCHERS_PER_BATCH كرت.", long = true)
+                                return@launch
+                            }
+                            if (!prefixText.matches(Regex("^[A-Za-z0-9_-]*$"))) {
+                                isGeneratingAndAdding = false
+                                syncStatusText = null
+                                AppFeedback.info("البادئة يجب أن تكون أحرفاً إنجليزية أو أرقاماً أو - أو _ فقط.", long = true)
+                                return@launch
+                            }
                             if (!viewModel.isConnected.value) {
                                 isGeneratingAndAdding = false
                                 syncStatusText = null
@@ -950,7 +910,7 @@ fun VoucherPrinterScreen(
                                     // incremental Room write, so generation starts
                                     // quickly instead of re-syncing the whole DB.
                                     viewModel.syncVoucherCards(
-                                        useUserManager = selectedMode == VoucherMode.USER_MANAGER,
+                                        useUserManager = sendMode == VoucherMode.USER_MANAGER,
                                         onComplete = {
                                             if (continuation.isActive) continuation.resume(true)
                                         },
@@ -991,7 +951,7 @@ fun VoucherPrinterScreen(
                                         val onDone = { ok: Boolean, err: String? ->
                                             if (continuation.isActive) continuation.resume(ok to err)
                                         }
-                                        if (selectedMode == VoucherMode.HOTSPOT) {
+                                        if (sendMode == VoucherMode.HOTSPOT) {
                                             viewModel.addHotspotUser(
                                                 HotspotUser(
                                                     name = voucher.username,
@@ -1024,21 +984,35 @@ fun VoucherPrinterScreen(
                             val journalCards = generatedUsers.map {
                                 JournalCard(it.username, it.password, it.profile)
                             }.toMutableList()
-                            suspend fun persistJournal(state: String) {
+                            suspend fun persistJournal(state: String): Boolean =
                                 runCatching {
                                     viewModel.upsertBatchJournal(
                                         BatchJournalEntity(
                                             batchId = journalId,
+                                            // Scoped to the current router
+                                            // identity; if the connection dropped
+                                            // mid-batch the journal is kept as
+                                            // legacy-unassigned for reconciliation
+                                            // rather than merged into a router.
+                                            routerKey = viewModel.currentConnection.value
+                                                ?.let { RouterIdentity.of(it) }
+                                                ?: RouterIdentity.LEGACY_UNASSIGNED,
                                             routerHost = viewModel.currentConnection.value?.host ?: "",
-                                            profileName = selectedProfile,
+                                            profileName = sendProfile,
                                             state = state,
                                             updatedAt = System.currentTimeMillis(),
                                             cardsJson = encodeJournalCards(journalCards)
                                         )
                                     )
-                                }
+                                }.isSuccess
+                            // Write-ahead means write-ahead: if the journal
+                            // cannot be persisted (storage full, keystore
+                            // failure), do not create unrecorded cards.
+                            if (!persistJournal("IN_PROGRESS")) {
+                                isGeneratingAndAdding = false
+                                AppFeedback.error("تعذر حفظ سجل الدفعة محلياً؛ لم يُنشأ أي كرت على الراوتر. تحقق من مساحة التخزين ثم أعد المحاولة.")
+                                return@launch
                             }
-                            persistJournal("IN_PROGRESS")
 
                             var successCount = 0
                             var failureCount = 0
@@ -1076,7 +1050,7 @@ fun VoucherPrinterScreen(
                                 pushedToRouter = true
                                 viewModel.writeActivityLog(
                                     "توليد كروت آلي",
-                                    "تمت إضافة $successCount كارت لبروفايل $selectedProfile" +
+                                    "تمت إضافة $successCount كارت لبروفايل $sendProfile" +
                                         if (failureCount > 0) " وفشل $failureCount كارت." else "."
                                 )
                             }
@@ -1124,31 +1098,20 @@ fun VoucherPrinterScreen(
                         if (!pushedToRouter) {
                             AppFeedback.warning("يجب توليد وإضافة الكروت إلى السيرفر أولاً قبل الطباعة.", long = true)
                         } else {
+                            // Snapshot of the succeeded-only list + the exact
+                            // style the preview is showing (P0: failed cards
+                            // were already removed from this list).
                             val printerHelper = VoucherPDFPrinter(
                                 context = context,
                                 vouchers = generatedVouchersList.toList(),
-                                theme = designTheme,
-                                customBg = customImageBitmap,
+                                style = voucherStyle,
                                 cols = columnsCount,
-                                cardsPerPage = limitPerPage,
-                                xUser = usernameX,
-                                yUser = usernameY,
-                                xPass = passwordX,
-                                yPass = passwordY,
-                                xDetails = detailsX,
-                                yDetails = detailsY,
-                                sizeUser = usernameFontSize,
-                                sizePass = passwordFontSize,
-                                sizeDetails = detailsFontSize,
-                                textColor = textDesignColor,
-                                selectedProfile = selectedProfile,
-                                selectedProfilePrice = selectedProfilePrice,
-                                matchPasswordWithUsername = matchPasswordWithUsername
+                                cardsPerPage = limitPerPage
                             )
                             printerHelper.startPrintFlow()
                         }
                     },
-                    enabled = generatedVouchersList.isNotEmpty() && pushedToRouter,
+                    enabled = generatedVouchersList.isNotEmpty() && pushedToRouter && !isGeneratingAndAdding,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4), contentColor = Color.White),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
@@ -1239,9 +1202,14 @@ fun VoucherPrinterScreen(
                                 )
                             }
                         }
-                        val pages = previewVouchers.chunked(limitPerPage)
+                        // Whole-sheet preview bitmaps from the same renderer
+                        // and layout as the print job (A4, points): what is
+                        // shown here is what prints, card for card.
+                        val sheetLayout = CardPrintLayout.computeVoucherSheet(columnsCount, limitPerPage)
+                        val pages = previewVouchers.chunked(sheetLayout.cardsPerPage)
                         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
                             pages.forEachIndexed { p, pageVouchers ->
+                              key(p) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1267,52 +1235,30 @@ fun VoucherPrinterScreen(
                                             color = Color.Gray
                                         )
                                     }
-                                    
+
                                     HorizontalDivider(color = Color(0xFFEDF2F7))
 
-                                    // Render rows of pageVouchers matching `columnsCount`
-                                    val rows = pageVouchers.chunked(columnsCount)
-                                    rows.forEach { rowVouchers ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            rowVouchers.forEach { voucher ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .aspectRatio(1.5f)
-                                                ) {
-                                                    PrintVoucherCardItem(
-                                                        voucher = voucher,
-                                                        theme = designTheme,
-                                                        customImageBitmap = customImageBitmap,
-                                                        selectedProfilePrice = selectedProfilePrice,
-                                                        usernameX = usernameX,
-                                                        usernameY = usernameY,
-                                                        passwordX = passwordX,
-                                                        passwordY = passwordY,
-                                                        detailsX = detailsX,
-                                                        detailsY = detailsY,
-                                                        usernameFontSize = usernameFontSize,
-                                                        passwordFontSize = passwordFontSize,
-                                                        detailsFontSize = detailsFontSize,
-                                                        textDesignColor = textDesignColor,
-                                                        selectedProfile = selectedProfile,
-                                                        matchPasswordWithUsername = matchPasswordWithUsername
-                                                    )
-                                                }
-                                            }
-                                            
-                                            // Handling spacing
-                                            if (rowVouchers.size < columnsCount) {
-                                                repeat(columnsCount - rowVouchers.size) {
-                                                    Spacer(modifier = Modifier.weight(1f))
-                                                }
-                                            }
-                                        }
+                                    val pageBitmap = remember(pageVouchers, columnsCount, limitPerPage, voucherStyle) {
+                                        VoucherPrintRenderer.renderPageBitmap(
+                                            vouchers = pageVouchers,
+                                            columns = columnsCount,
+                                            cardsPerPageLimit = limitPerPage,
+                                            style = voucherStyle
+                                        )
                                     }
+                                    Image(
+                                        bitmap = pageBitmap.asImageBitmap(),
+                                        contentDescription = "معاينة صفحة الطباعة ${p + 1} كما ستُطبع",
+                                        contentScale = ContentScale.FillBounds,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(
+                                                CardPrintLayout.A4_WIDTH_PT / CardPrintLayout.A4_HEIGHT_PT
+                                            )
+                                            .border(1.dp, Color(0xFFDDE3EA))
+                                    )
                                 }
+                              }
                             }
                         }
                     }
@@ -1345,122 +1291,32 @@ fun PrintVoucherCardItem(
     selectedProfile: String,
     matchPasswordWithUsername: Boolean
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                when (theme) {
-                    CardDesignTheme.CLASSIC_BLUE -> Brush.linearGradient(
-                        listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364))
-                    )
-                    CardDesignTheme.ROYAL_GOLD -> Brush.linearGradient(
-                        listOf(Color(0xFF141414), Color(0xFF332010), Color(0xFF141414))
-                    )
-                    CardDesignTheme.SHINY_PURPLE -> Brush.linearGradient(
-                        listOf(Color(0xFF3F2B96), Color(0xFFA8C0FF))
-                    )
-                    CardDesignTheme.MINIMAL_WHITE -> Brush.linearGradient(
-                        listOf(Color(0xFFE2E8F0), Color(0xFFF8FAFC))
-                    )
-                    else -> Brush.linearGradient(listOf(Color.DarkGray, Color.Gray))
-                }
-            )
-            .border(
-                0.5.dp,
-                if (theme == CardDesignTheme.MINIMAL_WHITE) Color.DarkGray.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.15f),
-                RoundedCornerShape(8.dp)
-            )
-    ) {
-        if (theme == CardDesignTheme.CUSTOM_IMAGE && customImageBitmap != null) {
-            Image(
-                bitmap = customImageBitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val cardW = maxWidth
-            val cardH = maxHeight
-
-            // These fractional anchors are also used by VoucherPDFPrinter.
-            Text(
-                text = "شبكة NetCraft",
-                color = if (theme == CardDesignTheme.MINIMAL_WHITE) Color.Black else Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .absoluteOffset(x = (cardW.value * 0.5f).dp, y = (cardH.value * 0.08f).dp)
-                    .graphicsLayer { translationX = -size.width / 2f }
-            )
-
-            // Username (centered dynamically in its text area)
-            Box(
-                modifier = Modifier
-                    .absoluteOffset(
-                        x = (cardW.value * usernameX).dp,
-                        y = (cardH.value * usernameY).dp
-                    )
-                    .graphicsLayer { translationX = -size.width / 2f }
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "U: ${voucher.username}",
-                        color = textDesignColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = (usernameFontSize * 0.7f).sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
-                }
-            }
-
-            // Password
-            if (!matchPasswordWithUsername) {
-                Box(
-                    modifier = Modifier
-                    .absoluteOffset(
-                        x = (cardW.value * passwordX).dp,
-                        y = (cardH.value * passwordY).dp
-                    )
-                    .graphicsLayer { translationX = -size.width / 2f }
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "P: ${voucher.password}",
-                            color = textDesignColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = (passwordFontSize * 0.7f).sp,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            // Details
-            Box(
-                modifier = Modifier
-                    .absoluteOffset(
-                        x = (cardW.value * detailsX).dp,
-                        y = (cardH.value * detailsY).dp
-                    )
-                    .graphicsLayer { translationX = -size.width / 2f }
-            ) {
-                Text(
-                    text = "باقة: $selectedProfile | السعر: ${if (selectedProfilePrice > 0) "$selectedProfilePrice د.ع" else "—"}",
-                    color = if (theme == CardDesignTheme.MINIMAL_WHITE) Color.DarkGray else Color.White.copy(alpha = 0.9f),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = (detailsFontSize * 0.7f).sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+    val style = VoucherCardStyle(
+        theme = theme,
+        customBg = customImageBitmap,
+        xUser = usernameX,
+        yUser = usernameY,
+        xPass = passwordX,
+        yPass = passwordY,
+        xDetails = detailsX,
+        yDetails = detailsY,
+        sizeUser = usernameFontSize,
+        sizePass = passwordFontSize,
+        sizeDetails = detailsFontSize,
+        textColorArgb = textDesignColor.toArgb(),
+        profileName = selectedProfile,
+        profilePrice = selectedProfilePrice,
+        matchPasswordWithUsername = matchPasswordWithUsername
+    )
+    val bitmap = remember(voucher, style) {
+        VoucherPrintRenderer.renderCardBitmap(voucher, style)
     }
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier.fillMaxSize()
+    )
 }
 
 @Composable
@@ -1502,29 +1358,273 @@ fun PresetDesignItem(
 
 
 /* =========================================================================
-   ROBUST AND GENUINE NATIVE ANDROID PDF PRINT SERVICE HELPER
+   ONE RENDERER FOR PREVIEW + PRINT (P1 item 13)
+
+   VoucherPrintRenderer draws a voucher card / sheet in PostScript points.
+   The live preview, the sheet preview and the system-print job all call it
+   with the same VoucherCardStyle and the same CardPrintLayout sheet, so
+   preview and print cannot diverge. Text sizes are fixed points derived
+   from the size sliders; printer DPI and device font scale never enter
+   the geometry (the old dpi/160 factor inflated text x1.875 at 300dpi
+   and x3.75 at 600dpi until it clipped).
    ========================================================================= */
+
+/** Immutable style snapshot shared by preview and print. */
+data class VoucherCardStyle(
+    val theme: CardDesignTheme,
+    val customBg: Bitmap?,
+    val xUser: Float,
+    val yUser: Float,
+    val xPass: Float,
+    val yPass: Float,
+    val xDetails: Float,
+    val yDetails: Float,
+    val sizeUser: Int,
+    val sizePass: Int,
+    val sizeDetails: Int,
+    val textColorArgb: Int,
+    val profileName: String,
+    val profilePrice: Int,
+    val matchPasswordWithUsername: Boolean
+)
+
+object VoucherPrintRenderer {
+
+    /** Gradient stops per theme — the same colours preview and print use. */
+    private fun gradientColors(theme: CardDesignTheme): IntArray = when (theme) {
+        CardDesignTheme.CLASSIC_BLUE ->
+            intArrayOf(0xFF0F2027.toInt(), 0xFF203A43.toInt(), 0xFF2C5364.toInt())
+        CardDesignTheme.ROYAL_GOLD ->
+            intArrayOf(0xFF141414.toInt(), 0xFF332010.toInt(), 0xFF141414.toInt())
+        CardDesignTheme.SHINY_PURPLE ->
+            intArrayOf(0xFF3F2B96.toInt(), 0xFFA8C0FF.toInt())
+        CardDesignTheme.MINIMAL_WHITE ->
+            intArrayOf(0xFFE2E8F0.toInt(), 0xFFF8FAFC.toInt())
+        CardDesignTheme.CUSTOM_IMAGE ->
+            intArrayOf(AndroidColor.DKGRAY, AndroidColor.GRAY)
+    }
+
+    /**
+     * Draw one card inside [rect] (points). Fractional anchors and point
+     * text sizes come from [style]; identical for bitmap preview and print.
+     */
+    fun drawCard(
+        canvas: AndroidCanvas,
+        rect: AndroidRectF,
+        voucher: TempVoucher,
+        style: VoucherCardStyle
+    ) {
+        val radius = minOf(10f, rect.height() * 0.09f)
+        val saveCount = canvas.save()
+        try {
+            val clipPath = AndroidPath().apply {
+                addRoundRect(rect, radius, radius, AndroidPath.Direction.CW)
+            }
+            canvas.clipPath(clipPath)
+
+            val customBg = style.customBg
+            if (style.theme == CardDesignTheme.CUSTOM_IMAGE && customBg != null) {
+                // Centre-crop the custom image to the card aspect, exactly
+                // as the preview bitmap shows it.
+                val targetRatio = rect.width() / rect.height()
+                val sourceRatio = customBg.width.toFloat() / customBg.height.toFloat()
+                val srcRect = if (sourceRatio > targetRatio) {
+                    val croppedWidth = (customBg.height * targetRatio).roundToInt()
+                    val left = (customBg.width - croppedWidth) / 2
+                    AndroidRect(left, 0, left + croppedWidth, customBg.height)
+                } else {
+                    val croppedHeight = (customBg.width / targetRatio).roundToInt()
+                    val top = (customBg.height - croppedHeight) / 2
+                    AndroidRect(0, top, customBg.width, top + croppedHeight)
+                }
+                canvas.drawBitmap(
+                    customBg, srcRect, rect,
+                    AndroidPaint().apply { isAntiAlias = true; isFilterBitmap = true }
+                )
+            } else {
+                val bgPaint = AndroidPaint().apply {
+                    isAntiAlias = true
+                    shader = LinearGradient(
+                        rect.left, rect.top, rect.right, rect.bottom,
+                        gradientColors(style.theme), null, Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(rect, bgPaint)
+            }
+
+            val minimal = style.theme == CardDesignTheme.MINIMAL_WHITE
+            fun textPaint(sizePt: Float, color: Int, monospace: Boolean = false) =
+                AndroidPaint().apply {
+                    isAntiAlias = true
+                    textAlign = AndroidPaint.Align.CENTER
+                    textSize = CardPrintLayout.printTextSizePt(sizePt)
+                    this.color = color
+                    isFakeBoldText = true
+                    if (monospace) typeface = Typeface.MONOSPACE
+                }
+
+            // Centre-anchored text shrinks to the card width instead of
+            // being clipped at both edges (long prefix/profile names).
+            fun fit(paint: AndroidPaint, text: String) {
+                val maxW = (rect.width() - 8f).coerceAtLeast(1f)
+                val measured = paint.measureText(text)
+                if (measured > maxW) {
+                    paint.textSize = (paint.textSize * maxW / measured).coerceAtLeast(4f)
+                }
+            }
+
+            val centerX = rect.left + rect.width() / 2f
+            // Brand header
+            val brandPaint = textPaint(
+                10f,
+                if (minimal) AndroidColor.BLACK else AndroidColor.WHITE
+            )
+            val brandTop = rect.top + rect.height() * 0.08f
+            canvas.drawText(
+                "شبكة NetCraft", centerX,
+                brandTop - brandPaint.fontMetrics.ascent, brandPaint
+            )
+
+            // Username
+            val userPaint = textPaint(style.sizeUser * 0.7f, style.textColorArgb, monospace = true)
+            val uX = rect.left + rect.width() * style.xUser
+            val uY = rect.top + rect.height() * style.yUser
+            fit(userPaint, "U: ${voucher.username}")
+            canvas.drawText(
+                "U: ${voucher.username}", uX,
+                uY - userPaint.fontMetrics.ascent, userPaint
+            )
+
+            // Password (only when it differs from the username)
+            if (!style.matchPasswordWithUsername) {
+                val passPaint = textPaint(style.sizePass * 0.7f, style.textColorArgb, monospace = true)
+                val pX = rect.left + rect.width() * style.xPass
+                val pY = rect.top + rect.height() * style.yPass
+                fit(passPaint, "P: ${voucher.password}")
+                canvas.drawText(
+                    "P: ${voucher.password}", pX,
+                    pY - passPaint.fontMetrics.ascent, passPaint
+                )
+            }
+
+            // Profile + price, one currency source for every renderer.
+            val detailsPaint = textPaint(
+                style.sizeDetails * 0.7f,
+                if (minimal) AndroidColor.DKGRAY else AndroidColor.WHITE
+            )
+            val profile = voucher.profile.ifBlank { style.profileName }
+            val detailsText =
+                "باقة: $profile | السعر: ${CardPrintLayout.formatPrice(style.profilePrice)}"
+            val dX = rect.left + rect.width() * style.xDetails
+            val dY = rect.top + rect.height() * style.yDetails
+            fit(detailsPaint, detailsText)
+            canvas.drawText(
+                detailsText, dX,
+                dY - detailsPaint.fontMetrics.ascent, detailsPaint
+            )
+        } finally {
+            canvas.restoreToCount(saveCount)
+        }
+
+        // Border last, unclipped.
+        val borderPaint = AndroidPaint().apply {
+            isAntiAlias = true
+            // `this.` matters: the VoucherCardStyle parameter shadows Paint.style
+            this.style = AndroidPaint.Style.STROKE
+            strokeWidth = 0.75f
+            this.color = if (style.theme == CardDesignTheme.MINIMAL_WHITE) {
+                0x33000000
+            } else {
+                0x26FFFFFF
+            }
+        }
+        canvas.drawRoundRect(rect, radius, radius, borderPaint)
+    }
+
+    /** Draw one sheet page; [layout] places every card. */
+    fun drawPage(
+        canvas: AndroidCanvas,
+        vouchers: List<TempVoucher>,
+        pageIndex: Int,
+        layout: CardPrintLayout.Layout,
+        style: VoucherCardStyle
+    ) {
+        val startIndex = pageIndex * layout.cardsPerPage
+        if (startIndex >= vouchers.size || pageIndex < 0) return
+        val endIndex = minOf(startIndex + layout.cardsPerPage, vouchers.size)
+        val saveCount = canvas.save()
+        try {
+            if (canvas.width > 0 && canvas.height > 0) {
+                canvas.scale(
+                    canvas.width / layout.pageWidthPt,
+                    canvas.height / layout.pageHeightPt
+                )
+            }
+            for (slot in 0 until endIndex - startIndex) {
+                val r = layout.cardRect(slot)
+                drawCard(
+                    canvas,
+                    AndroidRectF(r.left, r.top, r.right, r.bottom),
+                    vouchers[startIndex + slot],
+                    style
+                )
+            }
+        } finally {
+            canvas.restoreToCount(saveCount)
+        }
+    }
+
+    /** Single-card preview bitmap, drawn by [drawCard] at print proportions. */
+    fun renderCardBitmap(
+        voucher: TempVoucher,
+        style: VoucherCardStyle,
+        widthPx: Int = 900
+    ): Bitmap {
+        val heightPx = (widthPx / CardPrintLayout.VOUCHER_CARD_ASPECT).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = AndroidCanvas(bitmap)
+        // Reference card size in points at 3 columns on A4; scale to pixels
+        // so text point sizes keep their printed proportion to the card.
+        val reference = CardPrintLayout.computeVoucherSheet(columns = 3, cardsPerPageLimit = 12)
+        canvas.scale(widthPx / reference.cardWidthPt, heightPx / reference.cardHeightPt)
+        drawCard(
+            canvas,
+            AndroidRectF(0f, 0f, reference.cardWidthPt, reference.cardHeightPt),
+            voucher,
+            style
+        )
+        return bitmap
+    }
+
+    /** Whole-sheet A4 preview bitmap, drawn by [drawPage]. */
+    fun renderPageBitmap(
+        vouchers: List<TempVoucher>,
+        columns: Int,
+        cardsPerPageLimit: Int,
+        style: VoucherCardStyle,
+        scale: Float = 1.5f
+    ): Bitmap {
+        val layout = CardPrintLayout.computeVoucherSheet(columns, cardsPerPageLimit)
+        val bitmap = Bitmap.createBitmap(
+            (layout.pageWidthPt * scale).toInt().coerceAtLeast(1),
+            (layout.pageHeightPt * scale).toInt().coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888
+        )
+        val canvas = AndroidCanvas(bitmap)
+        canvas.drawColor(AndroidColor.WHITE)
+        // drawPage scales layout points onto the canvas size, which already
+        // includes `scale` pixels per point.
+        drawPage(canvas, vouchers, 0, layout, style)
+        return bitmap
+    }
+}
 
 class VoucherPDFPrinter(
     private val context: Context,
     private val vouchers: List<TempVoucher>,
-    private val theme: CardDesignTheme,
-    private val customBg: Bitmap?,
+    private val style: VoucherCardStyle,
     private val cols: Int,
-    private val cardsPerPage: Int,
-    private val xUser: Float,
-    private val yUser: Float,
-    private val xPass: Float,
-    private val yPass: Float,
-    private val xDetails: Float,
-    private val yDetails: Float,
-    private val sizeUser: Int,
-    private val sizePass: Int,
-    private val sizeDetails: Int,
-    private val textColor: Color,
-    private val selectedProfile: String,
-    private val selectedProfilePrice: Int,
-    private val matchPasswordWithUsername: Boolean
+    private val cardsPerPage: Int
 ) {
     fun startPrintFlow() {
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
@@ -1532,11 +1632,16 @@ class VoucherPDFPrinter(
             AppFeedback.info("خدمة الطباعة غير متوفرة في هذا الجهاز!", long = true)
             return
         }
+        if (vouchers.isEmpty()) {
+            AppFeedback.info("لا توجد كروت مستهدفة للطباعة!", long = true)
+            return
+        }
 
         val printAdapter = object : PrintDocumentAdapter() {
             private var mPdfDocument: PrintedPdfDocument? = null
-            private var mTotalPages = 1
-            private var printTextScaleY = 1f
+            private var layout: CardPrintLayout.Layout =
+                CardPrintLayout.computeVoucherSheet(cols, cardsPerPage)
+            private var mTotalPages = layout.pageCount(vouchers.size)
 
             override fun onLayout(
                 oldAttributes: PrintAttributes?,
@@ -1545,26 +1650,39 @@ class VoucherPDFPrinter(
                 callback: LayoutResultCallback,
                 extras: Bundle?
             ) {
-                mPdfDocument = PrintedPdfDocument(context, newAttributes)
-                val resolution = newAttributes.resolution
-                val fontScale = context.resources.configuration.fontScale
-                printTextScaleY = (resolution?.verticalDpi ?: 300).toFloat() / 160f * fontScale
-                mTotalPages = Math.ceil(vouchers.size.toDouble() / cardsPerPage).toInt()
-
                 if (cancellationSignal?.isCanceled == true) {
                     callback.onLayoutCancelled()
                     return
                 }
-
-                if (mTotalPages > 0) {
-                    val info = PrintDocumentInfo.Builder("NetCraft_Vouchers.pdf")
-                        .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                        .setPageCount(mTotalPages)
-                        .build()
-                    callback.onLayoutFinished(info, true)
+                mPdfDocument?.close()
+                mPdfDocument = PrintedPdfDocument(context, newAttributes)
+                // Resolve the sheet from the printer's media size and
+                // minimum margins. Resolution/DPI is deliberately ignored:
+                // the print canvas is in points, so text and geometry are
+                // identical at 150/300/600 dpi.
+                val media = newAttributes.mediaSize
+                val margins = newAttributes.minMargins
+                layout = if (media != null) {
+                    CardPrintLayout.computeVoucherSheet(
+                        columns = cols,
+                        cardsPerPageLimit = cardsPerPage,
+                        pageWidthPt = CardPrintLayout.milsToPt(
+                            media.widthMils - (margins?.leftMils ?: 0) - (margins?.rightMils ?: 0)
+                        ),
+                        pageHeightPt = CardPrintLayout.milsToPt(
+                            media.heightMils - (margins?.topMils ?: 0) - (margins?.bottomMils ?: 0)
+                        )
+                    )
                 } else {
-                    callback.onLayoutFailed("لا توجد كروت مستهدفة للطباعة!")
+                    CardPrintLayout.computeVoucherSheet(cols, cardsPerPage)
                 }
+                mTotalPages = layout.pageCount(vouchers.size)
+
+                val info = PrintDocumentInfo.Builder("NetCraft_Vouchers.pdf")
+                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                    .setPageCount(mTotalPages)
+                    .build()
+                callback.onLayoutFinished(info, true)
             }
 
             override fun onWrite(
@@ -1573,8 +1691,11 @@ class VoucherPDFPrinter(
                 cancellationSignal: CancellationSignal?,
                 callback: WriteResultCallback
             ) {
-                val pdfDocument = mPdfDocument ?: return
-                
+                val pdfDocument = mPdfDocument
+                if (pdfDocument == null) {
+                    callback.onWriteFailed("تعذر إنشاء ملف الطباعة.")
+                    return
+                }
                 try {
                     val requested = pages.filter { it.getStart() <= it.getEnd() }
                         .flatMap { r -> (r.getStart()..minOf(r.getEnd(), mTotalPages - 1)).toList() }
@@ -1588,22 +1709,19 @@ class VoucherPDFPrinter(
                             callback.onWriteCancelled()
                             return
                         }
-
-                        // Create page matching index
                         val page = pdfDocument.startPage(pageNumber)
-                        val canvas = page.canvas
-
-                        // Render cards inside page
-                        drawPageVouchers(canvas, pageNumber)
-
+                        VoucherPrintRenderer.drawPage(
+                            page.canvas, vouchers, pageNumber, layout, style
+                        )
                         pdfDocument.finishPage(page)
                     }
 
-                    // Write outputs stream
                     FileOutputStream(destination.fileDescriptor).use { out ->
                         pdfDocument.writeTo(out)
                     }
-                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                    callback.onWriteFinished(
+                        requested.map { PageRange(it, it) }.toTypedArray()
+                    )
                 } catch (e: Exception) {
                     callback.onWriteFailed(e.localizedMessage)
                 } finally {
@@ -1611,171 +1729,14 @@ class VoucherPDFPrinter(
                     mPdfDocument = null
                 }
             }
+        }
 
-            private fun drawPageVouchers(canvas: AndroidCanvas, pageIndex: Int) {
-                val pageWidth = canvas.width
-                val pageHeight = canvas.height
-
-                // Margin paddings
-                val lateralMargin = 40
-                val topMargin = 50
-
-                // Available print sheet dimensions
-                val gridW = pageWidth - (lateralMargin * 2)
-                val gridH = pageHeight - (topMargin * 2)
-
-                // Layout equations
-                val rows = Math.ceil(cardsPerPage.toDouble() / cols).toInt()
-                val cellW = gridW.toFloat() / cols
-                val cellH = gridH.toFloat() / rows
-                val targetAspectRatio = 1.5f // same aspectRatio used by PrintVoucherCardItem
-
-                val startIndex = pageIndex * cardsPerPage
-                val endIndex = Math.min(startIndex + cardsPerPage, vouchers.size)
-
-                var currentCardIndex = startIndex
-                
-                // Set paint params
-                val paintBg = AndroidPaint().apply { isAntiAlias = true }
-                val paintLine = AndroidPaint().apply {
-                    isAntiAlias = true
-                    style = AndroidPaint.Style.STROKE
-                    strokeWidth = 1.5f
-                    color = AndroidColor.LTGRAY
-                }
-                val paintText = AndroidPaint().apply {
-                    isAntiAlias = true
-                    textAlign = AndroidPaint.Align.CENTER
-                    color = textColor.toArgb()
-                }
-
-                for (r in 0 until rows) {
-                    for (c in 0 until cols) {
-                        if (currentCardIndex >= endIndex) break
-
-                        val voucher = vouchers[currentCardIndex]
-
-                        // Compute rect bounds
-                        val cellLeft = lateralMargin + c * cellW
-                        val cellTop = topMargin + r * cellH
-                        val availableW = (cellW - 10f).coerceAtLeast(1f)
-                        val availableH = (cellH - 10f).coerceAtLeast(1f)
-                        val singleW = minOf(availableW, availableH * targetAspectRatio)
-                        val singleH = singleW / targetAspectRatio
-                        val xLeft = (cellLeft + (cellW - singleW) / 2f).roundToInt()
-                        val yTop = (cellTop + (cellH - singleH) / 2f).roundToInt()
-                        val xRight = (xLeft + singleW).roundToInt()
-                        val yBottom = (yTop + singleH).roundToInt()
-
-                        // Draw card background depending on theme selections
-                        val backgroundRect = AndroidRectF(xLeft.toFloat(), yTop.toFloat(), xRight.toFloat(), yBottom.toFloat())
-                        val cardSaveCount = canvas.save()
-                        canvas.clipRect(backgroundRect)
-
-                        if (theme == CardDesignTheme.CUSTOM_IMAGE && customBg != null) {
-                            // Draw scaled custom image base
-                            val targetRatio = singleW / singleH
-                            val sourceRatio = customBg.width.toFloat() / customBg.height.toFloat()
-                            val srcRect = if (sourceRatio > targetRatio) {
-                                val croppedWidth = (customBg.height * targetRatio).roundToInt()
-                                val left = (customBg.width - croppedWidth) / 2
-                                AndroidRect(left, 0, left + croppedWidth, customBg.height)
-                            } else {
-                                val croppedHeight = (customBg.width / targetRatio).roundToInt()
-                                val top = (customBg.height - croppedHeight) / 2
-                                AndroidRect(0, top, customBg.width, top + croppedHeight)
-                            }
-                            val dstRect = AndroidRect(xLeft, yTop, xRight, yBottom)
-                            canvas.drawBitmap(customBg, srcRect, dstRect, paintBg)
-                        } else {
-                            // Custom gradients / solid simulations on physical PDF canvas
-                            val localPaint = AndroidPaint().apply {
-                                isAntiAlias = true
-                                style = AndroidPaint.Style.FILL
-                            }
-                            when (theme) {
-                                CardDesignTheme.CLASSIC_BLUE -> {
-                                    localPaint.color = ("#1B2A4A").toColorInt()
-                                }
-                                CardDesignTheme.ROYAL_GOLD -> {
-                                    localPaint.color = ("#1e160a").toColorInt()
-                                }
-                                CardDesignTheme.SHINY_PURPLE -> {
-                                    localPaint.color = ("#4A154B").toColorInt()
-                                }
-                                CardDesignTheme.MINIMAL_WHITE -> {
-                                    localPaint.color = AndroidColor.WHITE
-                                }
-                                else -> {
-                                    localPaint.color = AndroidColor.DKGRAY
-                                }
-                            }
-                            canvas.drawRoundRect(backgroundRect, 10f, 10f, localPaint)
-                        }
-
-                        // Outline thin border on card
-                        canvas.drawRoundRect(backgroundRect, 10f, 10f, paintLine)
-
-                        // 1. Draw static header
-                        val paintBrand = AndroidPaint().apply {
-                            isAntiAlias = true
-                            textAlign = AndroidPaint.Align.CENTER
-                            color = if (theme == CardDesignTheme.MINIMAL_WHITE) AndroidColor.BLACK else AndroidColor.WHITE
-                            textSize = 10f * printTextScaleY
-                            isFakeBoldText = true
-                        }
-                        val centerX = xLeft + singleW / 2f
-                        val brandTop = yTop + singleH * 0.08f
-                        canvas.drawText("شبكة NetCraft", centerX, brandTop - paintBrand.fontMetrics.ascent, paintBrand)
-
-                        // 2. Plot Username
-                        val uX = xLeft + (singleW * xUser)
-                        val uY = yTop + (singleH * yUser)
-                        val paintUserVal = AndroidPaint().apply {
-                            isAntiAlias = true
-                            textAlign = AndroidPaint.Align.CENTER
-                            color = paintText.color
-                            textSize = sizeUser * 0.7f * printTextScaleY
-                            isFakeBoldText = true
-                        }
-                        canvas.drawText("U: ${voucher.username}", uX, uY - paintUserVal.fontMetrics.ascent, paintUserVal)
-
-                        // 3. Plot Password
-                        if (!matchPasswordWithUsername) {
-                            val pX = xLeft + (singleW * xPass)
-                            val pY = yTop + (singleH * yPass)
-                            val paintPassVal = AndroidPaint().apply {
-                                isAntiAlias = true
-                                textAlign = AndroidPaint.Align.CENTER
-                                color = paintText.color
-                                textSize = sizePass * 0.7f * printTextScaleY
-                                isFakeBoldText = true
-                            }
-                            canvas.drawText("P: ${voucher.password}", pX, pY - paintPassVal.fontMetrics.ascent, paintPassVal)
-                        }
-
-                        // 4. Plot Details Layer
-                        val dX = xLeft + (singleW * xDetails)
-                        val dY = yTop + (singleH * yDetails)
-                        val paintDetailsVal = AndroidPaint().apply {
-                            isAntiAlias = true
-                            textAlign = AndroidPaint.Align.CENTER
-                            color = if (theme == CardDesignTheme.MINIMAL_WHITE) ("#1B2A4A").toColorInt() else AndroidColor.WHITE
-                            textSize = sizeDetails * 0.7f * printTextScaleY
-                            isFakeBoldText = true
-                        }
-                        val detailsText = "باقة: $selectedProfile | السعر: ${if (selectedProfilePrice > 0) "$selectedProfilePrice د.ع" else "—"}"
-                        canvas.drawText(detailsText, dX, dY - paintDetailsVal.fontMetrics.ascent, paintDetailsVal)
-
-                        canvas.restoreToCount(cardSaveCount)
-
-                        currentCardIndex++
-                    }
-                }
-            }
-        };
-
-        // Trigger Printing Frame Flow
-        printManager.print("NetCraft Cards", printAdapter, null)
+        // Request A4 with zero minimum margins so the printable area matches
+        // the previewed sheet as closely as the printer allows.
+        val attributes = PrintAttributes.Builder()
+            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+            .setMinMargins(PrintAttributes.Margins(0, 0, 0, 0))
+            .build()
+        printManager.print("NetCraft Cards", printAdapter, attributes)
     }
 }

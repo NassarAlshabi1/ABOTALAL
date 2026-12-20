@@ -347,15 +347,21 @@ object CardPrintAndExportHelper {
 
     /** Persist a saved card design as the exact template consumed by voucher printing. */
     fun saveDesignAsTemplate(context: Context, design: Design) {
-        val backgroundPath = design.bgUrl?.let { raw ->
-            runCatching {
-                val uri = (raw).toUri()
-                if (uri.scheme == "file") uri.path else null
-            }.getOrNull()
-        }
-        // `asLabel = true`  -> the element's text is the element's LABEL and the
-        //                         real card data is printed below it.
-        // `asLabel = false` -> the element's text IS the printed value.
+        saveTemplateConfig(context, designToTemplateConfig(design))
+    }
+
+    /**
+     * The one Design -> print-template conversion. Printing, PDF export and
+     * previews (including the design editor, once wired to
+     * [renderDesignPreviewBitmap]) all consume this, so an element means the
+     * same thing everywhere:
+     * - `asLabel = true`: the element's text is its LABEL, printed above the
+     *   real card value (username, password, serial, profile).
+     * - `asLabel = false`: the element's text IS the printed value (title,
+     *   payment, POS, and price as a fallback when the batch has no price).
+     * Element x/y are millimetres from the card's top-left corner.
+     */
+    fun designToTemplateConfig(design: Design): CardTemplateConfig {
         fun ElementStyle.toPrintElement(asLabel: Boolean = true) = CardElementConfig(
             visible = show,
             showTitle = asLabel && text.isNotEmpty(),
@@ -365,75 +371,80 @@ object CardPrintAndExportHelper {
             fontSize = fontSize,
             isBold = bold,
             isItalic = italic,
-            colorHex = color
+            colorHex = color,
+            // Editor coordinates are left-anchored; there is no alignment UI.
+            alignment = "left"
         )
 
-        saveTemplateConfig(
-            context,
-            CardTemplateConfig(
-                templateName = design.name,
-                columns = design.columns.coerceAtLeast(1),
-                rows = design.rows.coerceAtLeast(1),
-                autoFitA4 = design.autoFit,
-                pageMarginMm = design.pageMargin,
-                horizontalMarginMm = design.marginH,
-                verticalMarginMm = design.marginV,
-                cardWidthMm = design.cardWidth,
-                cardHeightMm = design.cardHeight,
-                userManagerPackageId = design.userManagerPackageId.orEmpty(),
-                hotspotPackageId = design.hotspotPackageId.orEmpty(),
-                backgroundEnabled = design.bgOn && backgroundPath != null,
-                bgPreset = if (design.bgOn && backgroundPath != null) "custom" else "none",
-                customBgPath = backgroundPath,
-                borderEnabled = design.borderOn,
-                borderSizeMm = design.borderSize,
-                borderColorHex = design.borderColor,
-                pageNoteEnabled = design.pageNote.show,
-                pageNoteText = design.pageNote.text,
-                pageNoteX = design.pageNote.x,
-                pageNoteY = design.pageNote.y,
-                pageNoteSize = design.pageNote.fontSize,
-                pageNoteColorHex = design.pageNote.color,
-                pageNumberingEnabled = design.pageNumber.show,
-                pageNumberingText = design.pageNumber.text,
-                digits = design.digits,
-                charset = if (design.charset.name == "LETTERS_AND_NUMBERS") "أحرف وأرقام" else "أرقام فقط",
-                moveStep = design.moveStep,
-                showUsername = design.showUsername,
-                usernameConfig = design.username.toPrintElement(),
-                titleConfig = design.title.toPrintElement(asLabel = false),
-                passwordConfig = design.password.toPrintElement(),
-                priceConfig = design.price.toPrintElement(),
-                profileConfig = CardElementConfig(
-                    visible = design.profile.show,
-                    showTitle = design.profile.text.isNotEmpty(),
-                    titleText = design.profile.text.ifEmpty { "الباقة" },
-                    xMm = design.profile.x,
-                    yMm = design.profile.y,
-                    fontSize = design.profile.fontSize,
-                    isBold = design.profile.bold,
-                    isItalic = design.profile.italic,
-                    colorHex = design.profile.color
-                ),
-                paymentConfig = design.payment.toPrintElement(),
-                serialConfig = design.serial.toPrintElement(),
-                posConfig = design.pos.toPrintElement(asLabel = false),
-                barcodeConfig = CardElementConfig(
-                    visible = design.barcodeOn,
-                    xMm = design.barcodeX,
-                    yMm = design.barcodeY,
-                    widthMm = design.barcodeWidth,
-                    heightMm = design.barcodeHeight,
-                    barcodeType = design.barcodeType
-                ),
-                logoUrl = design.logoUrl,
-                logoConfig = CardElementConfig(
-                    visible = design.logoOn,
-                    xMm = design.logoX,
-                    yMm = design.logoY,
-                    widthMm = design.logoWidth,
-                    heightMm = design.logoHeight
-                )
+        return CardTemplateConfig(
+            templateName = design.name,
+            columns = design.columns.coerceAtLeast(1),
+            rows = design.rows.coerceAtLeast(1),
+            autoFitA4 = design.autoFit,
+            pageMarginMm = design.pageMargin,
+            horizontalMarginMm = design.marginH,
+            verticalMarginMm = design.marginV,
+            cardWidthMm = design.cardWidth,
+            cardHeightMm = design.cardHeight,
+            userManagerPackageId = design.userManagerPackageId.orEmpty(),
+            hotspotPackageId = design.hotspotPackageId.orEmpty(),
+            // Keep the raw bgUrl (file://, content:// or plain path):
+            // dropping non-file URLs here is what made the background
+            // silently disappear in print while showing in the editor.
+            // loadPresetBitmap resolves every local scheme; an unloadable
+            // background now produces an explicit warning at print time.
+            backgroundEnabled = design.bgOn,
+            bgPreset = if (design.bgOn && !design.bgUrl.isNullOrBlank()) "custom" else "none",
+            customBgPath = design.bgUrl?.takeIf { it.isNotBlank() },
+            borderEnabled = design.borderOn,
+            borderSizeMm = design.borderSize,
+            borderColorHex = design.borderColor,
+            pageNoteEnabled = design.pageNote.show,
+            pageNoteText = design.pageNote.text,
+            pageNoteX = design.pageNote.x,
+            pageNoteY = design.pageNote.y,
+            pageNoteSize = design.pageNote.fontSize,
+            pageNoteColorHex = design.pageNote.color,
+            pageNumberingEnabled = design.pageNumber.show,
+            pageNumberingText = design.pageNumber.text,
+            digits = design.digits,
+            charset = if (design.charset.name == "LETTERS_AND_NUMBERS") "أحرف وأرقام" else "أرقام فقط",
+            moveStep = design.moveStep,
+            showUsername = design.showUsername,
+            usernameConfig = design.username.toPrintElement(),
+            titleConfig = design.title.toPrintElement(asLabel = false),
+            passwordConfig = design.password.toPrintElement(),
+            priceConfig = design.price.toPrintElement(asLabel = false),
+            profileConfig = CardElementConfig(
+                visible = design.profile.show,
+                showTitle = design.profile.text.isNotEmpty(),
+                titleText = design.profile.text.ifEmpty { "الباقة" },
+                xMm = design.profile.x,
+                yMm = design.profile.y,
+                fontSize = design.profile.fontSize,
+                isBold = design.profile.bold,
+                isItalic = design.profile.italic,
+                colorHex = design.profile.color,
+                alignment = "left"
+            ),
+            paymentConfig = design.payment.toPrintElement(asLabel = false),
+            serialConfig = design.serial.toPrintElement(),
+            posConfig = design.pos.toPrintElement(asLabel = false),
+            barcodeConfig = CardElementConfig(
+                visible = design.barcodeOn,
+                xMm = design.barcodeX,
+                yMm = design.barcodeY,
+                widthMm = design.barcodeWidth,
+                heightMm = design.barcodeHeight,
+                barcodeType = design.barcodeType
+            ),
+            logoUrl = design.logoUrl,
+            logoConfig = CardElementConfig(
+                visible = design.logoOn,
+                xMm = design.logoX,
+                yMm = design.logoY,
+                widthMm = design.logoWidth,
+                heightMm = design.logoHeight
             )
         )
     }
@@ -762,21 +773,260 @@ object CardPrintAndExportHelper {
         }
     }
 
-    /** Grid limits actually honoured by [drawHighFidelityCardPage]. */
-    const val MAX_COLUMNS = 10
-    const val MAX_ROWS = 30
+    /**
+     * Grid limits honoured by [drawHighFidelityCardPage] — the full range
+     * the design editor offers (was a silent 10x30 clamp that changed the
+     * printed card size versus the preview).
+     */
+    const val MAX_COLUMNS = CardPrintLayout.MAX_COLUMNS
+    const val MAX_ROWS = CardPrintLayout.MAX_ROWS
 
-    /** Cards that really fit on one sheet for [config] (same clamp the renderer uses). */
-    fun cardsPerPage(config: CardTemplateConfig): Int =
-        config.columns.coerceIn(1, MAX_COLUMNS) * config.rows.coerceIn(1, MAX_ROWS)
+    /** A4 page size in points for [config]'s orientation (PDF/preview). */
+    fun pageSizePt(config: CardTemplateConfig): Pair<Float, Float> =
+        if (config.pageOrientation.equals("landscape", ignoreCase = true)) {
+            CardPrintLayout.A4_HEIGHT_PT to CardPrintLayout.A4_WIDTH_PT
+        } else {
+            CardPrintLayout.A4_WIDTH_PT to CardPrintLayout.A4_HEIGHT_PT
+        }
+
+    /**
+     * The one layout resolution for [config] on a page of the given point
+     * size. Print, PDF and preview all draw from this; only the page size
+     * differs (printer printable area vs full A4).
+     */
+    fun layoutFor(
+        config: CardTemplateConfig,
+        pageWidthPt: Float = pageSizePt(config).first,
+        pageHeightPt: Float = pageSizePt(config).second
+    ): CardPrintLayout.Layout = CardPrintLayout.compute(
+        columns = config.columns,
+        rows = config.rows,
+        autoFit = config.autoFitA4,
+        cardWidthMm = config.cardWidthMm,
+        cardHeightMm = config.cardHeightMm,
+        pageMarginMm = config.pageMarginMm,
+        horizontalSpacingMm = config.horizontalMarginMm,
+        verticalSpacingMm = config.verticalMarginMm,
+        pageWidthPt = pageWidthPt,
+        pageHeightPt = pageHeightPt,
+        footerPt = if (config.pageNumberingEnabled) 20f else 6f
+    )
+
+    /**
+     * Layout for the printer described by [attributes]. Resolution (DPI) is
+     * intentionally not read: the print canvas is in points, so geometry
+     * and text size are identical at 150/300/600 dpi.
+     */
+    fun layoutForPrintAttributes(
+        config: CardTemplateConfig,
+        attributes: PrintAttributes
+    ): CardPrintLayout.Layout {
+        val media = attributes.mediaSize
+        val margins = attributes.minMargins
+        if (media == null) return layoutFor(config)
+        return CardPrintLayout.computeForPrinter(
+            columns = config.columns,
+            rows = config.rows,
+            autoFit = config.autoFitA4,
+            cardWidthMm = config.cardWidthMm,
+            cardHeightMm = config.cardHeightMm,
+            pageMarginMm = config.pageMarginMm,
+            horizontalSpacingMm = config.horizontalMarginMm,
+            verticalSpacingMm = config.verticalMarginMm,
+            mediaWidthMils = media.widthMils,
+            mediaHeightMils = media.heightMils,
+            marginLeftMils = margins?.leftMils ?: 0,
+            marginTopMils = margins?.topMils ?: 0,
+            marginRightMils = margins?.rightMils ?: 0,
+            marginBottomMils = margins?.bottomMils ?: 0,
+            footerPt = if (config.pageNumberingEnabled) 20f else 6f
+        )
+    }
+
+    /** Print attributes we request: A4 (per orientation), zero min margins
+     *  so the printable area matches the A4 preview/PDF as closely as the
+     *  printer allows. The user can still change paper in the dialog; the
+     *  layout then re-resolves from the chosen attributes. */
+    fun printAttributesFor(config: CardTemplateConfig): PrintAttributes {
+        val media = if (config.pageOrientation.equals("landscape", ignoreCase = true)) {
+            PrintAttributes.MediaSize.ISO_A4.asLandscape()
+        } else {
+            PrintAttributes.MediaSize.ISO_A4
+        }
+        return PrintAttributes.Builder()
+            .setMediaSize(media)
+            .setMinMargins(PrintAttributes.Margins(0, 0, 0, 0))
+            .build()
+    }
+
+    /** Cards that really go on one A4 sheet for [config] (pagination-aware). */
+    fun cardsPerPage(config: CardTemplateConfig): Int = layoutFor(config).cardsPerPage
 
     /** Sheets needed to print exactly [cardCount] cards with [config]. */
     fun pageCountFor(cardCount: Int, config: CardTemplateConfig): Int =
-        pageCountFor(cardCount, config.columns, config.rows)
+        layoutFor(config).pageCount(cardCount)
 
+    /**
+     * Grid-only estimate kept for existing callers. Prefer
+     * [pageCountFor] with the full config: for fixed-size cards the real
+     * sheet capacity can be smaller than columns*rows.
+     */
     fun pageCountFor(cardCount: Int, columns: Int, rows: Int): Int {
         val perPage = columns.coerceIn(1, MAX_COLUMNS) * rows.coerceIn(1, MAX_ROWS)
         return ((cardCount.coerceAtLeast(0) + perPage - 1) / perPage).coerceAtLeast(1)
+    }
+
+    /** Human-readable, explicit layout warnings (never silent clipping). */
+    fun layoutWarningMessages(layout: CardPrintLayout.Layout): List<String> =
+        layout.warnings.map { warning ->
+            when (warning) {
+                CardPrintLayout.LayoutWarning.GRID_CLAMPED ->
+                    "الشبكة المطلوبة (${layout.requestedColumns}×${layout.requestedRows}) تتجاوز الحد المدعوم " +
+                        "${MAX_COLUMNS}×${MAX_ROWS}؛ ستُطبع بحد ${layout.columns}×${layout.rows}."
+                CardPrintLayout.LayoutWarning.GRID_PAGINATED ->
+                    "الشبكة المطلوبة (${layout.requestedColumns}×${layout.requestedRows}) لا تتسع في صفحة واحدة " +
+                        "بمقاس الكرت الثابت؛ ستُقسّم الكروت على صفحات إضافية (${layout.columns}×${layout.rows} في الصفحة) ولن يُقصّ أي كرت."
+                CardPrintLayout.LayoutWarning.CARD_SCALED_TO_FIT ->
+                    "مقاس الكرت أكبر من مساحة الطباعة في الصفحة؛ سيُصغّر تناسبياً حتى لا يُقصّ."
+                CardPrintLayout.LayoutWarning.MARGIN_REDUCED ->
+                    "هامش الصفحة كبير جداً لمقاس الورق؛ خُفّض تلقائياً حتى تتسع الكروت."
+                CardPrintLayout.LayoutWarning.SPACING_REDUCED ->
+                    "التباعد بين الكروت كبير جداً للشبكة المطلوبة؛ خُفّض تلقائياً حتى تتسع الكروت."
+            }
+        }
+
+    private fun warnLayoutIssues(layout: CardPrintLayout.Layout) {
+        layoutWarningMessages(layout).forEach { AppFeedback.warning(it, long = true) }
+    }
+
+    private data class CardAssets(val background: Bitmap?, val logo: Bitmap?)
+
+    /**
+     * Load background/logo once per job and warn explicitly when an enabled
+     * asset cannot be loaded — a missing background or logo must never just
+     * vanish from the printed card.
+     */
+    private fun loadAssets(
+        context: Context,
+        config: CardTemplateConfig,
+        customBgBitmap: Bitmap?,
+        warn: Boolean = true
+    ): CardAssets {
+        val bg = customBgBitmap ?: loadPresetBitmap(context, config.bgPreset, config.customBgPath)
+        val logo = loadLogoBitmap(context, config.logoUrl)
+        if (warn) {
+            if (config.backgroundEnabled && bg == null) {
+                AppFeedback.warning(
+                    "تعذر تحميل خلفية الكرت من التصميم؛ ستُطبع الكروت بدونها. تحقق من صورة الخلفية في التصميم.",
+                    long = true
+                )
+            }
+            if (config.logoConfig.visible && logo == null) {
+                AppFeedback.warning(
+                    "تعذر تحميل شعار الكرت من التصميم؛ سيظهر مكانه إطار فارغ. تحقق من صورة الشعار في التصميم.",
+                    long = true
+                )
+            }
+        }
+        return CardAssets(bg, logo)
+    }
+
+    /**
+     * WYSIWYG preview: renders sheet pages with the exact same
+     * [drawHighFidelityCardPage] + [layoutFor] the PDF/print paths use, at
+     * [scale] pixels per point. What this shows is what prints (on A4).
+     */
+    fun renderPreviewBitmaps(
+        context: Context,
+        config: CardTemplateConfig,
+        users: List<UserManagerUser>,
+        batch: GeneratedBatchRecord,
+        customBgBitmap: Bitmap? = null,
+        maxPages: Int = 3,
+        scale: Float = 2f
+    ): List<Bitmap> {
+        if (users.isEmpty()) return emptyList()
+        val assets = loadAssets(context, config, customBgBitmap, warn = false)
+        val layout = layoutFor(config)
+        val totalPages = layout.pageCount(users.size)
+        return (0 until minOf(totalPages, maxPages.coerceAtLeast(1))).map { page ->
+            val bmp = createBitmap(
+                (layout.pageWidthPt * scale).toInt().coerceAtLeast(1),
+                (layout.pageHeightPt * scale).toInt().coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888
+            )
+            val canvas = AndroidCanvas(bmp)
+            canvas.drawColor(AndroidColor.WHITE)
+            // drawHighFidelityCardPage scales layout points onto the canvas
+            // size, which already includes `scale` pixels per point.
+            drawHighFidelityCardPage(
+                canvas = canvas,
+                pageIndex = page,
+                totalPages = totalPages,
+                users = users,
+                config = config,
+                bgBitmap = assets.background,
+                batch = batch,
+                logoBitmap = assets.logo,
+                layout = layout
+            )
+            bmp
+        }
+    }
+
+    /**
+     * Single-card WYSIWYG preview for the design editor: same card renderer
+     * as print, with sample credentials so the barcode/QR shown is a real,
+     * scannable code (of the sample data), the logo sits at its printed
+     * left-anchored position, and the background is the printed one.
+     */
+    fun renderDesignPreviewBitmap(
+        context: Context,
+        design: Design,
+        widthPx: Int = 840
+    ): Bitmap {
+        val config = designToTemplateConfig(design)
+        val assets = loadAssets(context, config, null, warn = false)
+        val layout = layoutFor(config)
+        val cardAspect = (layout.designCardWidthMm / layout.designCardHeightMm)
+            .coerceIn(0.2f, 10f)
+        val heightPx = (widthPx / cardAspect).toInt().coerceAtLeast(1)
+        val bmp = createBitmap(widthPx.coerceAtLeast(1), heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = AndroidCanvas(bmp)
+        canvas.drawColor(AndroidColor.WHITE)
+        // Draw in design millimetres scaled to the bitmap: element positions
+        // and text point sizes scale exactly as they do on the printed card.
+        val pxPerMm = widthPx / layout.designCardWidthMm
+        canvas.scale(pxPerMm / CardPrintLayout.PT_PER_MM, pxPerMm / CardPrintLayout.PT_PER_MM)
+        val cardRect = AndroidRectF(
+            0f, 0f,
+            CardPrintLayout.mmToPt(layout.designCardWidthMm),
+            CardPrintLayout.mmToPt(layout.designCardHeightMm)
+        )
+        val sampleUser = UserManagerUser(
+            username = "1234567890",
+            password = "123456",
+            profile = design.profile.text.ifBlank { "الباقة" }
+        )
+        val sampleBatch = GeneratedBatchRecord(
+            batchId = "",
+            profileName = sampleUser.profile,
+            pricePerCard = design.price.text.filter { it.isDigit() }.toIntOrNull() ?: 0,
+            count = 1,
+            date = "",
+            prefix = ""
+        )
+        drawCard(
+            canvas = canvas,
+            cardRect = cardRect,
+            user = sampleUser,
+            batch = sampleBatch,
+            config = config,
+            bgBitmap = assets.background,
+            logoBitmap = assets.logo,
+            layout = layout
+        )
+        return bmp
     }
 
     /**
@@ -804,17 +1054,16 @@ object CardPrintAndExportHelper {
                 prefix = ""
             )
 
-            val bgBitmap = customBgBitmap ?: loadPresetBitmap(context, config.bgPreset, config.customBgPath)
-            val logoBitmap = loadLogoBitmap(context, config.logoUrl)
-
-            val isLandscape = config.pageOrientation.equals("landscape", ignoreCase = true)
-            val sheetW = if (isLandscape) 842 else 595
-            val sheetH = if (isLandscape) 595 else 842
+            val assets = loadAssets(context, config, customBgBitmap)
+            val layout = layoutFor(config)
+            warnLayoutIssues(layout)
 
             val pdfDocument = android.graphics.pdf.PdfDocument()
-            val totalPages = pageCountFor(realCards.size, config)
+            val totalPages = layout.pageCount(realCards.size)
             for (p in 0 until totalPages) {
-                val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(sheetW, sheetH, p + 1).create()
+                val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(
+                    layout.pageWidthPt.toInt(), layout.pageHeightPt.toInt(), p + 1
+                ).create()
                 val page = pdfDocument.startPage(pageInfo)
                 drawHighFidelityCardPage(
                     canvas = page.canvas,
@@ -822,9 +1071,10 @@ object CardPrintAndExportHelper {
                     totalPages = totalPages,
                     users = realCards,
                     config = config,
-                    bgBitmap = bgBitmap,
+                    bgBitmap = assets.background,
                     batch = curBatch,
-                    logoBitmap = logoBitmap
+                    logoBitmap = assets.logo,
+                    layout = layout
                 )
                 pdfDocument.finishPage(page)
             }
@@ -832,11 +1082,19 @@ object CardPrintAndExportHelper {
             val previewDir = File(context.cacheDir, "previews").apply { mkdirs() }
             val safeTemplateName = config.templateName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
             val cacheFile = File(previewDir, "preview_$safeTemplateName.pdf")
-            val fos = FileOutputStream(cacheFile)
-            pdfDocument.writeTo(fos)
-            fos.flush()
-            fos.close()
-            pdfDocument.close()
+            try {
+                FileOutputStream(cacheFile).use { fos ->
+                    pdfDocument.writeTo(fos)
+                    fos.flush()
+                }
+            } catch (e: Exception) {
+                // Never leave a truncated preview behind to be opened later
+                // as if it were the whole batch.
+                runCatching { cacheFile.delete() }
+                throw e
+            } finally {
+                pdfDocument.close()
+            }
 
             cacheFile
         } catch (e: Exception) {
@@ -946,7 +1204,9 @@ object CardPrintAndExportHelper {
             if (!downloadsDir.exists() && !downloadsDir.mkdirs()) {
                 throw java.io.IOException("تعذر إنشاء مجلد التنزيلات")
             }
-            val targetFile = File(downloadsDir, fileName)
+            // Basename only: a template/batch name must never traverse out
+            // of Downloads on the legacy direct-file path.
+            val targetFile = File(downloadsDir, File(fileName).name)
             FileOutputStream(targetFile).use(write)
             return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", targetFile)
         }
@@ -977,22 +1237,22 @@ object CardPrintAndExportHelper {
                 prefix = ""
             )
 
-            val bgBitmap = customBgBitmap ?: loadPresetBitmap(context, config.bgPreset, config.customBgPath)
-            val logoBitmap = loadLogoBitmap(context, config.logoUrl)
+            val assets = loadAssets(context, config, customBgBitmap)
+            val layout = layoutFor(config)
+            warnLayoutIssues(layout)
 
             // 1. Save PDF file to Downloads
             try {
-                val fileName = "NetCraft_${config.templateName}_${System.currentTimeMillis()}.pdf"
+                val safeTemplate = config.templateName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60)
+                val fileName = "NetCraft_${safeTemplate}_${System.currentTimeMillis()}.pdf"
 
                 val pdfDocument = android.graphics.pdf.PdfDocument()
-                val totalPages = pageCountFor(realCards.size, config)
-
-                val isLandscape = config.pageOrientation.equals("landscape", ignoreCase = true)
-                val sheetW = if (isLandscape) 842 else 595
-                val sheetH = if (isLandscape) 595 else 842
+                val totalPages = layout.pageCount(realCards.size)
 
                 for (p in 0 until totalPages) {
-                    val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(sheetW, sheetH, p + 1).create()
+                    val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(
+                        layout.pageWidthPt.toInt(), layout.pageHeightPt.toInt(), p + 1
+                    ).create()
                     val page = pdfDocument.startPage(pageInfo)
                     drawHighFidelityCardPage(
                         canvas = page.canvas,
@@ -1000,9 +1260,10 @@ object CardPrintAndExportHelper {
                         totalPages = totalPages,
                         users = realCards,
                         config = config,
-                        bgBitmap = bgBitmap,
+                        bgBitmap = assets.background,
                         batch = curBatch,
-                        logoBitmap = logoBitmap
+                        logoBitmap = assets.logo,
+                        layout = layout
                     )
                     pdfDocument.finishPage(page)
                 }
@@ -1018,11 +1279,114 @@ object CardPrintAndExportHelper {
                 AppFeedback.error("تعذر حفظ ملف PDF في التنزيلات.")
             }
 
-            // 2. Open native print manager
-            previewDesignInSystemPrint(context, config, bgBitmap, realCards, curBatch)
+            // 2. Open native print manager (assets/warnings already handled above)
+            previewDesignInSystemPrint(context, config, assets.background, realCards, curBatch, assets, warn = false)
         } catch (e: Exception) {
             OperationTelemetry.record(event = OperationTelemetry.Event.EXPORT_RESULT, operation = OperationTelemetry.Operation.EXPORT, outcome = OperationTelemetry.Outcome.FAILURE, errorClass = OperationTelemetry.classify(e))
             AppFeedback.error("فشل إنشاء ملف الطباعة.")
+        }
+    }
+
+    /**
+     * The one system-print adapter for card sheets. The layout is resolved
+     * in onLayout from the printer's actual media size and minimum margins,
+     * so page count and card placement always match the paper the user
+     * picked — and resolution/DPI never enters the geometry (points only).
+     * [users] is the already-filtered printable set (profile-linked cards
+     * only, per P0); this adapter prints exactly those, honouring the page
+     * range chosen in the dialog.
+     */
+    private fun cardPrintAdapter(
+        context: Context,
+        config: CardTemplateConfig,
+        users: List<UserManagerUser>,
+        batch: GeneratedBatchRecord,
+        assets: CardAssets,
+        documentName: String
+    ): PrintDocumentAdapter = object : PrintDocumentAdapter() {
+        private var mPdfDocument: PrintedPdfDocument? = null
+        private var layout: CardPrintLayout.Layout = layoutFor(config)
+        private var totalPages: Int = layout.pageCount(users.size)
+
+        override fun onLayout(
+            oldAttributes: PrintAttributes?,
+            newAttributes: PrintAttributes,
+            cancellationSignal: CancellationSignal?,
+            callback: LayoutResultCallback,
+            extras: Bundle?
+        ) {
+            if (cancellationSignal?.isCanceled == true) {
+                callback.onLayoutCancelled()
+                return
+            }
+            mPdfDocument?.close()
+            mPdfDocument = PrintedPdfDocument(context, newAttributes)
+            layout = layoutForPrintAttributes(config, newAttributes)
+            totalPages = layout.pageCount(users.size)
+            val info = PrintDocumentInfo.Builder(documentName)
+                .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                .setPageCount(totalPages)
+                .build()
+            callback.onLayoutFinished(info, true)
+        }
+
+        override fun onWrite(
+            pages: Array<out PageRange>,
+            destination: ParcelFileDescriptor,
+            cancellationSignal: CancellationSignal?,
+            callback: WriteResultCallback
+        ) {
+            val pdfDoc = mPdfDocument
+            if (pdfDoc == null) {
+                callback.onWriteFailed("تعذر إنشاء ملف الطباعة.")
+                return
+            }
+            try {
+                // Honour the page selection the user made in the print
+                // dialog — printing every sheet regardless silently prints
+                // cards the user asked not to print.
+                val requested = pages.filter { it.getStart() <= it.getEnd() }
+                    .flatMap { r -> (r.getStart()..minOf(r.getEnd(), totalPages - 1)).toList() }
+                    .filter { it in 0 until totalPages }
+                    .distinct()
+                    .sorted()
+                    .ifEmpty { (0 until totalPages).toList() }
+
+                for (pageNumber in requested) {
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback.onWriteCancelled()
+                        return
+                    }
+                    val page = pdfDoc.startPage(pageNumber)
+                    drawHighFidelityCardPage(
+                        canvas = page.canvas,
+                        pageIndex = pageNumber,
+                        totalPages = totalPages,
+                        users = users,
+                        config = config,
+                        bgBitmap = assets.background,
+                        batch = batch,
+                        logoBitmap = assets.logo,
+                        layout = layout
+                    )
+                    pdfDoc.finishPage(page)
+                }
+
+                FileOutputStream(destination.fileDescriptor).use { out ->
+                    pdfDoc.writeTo(out)
+                }
+                // Report exactly the pages written, not ALL_PAGES when the
+                // user selected a subset in the print dialog.
+                callback.onWriteFinished(
+                    requested.map { PageRange(it, it) }.toTypedArray()
+                )
+            } catch (e: Exception) {
+                OperationTelemetry.record(event = OperationTelemetry.Event.EXPORT_RESULT, operation = OperationTelemetry.Operation.EXPORT, outcome = OperationTelemetry.Outcome.FAILURE, errorClass = OperationTelemetry.classify(e))
+                callback.onWriteFailed("تعذر إنشاء ملف الطباعة.")
+            } finally {
+                pdfDoc.close()
+                mPdfDocument = null
+            }
         }
     }
 
@@ -1036,6 +1400,18 @@ object CardPrintAndExportHelper {
         users: List<UserManagerUser>,
         batch: GeneratedBatchRecord
     ) {
+        previewDesignInSystemPrint(context, config, customBgBitmap, users, batch, null, warn = true)
+    }
+
+    private fun previewDesignInSystemPrint(
+        context: Context,
+        config: CardTemplateConfig,
+        customBgBitmap: Bitmap?,
+        users: List<UserManagerUser>,
+        batch: GeneratedBatchRecord,
+        preloadedAssets: CardAssets?,
+        warn: Boolean
+    ) {
         if (users.isEmpty()) {
             AppFeedback.info("لا توجد كروت فعلية لمعاينتها", long = true)
             return
@@ -1045,86 +1421,16 @@ object CardPrintAndExportHelper {
             AppFeedback.info("خدمة الطباعة غير متوفرة في هذا الجهاز!", long = true)
             return
         }
-
-        val bgBitmap = customBgBitmap ?: loadPresetBitmap(context, config.bgPreset, config.customBgPath)
-        val logoBitmap = loadLogoBitmap(context, config.logoUrl)
-        val totalPages = pageCountFor(users.size, config)
-
-        val printAdapter = object : PrintDocumentAdapter() {
-            private var mPdfDocument: PrintedPdfDocument? = null
-
-            override fun onLayout(
-                oldAttributes: PrintAttributes?,
-                newAttributes: PrintAttributes,
-                cancellationSignal: CancellationSignal?,
-                callback: LayoutResultCallback,
-                extras: Bundle?
-            ) {
-                mPdfDocument = PrintedPdfDocument(context, newAttributes)
-                if (cancellationSignal?.isCanceled == true) {
-                    callback.onLayoutCancelled()
-                    return
-                }
-
-                val info = PrintDocumentInfo.Builder("NetCraft_Preview_${config.templateName}.pdf")
-                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                    .setPageCount(totalPages)
-                    .build()
-                callback.onLayoutFinished(info, true)
-            }
-
-            override fun onWrite(
-                pages: Array<out PageRange>,
-                destination: ParcelFileDescriptor,
-                cancellationSignal: CancellationSignal?,
-                callback: WriteResultCallback
-            ) {
-                val pdfDoc = mPdfDocument ?: return
-                try {
-                    // Honour the page selection the user made in the print
-                    // dialog — printing every sheet regardless silently prints
-                    // cards the user asked not to print.
-                    val requested = pages.filter { it.getStart() <= it.getEnd() }
-                        .flatMap { r -> (r.getStart()..minOf(r.getEnd(), totalPages - 1)).toList() }
-                        .filter { it in 0 until totalPages }
-                        .distinct()
-                        .sorted()
-                        .ifEmpty { (0 until totalPages).toList() }
-
-                    for (pageNumber in requested) {
-                        if (cancellationSignal?.isCanceled == true) {
-                            callback.onWriteCancelled()
-                            return
-                        }
-                        val page = pdfDoc.startPage(pageNumber)
-                        drawHighFidelityCardPage(
-                            canvas = page.canvas,
-                            pageIndex = pageNumber,
-                            totalPages = totalPages,
-                            users = users,
-                            config = config,
-                            bgBitmap = bgBitmap,
-                            batch = batch,
-                            logoBitmap = logoBitmap
-                        )
-                        pdfDoc.finishPage(page)
-                    }
-
-                    FileOutputStream(destination.fileDescriptor).use { out ->
-                        pdfDoc.writeTo(out)
-                    }
-                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-                } catch (e: Exception) {
-                    OperationTelemetry.record(event = OperationTelemetry.Event.EXPORT_RESULT, operation = OperationTelemetry.Operation.EXPORT, outcome = OperationTelemetry.Outcome.FAILURE, errorClass = OperationTelemetry.classify(e))
-                    callback.onWriteFailed("تعذر إنشاء ملف الطباعة.")
-                } finally {
-                    pdfDoc.close()
-                    mPdfDocument = null
-                }
-            }
-        }
-
-        printManager.print("NetCraft - معاينة تصميم ${config.templateName}", printAdapter, null)
+        val assets = preloadedAssets ?: loadAssets(context, config, customBgBitmap, warn)
+        if (warn) warnLayoutIssues(layoutFor(config))
+        printManager.print(
+            "NetCraft - معاينة تصميم ${config.templateName}",
+            cardPrintAdapter(
+                context, config, users, batch, assets,
+                "NetCraft_Preview_${config.templateName}.pdf"
+            ),
+            printAttributesFor(config)
+        )
     }
 
     /**
@@ -1162,7 +1468,8 @@ object CardPrintAndExportHelper {
     }
 
     /**
-     * Direct print of real generated batch
+     * Direct print of real generated batch. [users] must already be the
+     * printable set (profile-linked only, per P0); exactly those print.
      */
     fun printVoucherBatchDirectly(
         context: Context,
@@ -1171,96 +1478,34 @@ object CardPrintAndExportHelper {
         config: CardTemplateConfig,
         customBgBitmap: Bitmap? = null
     ) {
+        if (users.isEmpty()) {
+            AppFeedback.info("لا توجد كروت فعلية للطباعة", long = true)
+            return
+        }
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager == null) {
             AppFeedback.info("خدمة الطباعة غير متوفرة في هذا الجهاز!", long = true)
             return
         }
-
-        val totalPages = pageCountFor(users.size, config)
-        val bgBitmap = customBgBitmap ?: loadPresetBitmap(context, config.bgPreset, config.customBgPath)
-        val logoBitmap = loadLogoBitmap(context, config.logoUrl)
-
-        val printAdapter = object : PrintDocumentAdapter() {
-            private var mPdfDocument: PrintedPdfDocument? = null
-
-            override fun onLayout(
-                oldAttributes: PrintAttributes?,
-                newAttributes: PrintAttributes,
-                cancellationSignal: CancellationSignal?,
-                callback: LayoutResultCallback,
-                extras: Bundle?
-            ) {
-                mPdfDocument = PrintedPdfDocument(context, newAttributes)
-                if (cancellationSignal?.isCanceled == true) {
-                    callback.onLayoutCancelled()
-                    return
-                }
-
-                val info = PrintDocumentInfo.Builder("NetCraft_TK_${batch.batchId}.pdf")
-                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                    .setPageCount(totalPages)
-                    .build()
-                callback.onLayoutFinished(info, true)
-            }
-
-            override fun onWrite(
-                pages: Array<out PageRange>,
-                destination: ParcelFileDescriptor,
-                cancellationSignal: CancellationSignal?,
-                callback: WriteResultCallback
-            ) {
-                val pdfDoc = mPdfDocument ?: return
-                try {
-                    // Honour the page selection the user made in the print
-                    // dialog — printing every sheet regardless silently prints
-                    // cards the user asked not to print.
-                    val requested = pages.filter { it.getStart() <= it.getEnd() }
-                        .flatMap { r -> (r.getStart()..minOf(r.getEnd(), totalPages - 1)).toList() }
-                        .filter { it in 0 until totalPages }
-                        .distinct()
-                        .sorted()
-                        .ifEmpty { (0 until totalPages).toList() }
-
-                    for (pageNumber in requested) {
-                        if (cancellationSignal?.isCanceled == true) {
-                            callback.onWriteCancelled()
-                            return
-                        }
-
-                        val page = pdfDoc.startPage(pageNumber)
-                        drawHighFidelityCardPage(
-                            canvas = page.canvas,
-                            pageIndex = pageNumber,
-                            totalPages = totalPages,
-                            users = users,
-                            config = config,
-                            bgBitmap = bgBitmap,
-                            batch = batch,
-                            logoBitmap = logoBitmap
-                        )
-                        pdfDoc.finishPage(page)
-                    }
-
-                    FileOutputStream(destination.fileDescriptor).use { out ->
-                        pdfDoc.writeTo(out)
-                    }
-                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-                } catch (e: Exception) {
-                    OperationTelemetry.record(event = OperationTelemetry.Event.EXPORT_RESULT, operation = OperationTelemetry.Operation.EXPORT, outcome = OperationTelemetry.Outcome.FAILURE, errorClass = OperationTelemetry.classify(e))
-                    callback.onWriteFailed("تعذر إنشاء ملف الطباعة.")
-                } finally {
-                    pdfDoc.close()
-                    mPdfDocument = null
-                }
-            }
-        }
-
-        printManager.print("NetCraft - كروت ${batch.batchId}", printAdapter, null)
+        val assets = loadAssets(context, config, customBgBitmap)
+        warnLayoutIssues(layoutFor(config))
+        printManager.print(
+            "NetCraft - كروت ${batch.batchId}",
+            cardPrintAdapter(context, config, users, batch, assets, "NetCraft_TK_${batch.batchId}.pdf"),
+            printAttributesFor(config)
+        )
     }
 
+    private val pdfExportInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /**
-     * Save Cards Batch to PDF file and share
+     * Save Cards Batch to PDF file and share.
+     *
+     * Rendering runs on a background thread: a 5000-card batch is ~100 A4
+     * pages of canvas work and froze the UI (ANR risk) when done inline in
+     * the click handler. [onComplete] is therefore invoked on that
+     * background thread. A second export while one is running is refused
+     * instead of producing two files / two share sheets.
      */
     fun saveBatchAsPdf(
         context: Context,
@@ -1270,20 +1515,47 @@ object CardPrintAndExportHelper {
         customBgBitmap: Bitmap? = null,
         onComplete: (Uri?) -> Unit = {}
     ) {
+        if (!pdfExportInProgress.compareAndSet(false, true)) {
+            AppFeedback.info("يوجد تصدير PDF قيد التنفيذ؛ انتظر اكتماله أولاً", long = true)
+            onComplete(null)
+            return
+        }
+        val appContext = context.applicationContext
+        Thread {
+            try {
+                saveBatchAsPdfBlocking(appContext, batch, users, config, customBgBitmap, onComplete)
+            } finally {
+                pdfExportInProgress.set(false)
+            }
+        }.apply { name = "card-pdf-export"; isDaemon = true }.start()
+    }
+
+    private fun saveBatchAsPdfBlocking(
+        context: Context,
+        batch: GeneratedBatchRecord,
+        users: List<UserManagerUser>,
+        config: CardTemplateConfig,
+        customBgBitmap: Bitmap? = null,
+        onComplete: (Uri?) -> Unit = {}
+    ) {
         try {
-            val totalPages = pageCountFor(users.size, config)
-            val bgBitmap = customBgBitmap ?: loadPresetBitmap(context, config.bgPreset, config.customBgPath)
-            val logoBitmap = loadLogoBitmap(context, config.logoUrl)
+            if (users.isEmpty()) {
+                AppFeedback.info("لا توجد كروت فعلية للتصدير", long = true)
+                onComplete(null)
+                return
+            }
+            val assets = loadAssets(context, config, customBgBitmap)
+            val layout = layoutFor(config)
+            warnLayoutIssues(layout)
+            val totalPages = layout.pageCount(users.size)
 
-            val isLandscape = config.pageOrientation.equals("landscape", ignoreCase = true)
-            val sheetW = if (isLandscape) 842 else 595
-            val sheetH = if (isLandscape) 595 else 842
-
-            // Standard ISO A4 @ 72 DPI (595 x 842 or 842 x 595 points)
+            // Standard ISO A4 in points (595 x 842 or 842 x 595)
             val pdfDoc = PdfDocument()
 
             for (pageNumber in 0 until totalPages) {
-                val pageInfo = PdfDocument.PageInfo.Builder(sheetW, sheetH, pageNumber + 1).create()
+                val pageInfo = PdfDocument.PageInfo.Builder(
+                    layout.pageWidthPt.toInt(), layout.pageHeightPt.toInt(), pageNumber + 1
+                ).create()
                 val page = pdfDoc.startPage(pageInfo)
 
                 drawHighFidelityCardPage(
@@ -1292,9 +1564,10 @@ object CardPrintAndExportHelper {
                     totalPages = totalPages,
                     users = users,
                     config = config,
-                    bgBitmap = bgBitmap,
+                    bgBitmap = assets.background,
                     batch = batch,
-                    logoBitmap = logoBitmap
+                    logoBitmap = assets.logo,
+                    layout = layout
                 )
 
                 pdfDoc.finishPage(page)
@@ -1338,6 +1611,10 @@ object CardPrintAndExportHelper {
         posName: String = "المركز الرئيسي"
     ): File? {
         try {
+            if (users.isEmpty()) {
+                AppFeedback.info("لا توجد كروت فعلية للتصدير", long = true)
+                return null
+            }
             val fileName = "NetCraft_TK_${batch.batchId}_${System.currentTimeMillis()}.csv"
             val exportDir = File(context.cacheDir, "exports")
             if (!exportDir.exists()) exportDir.mkdirs()
@@ -1402,30 +1679,54 @@ object CardPrintAndExportHelper {
             res = "'$res"
         }
         res = res.replace("\"", "\"\"")
-        if (res.contains(",") || res.contains("\n") || res.contains("\"")) {
+        if (res.contains(",") || res.contains("\n") || res.contains("\r") || res.contains("\"")) {
             res = "\"$res\""
         }
         return res
     }
 
-    private fun loadPresetBitmap(context: Context, bgPreset: String, customBgPath: String?): Bitmap? {
-        if (bgPreset == "custom" && !customBgPath.isNullOrEmpty()) {
-            return try {
-                val file = File(customBgPath)
-                if (file.exists()) {
-                    BitmapFactory.decodeFile(customBgPath)
-                } else null
-            } catch (_: Exception) {
-                null
+    /**
+     * Decode a local image reference in any form the app stores: plain file
+     * path, file:// URI, or content:// URI (image picker). Remote http(s)
+     * references are NOT fetched here — printing must not silently depend on
+     * the network; callers warn explicitly when an enabled asset is missing.
+     */
+    // Tiny decode cache: editor previews re-render on every slider change
+    // and must not re-decode the background/logo each time.
+    private val bitmapCache = LinkedHashMap<String, Bitmap?>()
+
+    @Synchronized
+    private fun loadLocalBitmap(context: Context, reference: String?): Bitmap? {
+        if (reference.isNullOrBlank()) return null
+        if (bitmapCache.containsKey(reference)) return bitmapCache[reference]
+        val decoded = try {
+            val uri = reference.toUri()
+            when (uri.scheme?.lowercase()) {
+                "file" -> uri.path?.let { BitmapFactory.decodeFile(it) }
+                "content" -> context.contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input)
+                }
+                null -> BitmapFactory.decodeFile(reference)
+                else -> null
             }
+        } catch (_: Exception) {
+            null
         }
+        bitmapCache[reference] = decoded
+        while (bitmapCache.size > 4) bitmapCache.remove(bitmapCache.keys.first())
+        return decoded
+    }
+
+    private fun loadPresetBitmap(context: Context, bgPreset: String, customBgPath: String?): Bitmap? {
+        // A stored custom background always wins over a preset name, whatever
+        // scheme it was saved with (file/content/plain path).
+        loadLocalBitmap(context, customBgPath)?.let { return it }
+        if (bgPreset == "custom" || bgPreset == "none") return null
         val resId = when (bgPreset) {
             "bg_card_200" -> R.drawable.bg_card_200
             "bg_card_500" -> R.drawable.bg_card_500
-            "none" -> 0
             else -> R.drawable.bg_card_100
         }
-        if (resId == 0) return null
         return try {
             val opts = BitmapFactory.Options().apply {
                 inScaled = false
@@ -1436,29 +1737,24 @@ object CardPrintAndExportHelper {
         }
     }
 
-    /**
-     * Loads the card logo from a file path or a content URI.
-     * Returns null when the logo is missing or unreadable.
-     */
-    private fun loadLogoBitmap(context: Context, url: String?): Bitmap? {
-        if (url.isNullOrBlank()) return null
-        return try {
-            val uri = url.toUri()
-            when (uri.scheme) {
-                "file" -> BitmapFactory.decodeFile(uri.path)
-                "content" -> context.contentResolver.openInputStream(uri)?.use { input ->
-                    BitmapFactory.decodeStream(input)
-                }
-                null -> BitmapFactory.decodeFile(url)
-                else -> null
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    /** Loads the card logo from a file path, file:// or content:// URI. */
+    private fun loadLogoBitmap(context: Context, url: String?): Bitmap? =
+        loadLocalBitmap(context, url)
 
     /**
-     * Render an entire A4 page with high fidelity cards and configured elements
+     * Render one sheet of cards. This is the ONLY card-sheet renderer:
+     * system print, PDF export and previews all call it with a layout from
+     * [layoutFor]/[layoutForPrintAttributes], so they cannot diverge.
+     *
+     * The canvas is scaled from layout points to the canvas size, which
+     * absorbs the small difference between the requested page size and a
+     * printer's printable area without changing pagination or text size
+     * (points in, points out — DPI never enters).
+     *
+     * `users` is the whole printable set (profile-linked only, per P0);
+     * each page draws only its own slice so the printed total equals the
+     * generated count exactly (no repeats, no padding, no clipped extras:
+     * fixed-size grids paginate via the layout).
      */
     fun drawHighFidelityCardPage(
         canvas: AndroidCanvas,
@@ -1468,117 +1764,122 @@ object CardPrintAndExportHelper {
         config: CardTemplateConfig,
         bgBitmap: Bitmap?,
         batch: GeneratedBatchRecord,
-        logoBitmap: Bitmap? = null
+        logoBitmap: Bitmap? = null,
+        layout: CardPrintLayout.Layout = layoutFor(
+            config,
+            canvas.width.toFloat().coerceAtLeast(1f),
+            canvas.height.toFloat().coerceAtLeast(1f)
+        )
     ) {
-        val pageWidth = canvas.width.toFloat()
-        val pageHeight = canvas.height.toFloat()
+        val startIndex = pageIndex * layout.cardsPerPage
+        if (startIndex >= users.size || pageIndex < 0) return
+        val endIndex = minOf(startIndex + layout.cardsPerPage, users.size)
 
-        // Page Margins in points
-        val marginX = (config.pageMarginMm * 2.83465f).coerceAtLeast(6f)
-        val marginY = (config.pageMarginMm * 2.83465f).coerceAtLeast(6f)
-        val footerSpace = if (config.pageNumberingEnabled) 20f else 6f
-
-        val printableW = pageWidth - (marginX * 2)
-        val printableH = pageHeight - (marginY * 2) - footerSpace
-
-        val cols = config.columns.coerceIn(1, MAX_COLUMNS)
-        val rows = config.rows.coerceIn(1, MAX_ROWS)
-        val cardsPerPage = cols * rows
-
-        val hSpacing = config.horizontalMarginMm * 2.83465f // Convert mm to pt
-        val vSpacing = config.verticalMarginMm * 2.83465f
-
-        val totalHSpacing = (cols - 1) * hSpacing
-        val totalVSpacing = (rows - 1) * vSpacing
-
-        val cardW = if (config.autoFitA4) {
-            (printableW - totalHSpacing) / cols
-        } else {
-            config.cardWidthMm * 2.83465f
-        }
-
-        val cardH = if (config.autoFitA4) {
-            (printableH - totalVSpacing) / rows
-        } else {
-            config.cardHeightMm * 2.83465f
-        }
-
-        // `users` is always the whole batch; each page draws only its own slice so
-        // the printed total equals the generated count exactly (no repeats, no padding).
-        val startIndex = pageIndex * cardsPerPage
-        if (startIndex >= users.size) return
-        val endIndex = Math.min(startIndex + cardsPerPage, users.size)
-        var cardIdx = startIndex
-
-        // Border Paint
-        val borderPaint = AndroidPaint().apply {
-            isAntiAlias = true
-            style = AndroidPaint.Style.STROKE
-            strokeWidth = (config.borderSizeMm * 2.83f).coerceAtLeast(0.5f)
-            color = parseColorSafe(config.borderColorHex, AndroidColor.BLACK)
-        }
-
-        // Draw Cards
-        for (r in 0 until rows) {
-            for (c in 0 until cols) {
-                if (cardIdx >= endIndex) break
-                val user = users[cardIdx]
-
-                val left = marginX + (c * (cardW + hSpacing))
-                val top = marginY + (r * (cardH + vSpacing))
-                val right = left + cardW
-                val bottom = top + cardH
-                val cardRect = AndroidRectF(left, top, right, bottom)
-
-                // 1. Draw Background
-                if (config.backgroundEnabled) {
-                    if (bgBitmap != null) {
-                        val bitmapPaint = AndroidPaint().apply {
-                            isAntiAlias = true
-                            isFilterBitmap = true
-                            isDither = true
-                        }
-                        val src = AndroidRect(0, 0, bgBitmap.width, bgBitmap.height)
-                        canvas.drawBitmap(bgBitmap, src, cardRect, bitmapPaint)
-                    } else {
-                        // Draw default crisp blue/white classic voucher
-                        drawDefaultVoucherGraphic(canvas, cardRect, config)
-                    }
-                } else {
-                    // Clean solid white card
-                    val whitePaint = AndroidPaint().apply {
-                        isAntiAlias = true
-                        style = AndroidPaint.Style.FILL
-                        color = AndroidColor.WHITE
-                    }
-                    canvas.drawRoundRect(cardRect, 3f, 3f, whitePaint)
-                }
-
-                // 2. Draw Border if enabled
-                if (config.borderEnabled) {
-                    canvas.drawRoundRect(cardRect, 3f, 3f, borderPaint)
-                }
-
-                // 3. Draw All Independent Configured Elements
-                drawCardElements(canvas, cardRect, user, batch, config, logoBitmap)
-
-                cardIdx++
+        val saveCount = canvas.save()
+        try {
+            if (canvas.width > 0 && canvas.height > 0) {
+                canvas.scale(
+                    canvas.width / layout.pageWidthPt,
+                    canvas.height / layout.pageHeightPt
+                )
             }
+            for (slot in 0 until endIndex - startIndex) {
+                val rect = layout.cardRect(slot)
+                drawCard(
+                    canvas = canvas,
+                    cardRect = AndroidRectF(rect.left, rect.top, rect.right, rect.bottom),
+                    user = users[startIndex + slot],
+                    batch = batch,
+                    config = config,
+                    bgBitmap = bgBitmap,
+                    logoBitmap = logoBitmap,
+                    layout = layout
+                )
+            }
+
+            // Page numbering is page-level metadata and remains in the footer.
+            if (config.pageNumberingEnabled) {
+                val numPaint = AndroidPaint().apply {
+                    isAntiAlias = true
+                    textAlign = AndroidPaint.Align.RIGHT
+                    textSize = CardPrintLayout.printTextSizePt(8f)
+                    color = ("#64748B").toColorInt()
+                }
+                val numText = config.pageNumberingText
+                    .replace("{page}", "${pageIndex + 1}")
+                    .replace("{total}", "$totalPages")
+                    .ifEmpty { "${pageIndex + 1}/$totalPages" }
+                canvas.drawText(
+                    numText,
+                    layout.pageWidthPt - layout.originXPt,
+                    layout.pageHeightPt - 8f,
+                    numPaint
+                )
+            }
+        } finally {
+            canvas.restoreToCount(saveCount)
+        }
+    }
+
+    /**
+     * Draw a single card (background, elements, border) inside [cardRect]
+     * in layout points. Shared by the sheet renderer and the design-editor
+     * preview bitmap. Elements are clipped to the card, exactly as the
+     * preview clips them, so overflow looks the same before printing.
+     */
+    private fun drawCard(
+        canvas: AndroidCanvas,
+        cardRect: AndroidRectF,
+        user: UserManagerUser,
+        batch: GeneratedBatchRecord,
+        config: CardTemplateConfig,
+        bgBitmap: Bitmap?,
+        logoBitmap: Bitmap?,
+        layout: CardPrintLayout.Layout
+    ) {
+        val saveCount = canvas.save()
+        try {
+            canvas.clipRect(cardRect)
+            // 1. Background
+            if (config.backgroundEnabled && bgBitmap != null) {
+                val bitmapPaint = AndroidPaint().apply {
+                    isAntiAlias = true
+                    isFilterBitmap = true
+                    isDither = true
+                }
+                val src = AndroidRect(0, 0, bgBitmap.width, bgBitmap.height)
+                canvas.drawBitmap(bgBitmap, src, cardRect, bitmapPaint)
+            } else if (config.backgroundEnabled && config.bgPreset !in listOf("custom", "none")) {
+                // Built-in preset artwork could not be decoded: fall back to
+                // the default voucher graphic (loadAssets already warned).
+                drawDefaultVoucherGraphic(canvas, cardRect, config)
+            } else {
+                // Background disabled, or a custom background that failed to
+                // load (already warned explicitly): clean white card, never a
+                // silently substituted design.
+                val whitePaint = AndroidPaint().apply {
+                    isAntiAlias = true
+                    style = AndroidPaint.Style.FILL
+                    color = AndroidColor.WHITE
+                }
+                canvas.drawRect(cardRect, whitePaint)
+            }
+
+            // 2. All configured elements (real data, real barcode/QR)
+            drawCardElements(canvas, cardRect, user, batch, config, logoBitmap, layout)
+        } finally {
+            canvas.restoreToCount(saveCount)
         }
 
-        // Page numbering is page-level metadata and remains in the footer.
-        if (config.pageNumberingEnabled) {
-            val numPaint = AndroidPaint().apply {
+        // 3. Border last, unclipped, so its stroke is fully visible.
+        if (config.borderEnabled) {
+            val borderPaint = AndroidPaint().apply {
                 isAntiAlias = true
-                textAlign = AndroidPaint.Align.RIGHT
-                textSize = 8f
-                color = ("#64748B").toColorInt()
+                style = AndroidPaint.Style.STROKE
+                strokeWidth = CardPrintLayout.mmToPt(config.borderSizeMm).coerceAtLeast(0.5f)
+                color = parseColorSafe(config.borderColorHex, AndroidColor.BLACK)
             }
-            val numText = config.pageNumberingText
-                .replace("{page}", "${pageIndex + 1}")
-                .replace("{total}", "$totalPages")
-                .ifEmpty { "${pageIndex + 1}/$totalPages" }
-            canvas.drawText(numText, pageWidth - marginX, pageHeight - 8f, numPaint)
+            canvas.drawRect(cardRect, borderPaint)
         }
     }
 
@@ -1633,48 +1934,50 @@ object CardPrintAndExportHelper {
         user: UserManagerUser,
         batch: GeneratedBatchRecord,
         config: CardTemplateConfig,
-        logoBitmap: Bitmap? = null
+        logoBitmap: Bitmap? = null,
+        layout: CardPrintLayout.Layout
     ) {
-        val cardW = cardRect.width()
-        val cardH = cardRect.height()
-
-        val isLandscape = config.pageOrientation.equals("landscape", ignoreCase = true)
-        val a4W = if (isLandscape) 297f else 210f
-        val a4H = if (isLandscape) 210f else 297f
-
-        val cardWidthMm = if (config.autoFitA4) {
-            val usableW = a4W - (config.pageMarginMm * 2) - (config.horizontalMarginMm * (config.columns - 1))
-            (usableW / config.columns.coerceAtLeast(1)).coerceAtLeast(10f)
-        } else config.cardWidthMm
-
-        val cardHeightMm = if (config.autoFitA4) {
-            val usableH = a4H - (config.pageMarginMm * 2) - (config.verticalMarginMm * (config.rows - 1))
-            (usableH / config.rows.coerceAtLeast(1)).coerceAtLeast(10f)
-        } else config.cardHeightMm
-
-        val scaleX = cardW / cardWidthMm
-        val scaleY = cardH / cardHeightMm
+        // Element coordinates are design millimetres; the layout says which
+        // physical card size they refer to, so positions scale exactly with
+        // the card (including the scaled-to-fit case) at any printer DPI.
+        val scaleX = cardRect.width() / layout.designCardWidthMm
+        val scaleY = cardRect.height() / layout.designCardHeightMm
 
         // Design editor positions X from the card's left edge. Match that contract
         // in exports rather than interpreting it as a right-edge offset.
         // `elem.titleText` is the element's LABEL (drawn on the line above the
         // value) while `displayText` is the actual data of this card.
+        // Shrink (never grow) text so a long value — a 30-char username, a
+        // long Arabic profile/network name — fits inside the card instead
+        // of being silently clipped by the card clip rect. Floor 4pt keeps
+        // it legible; anything still wider is a design error the preview
+        // shows identically.
+        fun fitTextSize(paint: AndroidPaint, text: String, maxWidthPt: Float) {
+            if (text.isEmpty() || maxWidthPt <= 0f) return
+            val measured = paint.measureText(text)
+            if (measured > maxWidthPt) {
+                paint.textSize = (paint.textSize * maxWidthPt / measured).coerceAtLeast(4f)
+            }
+        }
+
         fun drawTextItem(elem: CardElementConfig, displayText: String) {
             if (!elem.visible || displayText.isEmpty()) return
             val paint = AndroidPaint().apply {
                 isAntiAlias = true
                 textAlign = AndroidPaint.Align.LEFT
-                textSize = elem.fontSize.coerceIn(5f, 26f)
+                textSize = CardPrintLayout.printTextSizePt(elem.fontSize)
                 color = parseColorSafe(elem.colorHex, ("#0F172A").toColorInt())
                 isFakeBoldText = elem.isBold
+                if (elem.isItalic) textSkewX = -0.25f
             }
             val posX = cardRect.left + (elem.xMm * scaleX)
+            fitTextSize(paint, displayText, cardRect.right - 2f - posX)
             val textTop = cardRect.top + (elem.yMm * scaleY)
             if (elem.showTitle && elem.titleText.isNotEmpty()) {
                 val titlePaint = AndroidPaint().apply {
                     isAntiAlias = true
                     textAlign = paint.textAlign
-                    textSize = (elem.fontSize * 0.7f).coerceIn(5f, 12f)
+                    textSize = CardPrintLayout.printTextSizePt(elem.fontSize * 0.7f)
                     color = parseColorSafe(elem.colorHex, AndroidColor.DKGRAY)
                 }
                 val labelBaseline = textTop - titlePaint.fontMetrics.descent - titlePaint.textSize * 0.15f
@@ -1689,9 +1992,10 @@ object CardPrintAndExportHelper {
             val uPaint = AndroidPaint().apply {
                 isAntiAlias = true
                 textAlign = AndroidPaint.Align.LEFT
-                textSize = uCfg.fontSize.coerceIn(6f, 24f)
+                textSize = CardPrintLayout.printTextSizePt(uCfg.fontSize)
                 color = parseColorSafe(uCfg.colorHex, ("#0F172A").toColorInt())
                 isFakeBoldText = uCfg.isBold
+                if (uCfg.isItalic) textSkewX = -0.25f
             }
             val posX = cardRect.left + (uCfg.xMm * scaleX)
             val textTop = cardRect.top + (uCfg.yMm * scaleY)
@@ -1700,14 +2004,15 @@ object CardPrintAndExportHelper {
                 val titlePaint = AndroidPaint().apply {
                     isAntiAlias = true
                     textAlign = uPaint.textAlign
-                    textSize = (uCfg.fontSize * 0.65f).coerceIn(5f, 12f)
+                    textSize = CardPrintLayout.printTextSizePt(uCfg.fontSize * 0.65f)
                     color = parseColorSafe(uCfg.colorHex, AndroidColor.DKGRAY)
                 }
                 val labelBaseline = textTop - titlePaint.fontMetrics.descent - titlePaint.textSize * 0.15f
                 canvas.drawText(uCfg.titleText, posX, labelBaseline, titlePaint)
             }
 
-            // Real user username code
+            // Real user username code (shrunk to fit, never clipped)
+            fitTextSize(uPaint, user.username, cardRect.right - 2f - posX)
             canvas.drawText(user.username, posX, textTop - uPaint.fontMetrics.ascent, uPaint)
         }
 
@@ -1716,9 +2021,11 @@ object CardPrintAndExportHelper {
             drawTextItem(config.titleConfig, config.titleConfig.titleText)
         }
 
-        // 3. Password
+        // 3. Password. An empty password is printed as such — never as the
+        // username, which would hand the customer a credential that does
+        // not log in (User=Pass cards carry password == username already).
         if (config.passwordConfig.visible) {
-            val pText = if (user.password.isNotEmpty()) user.password else user.username
+            val pText = if (user.password.isNotEmpty()) user.password else "بدون كلمة سر"
             drawTextItem(config.passwordConfig, pText)
         }
 
@@ -1726,7 +2033,7 @@ object CardPrintAndExportHelper {
         // only used when the batch carries no price at all.
         if (config.priceConfig.visible) {
             val prText = when {
-                batch.pricePerCard > 0 -> "${batch.pricePerCard} ر.ي"
+                batch.pricePerCard > 0 -> CardPrintLayout.formatPrice(batch.pricePerCard)
                 config.priceConfig.titleText.isNotEmpty() -> config.priceConfig.titleText
                 else -> ""
             }
@@ -1829,7 +2136,7 @@ object CardPrintAndExportHelper {
             val lCfg = config.logoConfig
             val lw = (lCfg.widthMm * scaleX).coerceAtLeast(8f)
             val lh = (lCfg.heightMm * scaleY).coerceAtLeast(8f)
-            val lx = cardRect.right - (lCfg.xMm * scaleX) - lw
+            val lx = cardRect.left + (lCfg.xMm * scaleX)
             val ly = cardRect.top + (lCfg.yMm * scaleY)
             val lRect = AndroidRectF(lx, ly, lx + lw, ly + lh)
 
@@ -1859,12 +2166,13 @@ object CardPrintAndExportHelper {
             val notePaint = AndroidPaint().apply {
                 isAntiAlias = true
                 textAlign = AndroidPaint.Align.LEFT
-                textSize = config.pageNoteSize.coerceIn(6f, 16f)
+                textSize = CardPrintLayout.printTextSizePt(config.pageNoteSize)
                 color = parseColorSafe(config.pageNoteColorHex, ("#0C5A60").toColorInt())
                 isFakeBoldText = true
             }
             val noteX = cardRect.left + config.pageNoteX * scaleX
             val noteTop = cardRect.top + config.pageNoteY * scaleY
+            fitTextSize(notePaint, config.pageNoteText, cardRect.right - 2f - noteX)
             canvas.drawText(config.pageNoteText, noteX, noteTop - notePaint.fontMetrics.ascent, notePaint)
         }
     }
