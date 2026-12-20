@@ -3,6 +3,8 @@ package com.example.ui.screens
 
 
 import com.example.ui.components.AppFeedback
+import com.example.ui.components.ParallelBatchProgressBar
+import com.example.ui.components.ParallelSessionSelector
 import java.util.Locale
 import android.content.Context
 import android.graphics.Bitmap
@@ -60,12 +62,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.local.BatchCardFilter
-import com.example.data.local.BatchJournalEntity
-import com.example.data.local.RouterIdentity
-import com.example.data.local.JournalCard
-import com.example.data.local.JournalCardStatus
-import com.example.data.local.encodeJournalCards
 import com.example.data.model.HotspotUser
 import com.example.data.model.UserManagerUser
 import com.example.util.CardPrintLayout
@@ -120,6 +116,8 @@ fun VoucherPrinterScreen(
     // 1. Service Profiles State
     val hotspotProfiles by viewModel.hotspotProfiles.collectAsState()
     val userManagerProfiles by viewModel.userManagerProfiles.collectAsState()
+    val parallelSessions by viewModel.parallelVoucherSessions.collectAsState()
+    val batchProgress by viewModel.batchProgress.collectAsState()
 
     // 2. Settings States
     var selectedMode by remember { mutableStateOf(initialMode) }
@@ -854,6 +852,18 @@ fun VoucherPrinterScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                ParallelSessionSelector(
+                    sessions = parallelSessions,
+                    enabled = !isGeneratingAndAdding,
+                    onSessionsChange = { viewModel.setParallelVoucherSessions(it) }
+                )
+                if (isGeneratingAndAdding) {
+                    ParallelBatchProgressBar(
+                        progress = batchProgress,
+                        onCancel = { viewModel.cancelCardBatch() }
+                    )
+                }
+
                 // Generate and append to server button
                 Button(
                     onClick = {
@@ -945,127 +955,85 @@ fun VoucherPrinterScreen(
                                 return@launch
                             }
 
-                            suspend fun sendVoucher(voucher: TempVoucher): Pair<Boolean, String?> =
-                                withTimeoutOrNull(30_000L) {
-                                    suspendCancellableCoroutine { continuation ->
-                                        val onDone = { ok: Boolean, err: String? ->
-                                            if (continuation.isActive) continuation.resume(ok to err)
-                                        }
-                                        if (sendMode == VoucherMode.HOTSPOT) {
-                                            viewModel.addHotspotUser(
-                                                HotspotUser(
-                                                    name = voucher.username,
-                                                    password = voucher.password,
-                                                    profile = voucher.profile,
-                                                    comment = "توليد تلقائي بالجملة"
-                                                ),
-                                                onSuccess = { onDone(true, null) },
-                                                onError = { err -> onDone(false, err) }
-                                            )
-                                        } else {
-                                            viewModel.addUserManagerUser(
-                                                UserManagerUser(
-                                                    username = voucher.username,
-                                                    password = voucher.password,
-                                                    profile = voucher.profile,
-                                                    downloadLimit = "unlimited"
-                                                ),
-                                                onSuccess = { onDone(true, null) },
-                                                onError = { err -> onDone(false, err) }
-                                            )
-                                        }
-                                    }
-                                } ?: (false to "انتهت مهلة إنشاء الكرت")
-
-                            // Write-ahead journal before the first router write, updated
-                            // per card; only succeeded (profile-linked) cards stay in
-                            // the printable list afterwards.
-                            val journalId = "VOUCHER-${UUID.randomUUID()}"
-                            val journalCards = generatedUsers.map {
-                                JournalCard(it.username, it.password, it.profile)
-                            }.toMutableList()
-                            suspend fun persistJournal(state: String): Boolean =
-                                runCatching {
-                                    viewModel.upsertBatchJournal(
-                                        BatchJournalEntity(
-                                            batchId = journalId,
-                                            // Scoped to the current router
-                                            // identity; if the connection dropped
-                                            // mid-batch the journal is kept as
-                                            // legacy-unassigned for reconciliation
-                                            // rather than merged into a router.
-                                            routerKey = viewModel.currentConnection.value
-                                                ?.let { RouterIdentity.of(it) }
-                                                ?: RouterIdentity.LEGACY_UNASSIGNED,
-                                            routerHost = viewModel.currentConnection.value?.host ?: "",
-                                            profileName = sendProfile,
-                                            state = state,
-                                            updatedAt = System.currentTimeMillis(),
-                                            cardsJson = encodeJournalCards(journalCards)
-                                        )
-                                    )
-                                }.isSuccess
-                            // Write-ahead means write-ahead: if the journal
-                            // cannot be persisted (storage full, keystore
-                            // failure), do not create unrecorded cards.
-                            if (!persistJournal("IN_PROGRESS")) {
-                                isGeneratingAndAdding = false
-                                AppFeedback.error("تعذر حفظ سجل الدفعة محلياً؛ لم يُنشأ أي كرت على الراوتر. تحقق من مساحة التخزين ثم أعد المحاولة.")
-                                return@launch
-                            }
-
-                            var successCount = 0
-                            var failureCount = 0
-                            val succeededVouchers = mutableListOf<TempVoucher>()
-                            generatedUsers.forEachIndexed { index, voucher ->
-                                val (ok, err) = try {
-                                    sendVoucher(voucher)
-                                } catch (e: Exception) {
-                                    false to e.message
-                                }
-                                if (ok) {
-                                    successCount++
-                                    succeededVouchers.add(voucher)
-                                    journalCards[index] = journalCards[index].copy(
-                                        status = JournalCardStatus.PROFILE_LINKED
-                                    )
-                                } else {
-                                    failureCount++
-                                    journalCards[index] = journalCards[index].copy(
-                                        status = JournalCardStatus.FAILED,
-                                        error = err ?: "فشل الإنشاء على الراوتر"
-                                    )
-                                }
-                                persistJournal("IN_PROGRESS")
-                                generationProgress = (index + 1).toFloat() / generatedUsers.size
-                            }
-                            persistJournal(if (failureCount == 0) "COMPLETED" else "PARTIAL")
-                            // Printed set = succeeded cards ONLY. Failed cards leave
-                            // the list so they can never be printed or sold.
-                            generatedVouchersList.clear()
-                            generatedVouchersList.addAll(succeededVouchers)
-
-                            isGeneratingAndAdding = false
-                            if (successCount > 0) {
-                                pushedToRouter = true
-                                viewModel.writeActivityLog(
-                                    "توليد كروت آلي",
-                                    "تمت إضافة $successCount كارت لبروفايل $sendProfile" +
-                                        if (failureCount > 0) " وفشل $failureCount كارت." else "."
-                                )
-                            }
-                            val message = buildString {
-                                if (successCount > 0) append("تمت إضافة $successCount كرت بنجاح.")
-                                if (failureCount > 0) {
-                                    if (successCount > 0) append(" ")
-                                    append(BatchCardFilter.failureSummary(journalCards))
-                                }
-                            }
-                            val summary = message.ifBlank { "لم تتم إضافة أي كرت." }
-                            if (failureCount > 0) {
-                                AppFeedback.warning(summary, long = true)
+                            // Parallel pool creation (same engine/journal as the
+                            // batch dialog): the repository prefetches existing
+                            // users + profiles once, writes the journal before
+                            // the first router write, and returns ONLY the
+                            // profile-linked cards. Failed cards leave the
+                            // printable list so they can never be sold.
+                            val journalId = if (sendMode == VoucherMode.HOTSPOT) {
+                                "VOUCHER-HS-${UUID.randomUUID()}"
                             } else {
-                                AppFeedback.success(summary)
+                                "VOUCHER-UM-${UUID.randomUUID()}"
+                            }
+                            syncStatusText = "جاري إنشاء الكروت بجلسات متوازية..."
+                            fun finishSend(printableNames: Set<String>, errorMessage: String?) {
+                                val succeededVouchers =
+                                    generatedUsers.filter { it.username in printableNames }
+                                generatedVouchersList.clear()
+                                generatedVouchersList.addAll(succeededVouchers)
+                                isGeneratingAndAdding = false
+                                syncStatusText = null
+                                generationProgress =
+                                    if (generatedUsers.isEmpty()) 0f
+                                    else succeededVouchers.size.toFloat() / generatedUsers.size
+                                if (succeededVouchers.isNotEmpty()) {
+                                    pushedToRouter = true
+                                    viewModel.writeActivityLog(
+                                        "توليد كروت آلي",
+                                        "تمت إضافة ${succeededVouchers.size} كارت لبروفايل $sendProfile" +
+                                            if (errorMessage != null) {
+                                                " وفشل ${generatedUsers.size - succeededVouchers.size} كارت."
+                                            } else {
+                                                "."
+                                            }
+                                    )
+                                }
+                                when {
+                                    errorMessage == null -> AppFeedback.success(
+                                        "تمت إضافة ${succeededVouchers.size} كرت بنجاح."
+                                    )
+                                    succeededVouchers.isNotEmpty() ->
+                                        AppFeedback.warning(errorMessage, long = true)
+                                    else -> AppFeedback.error(errorMessage, long = true)
+                                }
+                            }
+                            if (sendMode == VoucherMode.HOTSPOT) {
+                                viewModel.batchAddHotspotUsers(
+                                    users = generatedUsers.map { voucher ->
+                                        HotspotUser(
+                                            name = voucher.username,
+                                            password = voucher.password,
+                                            profile = voucher.profile,
+                                            comment = "توليد تلقائي بالجملة"
+                                        )
+                                    },
+                                    batchName = journalId,
+                                    onSuccess = { created ->
+                                        finishSend(created.map { it.name }.toSet(), null)
+                                    },
+                                    onError = { err, created ->
+                                        finishSend(created.map { it.name }.toSet(), err)
+                                    }
+                                )
+                            } else {
+                                viewModel.batchAddUserManagerUsers(
+                                    users = generatedUsers.map { voucher ->
+                                        UserManagerUser(
+                                            username = voucher.username,
+                                            password = voucher.password,
+                                            profile = voucher.profile,
+                                            downloadLimit = "unlimited"
+                                        )
+                                    },
+                                    batchName = journalId,
+                                    onSuccess = { created ->
+                                        finishSend(created.map { it.username }.toSet(), null)
+                                    },
+                                    onError = { err, created ->
+                                        finishSend(created.map { it.username }.toSet(), err)
+                                    }
+                                )
                             }
                         }
                     },
@@ -1080,7 +1048,9 @@ fun VoucherPrinterScreen(
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = syncStatusText
+                            text = batchProgress?.let {
+                                "جاري إنشاء الكروت... ${it.settled} من ${it.total} (%${(it.fraction * 100).toInt()})"
+                            } ?: syncStatusText
                                 ?: "جاري الحفظ وإرسال الحسابات للسيرفر... (%${(generationProgress * 100).toInt()})",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold

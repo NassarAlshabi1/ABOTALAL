@@ -65,6 +65,40 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         uiPreferences.edit { putBoolean("dark_mode", newValue) }
     }
 
+    /**
+     * Parallel card-creation sessions (1..8, default 4). Each session is a
+     * full RouterOS API login in addition to the main session; small
+     * routers may not benefit beyond a few, so the default stays
+     * conservative and the operator tunes it against their own hardware.
+     */
+    private val _parallelVoucherSessions = MutableStateFlow(
+        uiPreferences.getInt(
+            "parallel_voucher_sessions",
+            com.example.data.repository.ParallelBatchConfig.DEFAULT_SESSIONS
+        ).coerceIn(
+            com.example.data.repository.ParallelBatchConfig.MIN_SESSIONS,
+            com.example.data.repository.ParallelBatchConfig.MAX_SESSIONS
+        )
+    )
+    val parallelVoucherSessions: StateFlow<Int> = _parallelVoucherSessions.asStateFlow()
+
+    fun setParallelVoucherSessions(count: Int) {
+        val clamped = count.coerceIn(
+            com.example.data.repository.ParallelBatchConfig.MIN_SESSIONS,
+            com.example.data.repository.ParallelBatchConfig.MAX_SESSIONS
+        )
+        _parallelVoucherSessions.value = clamped
+        uiPreferences.edit { putInt("parallel_voucher_sessions", clamped) }
+    }
+
+    /** Throttled progress of the running card batch (null before the first). */
+    val batchProgress = repository.batchProgress
+
+    fun isCardBatchInFlight(): Boolean = repository.isCardBatchInFlight()
+
+    /** Cancels the running batch; its journal stays resumable. */
+    fun cancelCardBatch(): Boolean = repository.cancelCardBatch()
+
     // Local saved router list (observed reactively) — passwords are stored encrypted
     // in Room and decrypted transparently for the UI.
     val savedConnections: StateFlow<List<RouterConnection>> = routerDao.getAllConnections()
@@ -379,7 +413,34 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         onSuccess: (List<UserManagerUser>) -> Unit,
         onError: (String, List<UserManagerUser>) -> Unit
     ) {
-        repository.batchAddUserManagerUsers(users, batchName, onSuccess, onError)
+        repository.batchAddUserManagerUsers(
+            users, batchName, onSuccess, onError,
+            sessionCount = _parallelVoucherSessions.value
+        )
+    }
+
+    fun batchAddHotspotUsers(
+        users: List<HotspotUser>,
+        batchName: String,
+        onSuccess: (List<HotspotUser>) -> Unit,
+        onError: (String, List<HotspotUser>) -> Unit
+    ) {
+        repository.batchAddHotspotUsers(
+            users, batchName, onSuccess, onError,
+            sessionCount = _parallelVoucherSessions.value
+        )
+    }
+
+    /** Resumes an interrupted batch from its journal without duplicates. */
+    fun resumeBatchJournal(
+        batchId: String,
+        onSuccess: (List<UserManagerUser>) -> Unit,
+        onError: (String, List<UserManagerUser>) -> Unit
+    ) {
+        repository.resumeBatchJournal(
+            batchId, onSuccess, onError,
+            sessionCount = _parallelVoucherSessions.value
+        )
     }
 
     fun cleanExpiredUserManagerUsers(onSuccess: (Int) -> Unit, onError: (String) -> Unit = {}) {

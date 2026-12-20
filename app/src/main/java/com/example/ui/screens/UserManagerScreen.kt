@@ -122,6 +122,8 @@ fun UserManagerScreen(
     var isPowerOperating by remember { mutableStateOf(false) }
     var printingBatchId by remember { mutableStateOf<String?>(null) }
     var journalDismissConfirmId by remember { mutableStateOf<String?>(null) }
+    var resumingJournalId by remember { mutableStateOf<String?>(null) }
+    val batchProgress by viewModel.batchProgress.collectAsState()
 
     // Batch records — persisted in Room (generated_batches) so history and
     // the exact created cards survive app restarts. batchHistory is already
@@ -464,27 +466,91 @@ fun UserManagerScreen(
                                     fontSize = 14.sp, color = Color(0xFF9A3412)
                                 )
                                 Text(
-                                    "توقف إنشاء هذه الدفعات قبل اكتماله (إغلاق التطبيق أو انقطاع). " +
-                                    "الكروت المذكورة قد تكون موجودة على الراوتر؛ تحقق منها في قائمة الكروت " +
-                                    "قبل إعادة إنشائها حتى لا تتكرر. لا تُطبع كروت لم تُربط بباقة.",
+                                    "توقف إنشاء هذه الدفعات قبل اكتماله (إغلاق التطبيق أو انقطاع أو إلغاء). " +
+                                    "«استئناف» يعيد قراءة حالة الراوتر أولاً: الكرت الموجود بنفس كلمة المرور " +
+                                    "يُعتمد ولا يُنشأ ثانية، وغير الموجود يُنشأ ويُربط. لا تُطبع كروت لم تُربط بباقة.",
                                     fontFamily = CairoFontFamily, fontSize = 12.sp, color = Color(0xFF7C2D12)
                                 )
                                 incompleteJournals.forEach { journal ->
                                     val cards = journal.cards()
                                     val linked = cards.count { it.printable }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
                                             "${journal.batchId} — باقة ${journal.profileName}: " +
                                                 "مربوط $linked من ${cards.size}",
                                             fontFamily = CairoFontFamily, fontSize = 12.sp,
-                                            color = Color(0xFF7C2D12), modifier = Modifier.weight(1f)
+                                            color = Color(0xFF7C2D12)
                                         )
-                                        TextButton(onClick = { journalDismissConfirmId = journal.batchId }) {
-                                            Text("تمت المصالحة، إخفاء", fontFamily = CairoFontFamily, fontSize = 12.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = {
+                                                    if (resumingJournalId != null) return@Button
+                                                    resumingJournalId = journal.batchId
+                                                    fun savePrintable(
+                                                        printable: List<UserManagerUser>
+                                                    ) {
+                                                        val connection = conn ?: return
+                                                        if (printable.isEmpty()) return
+                                                        viewModel.saveGeneratedBatch(
+                                                            GeneratedBatchEntity.fromCards(
+                                                                batchId = journal.batchId,
+                                                                routerKey = RouterIdentity.of(connection),
+                                                                date = SimpleDateFormat(
+                                                                    "yyyy/MM/dd HH:mm", Locale.US
+                                                                ).format(Date()),
+                                                                profileName = journal.profileName,
+                                                                pricePerCard = userManagerProfiles
+                                                                    .firstOrNull {
+                                                                        it.name == journal.profileName
+                                                                    }?.price ?: 0,
+                                                                prefix = "RESUME",
+                                                                routerHost = connection.host,
+                                                                cards = printable
+                                                            )
+                                                        )
+                                                    }
+                                                    viewModel.resumeBatchJournal(
+                                                        batchId = journal.batchId,
+                                                        onSuccess = { printable ->
+                                                            resumingJournalId = null
+                                                            savePrintable(printable)
+                                                            feedbackMessage =
+                                                                "اكتمل استئناف الدفعة: ${printable.size} كرت " +
+                                                                    "جاهز للطباعة وحُفظ في سجل الدفعات."
+                                                        },
+                                                        onError = { err, printable ->
+                                                            resumingJournalId = null
+                                                            savePrintable(printable)
+                                                            feedbackMessage = err
+                                                        }
+                                                    )
+                                                },
+                                                enabled = resumingJournalId == null && isConnected,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = Color(0xFF0C5A60)
+                                                )
+                                            ) {
+                                                Text(
+                                                    if (resumingJournalId == journal.batchId) {
+                                                        "جارٍ الاستئناف..."
+                                                    } else {
+                                                        "استئناف دون تكرار"
+                                                    },
+                                                    fontFamily = CairoFontFamily, fontSize = 12.sp
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = { journalDismissConfirmId = journal.batchId },
+                                                enabled = resumingJournalId == null
+                                            ) {
+                                                Text("تمت المصالحة، إخفاء", fontFamily = CairoFontFamily, fontSize = 12.sp)
+                                            }
+                                        }
+                                        if (resumingJournalId == journal.batchId) {
+                                            com.example.ui.components.ParallelBatchProgressBar(
+                                                progress = batchProgress,
+                                                onCancel = { viewModel.cancelCardBatch() }
+                                            )
                                         }
                                     }
                                 }

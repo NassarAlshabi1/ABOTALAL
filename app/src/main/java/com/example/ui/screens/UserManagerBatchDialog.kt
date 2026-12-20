@@ -4,6 +4,8 @@ import androidx.core.content.edit
 
 
 import com.example.ui.components.AppFeedback
+import com.example.ui.components.ParallelBatchProgressBar
+import com.example.ui.components.ParallelSessionSelector
 import java.util.Locale
 import android.content.Context
 import android.graphics.Bitmap
@@ -105,6 +107,8 @@ fun UserManagerBatchFullDialog(
     val sharedPrefs = remember { context.getSharedPreferences("card_templates_prefs", Context.MODE_PRIVATE) }
     val userManagerProfiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
     val userManagerUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
+    val parallelSessions by viewModel.parallelVoucherSessions.collectAsStateWithLifecycle()
+    val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
 
     // Sending state is declared before any effect/control that must respect
     // it. While a batch is being sent (create or import), every control that
@@ -1075,6 +1079,23 @@ fun UserManagerBatchFullDialog(
                                 }
                             }
 
+                            // Parallel creation sessions + live progress/cancel.
+                            item {
+                                ParallelSessionSelector(
+                                    sessions = parallelSessions,
+                                    enabled = !controlsLocked,
+                                    onSessionsChange = { viewModel.setParallelVoucherSessions(it) }
+                                )
+                            }
+                            if (controlsLocked) {
+                                item {
+                                    ParallelBatchProgressBar(
+                                        progress = batchProgress,
+                                        onCancel = { viewModel.cancelCardBatch() }
+                                    )
+                                }
+                            }
+
                             // 3. Main Action Button: [ [+] اضافة ] (Matching Screenshots)
                             item {
                                 Button(
@@ -1816,6 +1837,12 @@ fun UserManagerBatchFullDialog(
                                             else Icon(Icons.Filled.CloudUpload, contentDescription = null)
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(if (isImporting) "جارٍ استيراد الكروت..." else "استيراد وإضافة للراوتر الآن", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                                        }
+                                        if (isImporting) {
+                                            ParallelBatchProgressBar(
+                                                progress = batchProgress,
+                                                onCancel = { viewModel.cancelCardBatch() }
+                                            )
                                         }
                                     }
                                 }
