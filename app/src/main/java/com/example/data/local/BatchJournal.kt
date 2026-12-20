@@ -169,6 +169,11 @@ interface BatchJournalDao {
     @Query("DELETE FROM batch_journal WHERE batchId = :batchId")
     suspend fun deleteById(batchId: String)
 
+    /** Retention (B17): finished journals older than the cutoff are pruned;
+     *  IN_PROGRESS rows are never auto-deleted — they need reconciliation. */
+    @Query("DELETE FROM batch_journal WHERE state != 'IN_PROGRESS' AND updatedAt < :cutoffMs")
+    suspend fun pruneFinishedBefore(cutoffMs: Long): Int
+
     /** Re-encryption sweep only (LegacyCardSecretReencryptor). */
     @Query("SELECT * FROM batch_journal")
     suspend fun getAllForReencryption(): List<BatchJournalEntity>

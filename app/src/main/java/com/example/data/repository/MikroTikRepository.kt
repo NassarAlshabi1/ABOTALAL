@@ -421,6 +421,12 @@ class MikroTikRepository(
         // fetchRealNativeData also awaits the same once-guard before
         // hydrating, so a fast login cannot race ahead of this.
         repositoryScope.launch {
+            // Journal retention: finished batches older than 90 days go;
+            // incomplete ones stay until reconciled (B17).
+            runCatching {
+                batchJournalDao?.pruneFinishedBefore(
+                    System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000)
+            }
             try {
                 ensureLegacySecretsReencrypted()
             } catch (e: CardSecretCryptoException) {
