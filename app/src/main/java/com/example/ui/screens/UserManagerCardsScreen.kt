@@ -1600,7 +1600,7 @@ fun UserManagerCardsScreen(
             title = { Text("تصدير كلمات المرور", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "سيتم إنشاء ملف CSV يحتوي أسماء المستخدمين وكلمات المرور بشكل صريح ومشاركته. أي تطبيق تستخدمه لفتح الملف سيتمكن من قراءة كلمات المرور. هل تريد المتابعة؟",
+                    "سيتم إنشاء ملف CSV يحتوي ${filteredUsers.size} كرتاً (كل النتائج المفلترة الحالية) بأسماء المستخدمين وكلمات المرور بشكل صريح ومشاركته. أي تطبيق تستخدمه لفتح الملف سيتمكن من قراءة كلمات المرور، وسيُحذف أي تصدير سابق من ذاكرة التطبيق المؤقتة. هل تريد المتابعة؟",
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp
                 )
@@ -2168,6 +2168,10 @@ private fun exportCardsCsv(context: Context, users: List<UserManagerUser>) {
         val fileName = "UserManager_Cards_${System.currentTimeMillis()}.csv"
         val exportDir = File(context.cacheDir, "exports")
         if (!exportDir.exists()) exportDir.mkdirs()
+        // Plaintext credential exports must not accumulate in cache (B25):
+        // previous exports are deleted before the new one is written.
+        exportDir.listFiles { f -> f.name.startsWith("UserManager_Cards_") }
+            ?.forEach { runCatching { it.delete() } }
         val file = File(exportDir, fileName)
 
         FileOutputStream(file).use { fos ->
