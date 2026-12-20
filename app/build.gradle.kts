@@ -65,7 +65,7 @@ android {
       isIncludeAndroidResources = true
       all {
         it.systemProperty("robolectric.dependency.repo.id", "central")
-        it.systemProperty("robolectric.dependency.repo.url", "https://artifacts-caching-proxy.aws.intellij.net/maven-central")
+        it.systemProperty("robolectric.dependency.repo.url", "https://repo1.maven.org/maven2")
       }
     }
   }
