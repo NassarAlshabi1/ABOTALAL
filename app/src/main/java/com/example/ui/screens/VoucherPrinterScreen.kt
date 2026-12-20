@@ -71,6 +71,7 @@ import com.example.util.VoucherBackgroundStore
 import com.example.util.VoucherHtmlPdfExporter
 import com.example.util.VoucherHtmlPrinter
 import com.example.util.VoucherHtmlTemplate
+import com.example.util.VoucherPrintPolicy
 import com.example.util.VoucherHtmlWebViews
 import com.example.util.VoucherRenderer
 import com.example.ui.viewmodel.MikroTikViewModel
@@ -275,7 +276,8 @@ fun VoucherPrinterScreen(
         sizeDetails = detailsFontSize,
         textColorArgb = textDesignColor.toArgb(),
         profileName = selectedProfile,
-        profilePrice = selectedProfilePrice
+        profilePrice = selectedProfilePrice,
+        bgOverlayOpacity = bgOverlay
         // No match-password flag in the style: both renderers derive the
         // password line from each card's actual credential (audit B04).
     )
@@ -2180,7 +2182,9 @@ data class VoucherCardStyle(
     val sizeDetails: Int,
     val textColorArgb: Int,
     val profileName: String,
-    val profilePrice: Int
+    val profilePrice: Int,
+    /** Background-image dimming, same value HTML uses (B23/P-07). */
+    val bgOverlayOpacity: Float = 0.35f
     // No match-password flag: the password line is derived per card from
     // the actual credential (audit B04).
 )
@@ -2239,6 +2243,12 @@ object VoucherPrintRenderer {
                     customBg, srcRect, rect,
                     AndroidPaint().apply { isAntiAlias = true; isFilterBitmap = true }
                 )
+                canvas.drawRect(
+                    rect,
+                    AndroidPaint().apply {
+                        color = VoucherPrintPolicy.overlayShadeArgb(style.bgOverlayOpacity)
+                    }
+                )
             } else {
                 val bgPaint = AndroidPaint().apply {
                     isAntiAlias = true
@@ -2289,7 +2299,13 @@ object VoucherPrintRenderer {
             ) {
                 fit(paint, text, anchorX)
                 if (paint.measureText(text) <= availableWidth(anchorX)) {
-                    canvas.drawText(text, anchorX, anchorY - paint.fontMetrics.ascent, paint)
+                    canvas.drawText(
+                        text, anchorX,
+                        VoucherPrintPolicy.centredBaselineY(
+                            anchorY, paint.fontMetrics.ascent, paint.fontMetrics.descent
+                        ),
+                        paint
+                    )
                 } else {
                     val mid = (text.length + 1) / 2
                     val lineHeight = paint.textSize * 1.15f
@@ -2317,7 +2333,11 @@ object VoucherPrintRenderer {
             )
 
             // Username
-            val userPaint = textPaint(style.sizeUser * 0.7f, style.textColorArgb, monospace = true)
+            val inkArgb = VoucherPrintPolicy.readableInkArgb(
+                style.textColorArgb, gradientColors(style.theme),
+                hasBackgroundImage = style.theme == CardDesignTheme.CUSTOM_IMAGE && customBg != null
+            )
+            val userPaint = textPaint(style.sizeUser * 0.7f, inkArgb, monospace = true)
             val uX = rect.left + rect.width() * style.xUser
             val uY = rect.top + rect.height() * style.yUser
             drawCredential(userPaint, "U: ${voucher.username}", uX, uY)
@@ -2329,7 +2349,7 @@ object VoucherPrintRenderer {
                     voucher.username, voucher.password
                 )
             ) {
-                val passPaint = textPaint(style.sizePass * 0.7f, style.textColorArgb, monospace = true)
+                val passPaint = textPaint(style.sizePass * 0.7f, inkArgb, monospace = true)
                 val pX = rect.left + rect.width() * style.xPass
                 val pY = rect.top + rect.height() * style.yPass
                 drawCredential(passPaint, "P: ${voucher.password}", pX, pY)
@@ -2350,7 +2370,10 @@ object VoucherPrintRenderer {
             fit(detailsPaint, detailsText, rect.left + rect.width() * style.xDetails)
             canvas.drawText(
                 detailsText, dX,
-                dY - detailsPaint.fontMetrics.ascent, detailsPaint
+                VoucherPrintPolicy.centredBaselineY(
+                    dY, detailsPaint.fontMetrics.ascent, detailsPaint.fontMetrics.descent
+                ),
+                detailsPaint
             )
         } finally {
             canvas.restoreToCount(saveCount)
