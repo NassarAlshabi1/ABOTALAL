@@ -45,7 +45,7 @@ sealed class ToolsActiveView {
     object MainList : ToolsActiveView()
     object PortsBandwidth : ToolsActiveView()
     object TelegramConfig : ToolsActiveView()
-    object PppoeManager : ToolsActiveView()
+    object LogManager : ToolsActiveView()
     object CloudManager : ToolsActiveView()
     object AiDoctor : ToolsActiveView()
     data class GenericTool(val key: String, val title: String, val subtitle: String) : ToolsActiveView()
@@ -70,6 +70,7 @@ fun ToolsScreen(
 
     var showRebootDialog by remember { mutableStateOf(false) }
     var isOperating by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
 
     // Dark-mode aware background for the main tools list
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
@@ -95,8 +96,8 @@ fun ToolsScreen(
             )
         }
 
-        is ToolsActiveView.PppoeManager -> {
-            PppoeManagerScreen(
+        is ToolsActiveView.LogManager -> {
+            LogScreen(
                 viewModel = viewModel,
                 onBack = { activeSubView = ToolsActiveView.MainList }
             )
@@ -210,14 +211,27 @@ fun ToolsScreen(
 
                                     IconButton(
                                         onClick = {
-                                            viewModel.refreshAllData()
-                                            AppFeedback.success("تم تحديث البيانات")
+                                            if (isRefreshing) return@IconButton
+                                            isRefreshing = true
+                                            viewModel.refreshAllData { error ->
+                                                isRefreshing = false
+                                                if (error == null) {
+                                                    AppFeedback.success("تم تحديث البيانات")
+                                                } else {
+                                                    AppFeedback.error("تعذّر تحديث البيانات: $error")
+                                                }
+                                            }
                                         },
+                                        enabled = !isRefreshing,
                                         modifier = Modifier
                                             .background(Color.White.copy(alpha = 0.18f), CircleShape)
                                             .size(38.dp)
                                     ) {
-                                        Icon(Icons.Filled.Refresh, contentDescription = "تحديث", tint = Color.White)
+                                        if (isRefreshing) {
+                                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                                        } else {
+                                            Icon(Icons.Filled.Refresh, contentDescription = "تحديث", tint = Color.White)
+                                        }
                                     }
                                 }
                             }
@@ -396,7 +410,7 @@ fun ToolsScreen(
                                                     }
                                                 }
                                                 Text(
-                                                    text = "استقبل تنبيهات المبيعات وسيرفر المايكروتك مباشرة على هاتفك",
+                                                    text = "إعداد بوت التيليجرام ورسالة تجريبية؛ التنبيهات التلقائية غير مفعّلة بعد",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
                                                     color = Color.Gray
@@ -422,15 +436,6 @@ fun ToolsScreen(
                                             Text("ضبط البوت", fontFamily = CairoFontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
 
-                                        OutlinedButton(
-                                            onClick = { activeSubView = ToolsActiveView.TelegramConfig },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("تخصيص المميزات", fontFamily = CairoFontFamily, fontSize = 12.sp)
-                                        }
                                     }
                                 }
                             }
@@ -446,16 +451,20 @@ fun ToolsScreen(
                         item {
                             ToolsGrid(
                                 items = listOf(
-                                    ToolGridItem("logs", "سجلات النظام (Log)", Icons.AutoMirrored.Filled.ListAlt, Color(0xFF0284C7)),
-                                    ToolGridItem("users", "المستخدمين والصلاحيات", Icons.Filled.AdminPanelSettings, Color(0xFF10B981)),
+                                    ToolGridItem("logs", "سجل النشاط وسجلات الراوتر", Icons.AutoMirrored.Filled.ListAlt, Color(0xFF0284C7)),
+                                    ToolGridItem("users", "المستخدمون والصلاحيات (عرض فقط)", Icons.Filled.AdminPanelSettings, Color(0xFF10B981)),
                                     ToolGridItem("reboot", "إعادة تشغيل (Reboot)", Icons.Filled.RestartAlt, Color(0xFFEF4444)),
-                                    ToolGridItem("backup", "نسخ احتياطي (Backup)", Icons.Filled.CloudUpload, Color(0xFF8B5CF6))
+                                    ToolGridItem("backup", "ملفات النسخ الاحتياطي (عرض فقط)", Icons.Filled.CloudUpload, Color(0xFF8B5CF6))
                                 ),
                                 onItemClick = { item ->
-                                    if (item.id == "reboot") {
-                                        showRebootDialog = true
-                                    } else {
-                                        activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "نظام راوتر المايكروتك")
+                                    when (item.id) {
+                                        "reboot" -> showRebootDialog = true
+                                        "logs" -> activeSubView = ToolsActiveView.LogManager
+                                        "backup" -> activeSubView = ToolsActiveView.GenericTool(
+                                            item.id, item.title,
+                                            "قائمة ملفات الراوتر للعرض فقط؛ النسخ السحابي من شاشة السحابة"
+                                        )
+                                        else -> activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "عرض قراءة فقط من نظام الراوتر")
                                     }
                                 }
                             )
@@ -465,24 +474,23 @@ fun ToolsScreen(
                            SECTION 3: إعدادات الشبكة (IP) [9] (SCREENSHOT 2)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "إعدادات الشبكة (IP)", count = 9)
+                            SectionHeader(title = "إعدادات الشبكة (IP) — عرض فقط", count = 6)
                         }
 
                         item {
                             ToolsGrid(
                                 items = listOf(
-                                    ToolGridItem("dhcp_server", "خادم DHCP", Icons.Filled.Router, Color(0xFF0C5A60)),
-                                    ToolGridItem("ip_addresses", "IP Addresses", Icons.Filled.PinDrop, Color(0xFF2563EB)),
-                                    ToolGridItem("dhcp_leases", "DHCP (Leases)", Icons.Filled.Devices, Color(0xFF10B981)),
-                                    ToolGridItem("dhcp_relay", "المزود للخدمه DHCP", Icons.AutoMirrored.Filled.AltRoute, Color(0xFF6366F1)),
-                                    ToolGridItem("nat", "NAT", Icons.Filled.SwapHoriz, Color(0xFFF59E0B)),
-                                    ToolGridItem("dns", "خادم DNS", Icons.Filled.Language, Color(0xFF06B6D4)),
-                                    ToolGridItem("address_lists", "مجموعات العناوين", Icons.Filled.Ballot, Color(0xFFEC4899)),
-                                    ToolGridItem("firewall_filter", "جدار الحماية", Icons.Filled.Security, Color(0xFFDC2626)),
-                                    ToolGridItem("arp", "ARP", Icons.Filled.FormatListNumbered, Color(0xFF64748B))
+                                    ToolGridItem("dhcp_server", "خوادم DHCP (عرض فقط)", Icons.Filled.Router, Color(0xFF0C5A60)),
+                                    ToolGridItem("ip_addresses", "عناوين IP (عرض فقط)", Icons.Filled.PinDrop, Color(0xFF2563EB)),
+                                    ToolGridItem("dhcp_leases", "عقود DHCP Leases (عرض فقط)", Icons.Filled.Devices, Color(0xFF10B981)),
+                                    ToolGridItem("dhcp_relay", "DHCP Relay (عرض فقط)", Icons.AutoMirrored.Filled.AltRoute, Color(0xFF6366F1)),
+                                    // /ip/dns/static/print: static DNS entries, which is
+                                    // also where blocked-site entries live — one card only.
+                                    ToolGridItem("dns", "سجلات DNS الثابتة والحظر (عرض فقط)", Icons.Filled.Language, Color(0xFF06B6D4)),
+                                    ToolGridItem("arp", "جدول ARP (عرض فقط)", Icons.Filled.FormatListNumbered, Color(0xFF64748B))
                                 ),
                                 onItemClick = { item ->
-                                    activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "إعدادات الشبكة وبروتوكول IP")
+                                    activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "عرض قراءة فقط — إعدادات الشبكة وبروتوكول IP")
                                 }
                             )
                         }
@@ -491,40 +499,24 @@ fun ToolsScreen(
                            SECTION 4: جدار الحماية (FIREWALL) [6] (SCREENSHOT 3)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "جدار الحماية (Firewall)", count = 6)
+                            SectionHeader(title = "جدار الحماية (Firewall) — عرض فقط", count = 6)
                         }
 
                         item {
                             ToolsGrid(
                                 items = listOf(
-                                    ToolGridItem("nat", "قواعد NAT", Icons.AutoMirrored.Filled.Rule, Color(0xFFD97706)),
-                                    ToolGridItem("firewall_filter", "قواعد التصفية", Icons.Filled.FilterList, Color(0xFFDC2626)),
-                                    ToolGridItem("blocked_sites", "المواقع المحجوبة", Icons.Filled.Block, Color(0xFFB91C1C)),
-                                    ToolGridItem("mangle", "قواعد Mangle", Icons.Filled.Tune, Color(0xFF7C3AED)),
-                                    ToolGridItem("connections", "الاتصالات النشطة", Icons.Filled.Sensors, Color(0xFF059669)),
-                                    ToolGridItem("layer7", "بروتوكولات Layer7", Icons.Filled.Layers, Color(0xFF0284C7))
+                                    ToolGridItem("nat", "قواعد NAT (عرض فقط)", Icons.AutoMirrored.Filled.Rule, Color(0xFFD97706)),
+                                    ToolGridItem("firewall_filter", "قواعد التصفية Filter (عرض فقط)", Icons.Filled.FilterList, Color(0xFFDC2626)),
+                                    // Single address-list card: the router returns one
+                                    // combined list; separate white/black cards were the
+                                    // same data under two misleading names.
+                                    ToolGridItem("address_lists", "قوائم العناوين Address Lists (عرض فقط)", Icons.Filled.Ballot, Color(0xFFEC4899)),
+                                    ToolGridItem("mangle", "قواعد Mangle (عرض فقط)", Icons.Filled.Tune, Color(0xFF7C3AED)),
+                                    ToolGridItem("connections", "الاتصالات النشطة (عرض فقط)", Icons.Filled.Sensors, Color(0xFF059669)),
+                                    ToolGridItem("layer7", "بروتوكولات Layer7 (عرض فقط)", Icons.Filled.Layers, Color(0xFF0284C7))
                                 ),
                                 onItemClick = { item ->
-                                    activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "جدار الحماية وقواعد الفلترة")
-                                }
-                            )
-                        }
-
-                        /* ========================================================
-                           SECTION 5: قوائم الحظر والعبور [2] (SCREENSHOT 3)
-                           ======================================================== */
-                        item {
-                            SectionHeader(title = "قوائم الحظر والعبور", count = 2)
-                        }
-
-                        item {
-                            ToolsGrid(
-                                items = listOf(
-                                    ToolGridItem("address_lists", "القائمة البيضاء", Icons.Filled.CheckCircle, Color(0xFF16A34A)),
-                                    ToolGridItem("address_lists", "القائمة السوداء", Icons.Filled.Cancel, Color(0xFFDC2626))
-                                ),
-                                onItemClick = { item ->
-                                    activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "قوائم العناوين والحظر")
+                                    activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "عرض قراءة فقط — جدار الحماية وقواعد الفلترة")
                                 }
                             )
                         }
@@ -539,10 +531,10 @@ fun ToolsScreen(
                         item {
                             ToolsGrid(
                                 items = listOf(
-                                    ToolGridItem("queues", "أسرع في استهلاك البيانات", Icons.Filled.Speed, Color(0xFFEA580C))
+                                    ToolGridItem("queues", "قوائم Simple Queue (عرض فقط)", Icons.Filled.Speed, Color(0xFFEA580C))
                                 ),
                                 onItemClick = { item ->
-                                    activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "تحديد السرعات والتحكم في الباندويث")
+                                    activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "عرض قراءة فقط لقوائم الانتظار وحدود السرعة الحالية")
                                 }
                             )
                         }
@@ -551,22 +543,21 @@ fun ToolsScreen(
                            SECTION 7: أدوات التشخيص (TOOLS) [10] (SCREENSHOT 4)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "أدوات التشخيص (Tools)", count = 10)
+                            SectionHeader(title = "أدوات التشخيص (Tools)", count = 9)
                         }
 
                         item {
                             ToolsGrid(
                                 items = listOf(
-                                    ToolGridItem("bandwidth_test", "اختبار النطاق", Icons.Filled.NetworkCheck, Color(0xFF2563EB)),
+                                    ToolGridItem("bandwidth_test", "إعدادات خادم Bandwidth Test (عرض فقط)", Icons.Filled.NetworkCheck, Color(0xFF2563EB)),
                                     ToolGridItem("ping", "Ping (فحص الاتصال)", Icons.Filled.Radar, Color(0xFF0C5A60)),
-                                    ToolGridItem("sniffer", "تنقيط الحزم", Icons.Filled.Troubleshoot, Color(0xFF7C3AED)),
+                                    ToolGridItem("sniffer", "إعدادات Sniffer (عرض فقط)", Icons.Filled.Troubleshoot, Color(0xFF7C3AED)),
                                     ToolGridItem("torch", "Torch (مراقبة الحزم)", Icons.Filled.FlashlightOn, Color(0xFFF59E0B)),
-                                    ToolGridItem("netwatch", "مراقبة الشبكة", Icons.Filled.Visibility, Color(0xFF059669)),
-                                    ToolGridItem("graphing", "الرسوم البيانية", Icons.Filled.BarChart, Color(0xFF0284C7)),
-                                    ToolGridItem("email", "بريد إلكتروني", Icons.Filled.Email, Color(0xFFDC2626)),
-                                    ToolGridItem("neighbors", "أجهزة البث (Neighbor)", Icons.Filled.Hub, Color(0xFF4F46E5)),
-                                    ToolGridItem("sms", "SMS (الرسائل)", Icons.Filled.Sms, Color(0xFFD97706)),
-                                    ToolGridItem("fetch", "Fetch (تنزيل ملف)", Icons.Filled.CloudDownload, Color(0xFF0D9488))
+                                    ToolGridItem("netwatch", "مراقبة الشبكة Netwatch (عرض فقط)", Icons.Filled.Visibility, Color(0xFF059669)),
+                                    ToolGridItem("graphing", "إعدادات الرسوم Graphing (عرض فقط)", Icons.Filled.BarChart, Color(0xFF0284C7)),
+                                    ToolGridItem("email", "إعدادات البريد الإلكتروني (عرض فقط)", Icons.Filled.Email, Color(0xFFDC2626)),
+                                    ToolGridItem("neighbors", "الأجهزة المجاورة Neighbor (عرض فقط)", Icons.Filled.Hub, Color(0xFF4F46E5)),
+                                    ToolGridItem("sms", "إعدادات SMS (عرض فقط)", Icons.Filled.Sms, Color(0xFFD97706))
                                 ),
                                 onItemClick = { item ->
                                     activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "أدوات فحص وتشخيص النظام")
@@ -578,18 +569,17 @@ fun ToolsScreen(
                            SECTION 8: مراقبة الأداء [6] (SCREENSHOT 5)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "مراقبة الأداء", count = 6)
+                            SectionHeader(title = "مراقبة الأداء", count = 5)
                         }
 
                         item {
                             ToolsGrid(
                                 items = listOf(
-                                    ToolGridItem("cloud", "سحابة مايكروتيك", Icons.Filled.Cloud, Color(0xFF0C5A60)),
-                                    ToolGridItem("resources", "ذاكرة / CPU", Icons.Filled.Memory, Color(0xFF0C5A60)),
-                                    ToolGridItem("graphing_interface", "مراقبة المرور", Icons.Filled.Insights, Color(0xFF0284C7)),
-                                    ToolGridItem("routerboard", "RouterBOARD", Icons.Filled.DeveloperBoard, Color(0xFF7C3AED)),
-                                    ToolGridItem("ppp_active", "اتصالات PPP نشطة", Icons.Filled.OnlinePrediction, Color(0xFF10B981)),
-                                    ToolGridItem("health", "صحة الجهاز (Health)", Icons.Filled.Favorite, Color(0xFFEF4444))
+                                    ToolGridItem("cloud", "سحابة مايكروتيك (DDNS والنسخ السحابي)", Icons.Filled.Cloud, Color(0xFF0C5A60)),
+                                    ToolGridItem("resources", "موارد الجهاز CPU/ذاكرة (عرض فقط)", Icons.Filled.Memory, Color(0xFF0C5A60)),
+                                    ToolGridItem("graphing_interface", "رسوم مرور الواجهات (عرض فقط)", Icons.Filled.Insights, Color(0xFF0284C7)),
+                                    ToolGridItem("routerboard", "RouterBOARD (عرض فقط)", Icons.Filled.DeveloperBoard, Color(0xFF7C3AED)),
+                                    ToolGridItem("health", "صحة الجهاز Health (عرض فقط)", Icons.Filled.Favorite, Color(0xFFEF4444))
                                 ),
                                 onItemClick = { item ->
                                     if (item.id == "cloud") {
@@ -611,7 +601,7 @@ fun ToolsScreen(
     // Dialog: Router Reboot Confirmation
     if (showRebootDialog) {
         AlertDialog(
-            onDismissRequest = { showRebootDialog = false },
+            onDismissRequest = { if (!isOperating) showRebootDialog = false },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFEF4444))
@@ -628,122 +618,32 @@ fun ToolsScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (isOperating) return@Button
+                        isOperating = true
                         viewModel.rebootSystem(
                             onSuccess = { msg ->
+                                isOperating = false
                                 showRebootDialog = false
                                 AppFeedback.info(msg, long = true)
                             },
                             onError = { err ->
+                                isOperating = false
                                 AppFeedback.error("فشل: $err")
                             }
                         )
                     },
+                    enabled = !isOperating,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
                 ) {
-                    Text("نعم، أعد التشغيل الآن", fontFamily = CairoFontFamily)
+                    Text(if (isOperating) "جارٍ إرسال الأمر…" else "نعم، أعد التشغيل الآن", fontFamily = CairoFontFamily)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRebootDialog = false }) {
+                TextButton(onClick = { showRebootDialog = false }, enabled = !isOperating) {
                     Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun HeroServiceCard(
-    modifier: Modifier = Modifier,
-    title: String,
-    subtitle: String,
-    actionButtonText: String,
-    headerBgColor: Color,
-    accentColor: Color,
-    icon: ImageVector,
-    badgeText: String? = null,
-    onClick: () -> Unit
-) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(2.5.dp),
-        modifier = modifier
-    ) {
-        Column {
-            // Header band
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(headerBgColor)
-                    .padding(horizontal = 10.dp, vertical = 7.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                        Text(
-                            text = title,
-                            fontFamily = CairoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = Color.White
-                        )
-                    }
-
-                    if (badgeText != null) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color.White.copy(alpha = 0.25f)
-                        ) {
-                            Text(
-                                text = badgeText,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Body
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                Text(
-                    text = subtitle,
-                    fontFamily = CairoFontFamily,
-                    fontSize = 10.sp,
-                    color = Color.Gray,
-                    minLines = 2,
-                    maxLines = 2,
-                    lineHeight = 13.sp
-                )
-
-                Spacer(modifier = Modifier.height(7.dp))
-
-                Button(
-                    onClick = onClick,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                    contentPadding = PaddingValues(vertical = 3.dp)
-                ) {
-                    Text(
-                        text = actionButtonText,
-                        fontFamily = CairoFontFamily,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
     }
 }
 

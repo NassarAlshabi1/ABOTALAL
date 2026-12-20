@@ -7,16 +7,11 @@ import androidx.core.net.toUri
 import com.example.ui.components.AppFeedback
 import java.util.Locale
 import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,6 +47,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +67,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -91,27 +89,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.BackgroundType
 import com.example.data.CardsCharset
 import com.example.data.Design
 import com.example.data.ElementStyle
-import com.example.utils.A4
 import com.example.utils.cardSize
+import com.example.data.model.UserManagerUser
+import com.example.ui.screens.GeneratedBatchRecord
+import com.example.viewmodel.DesignOperationFeedback
 import com.example.viewmodel.DesignsViewModel
 import com.example.util.CardPrintAndExportHelper
-import com.example.util.OperationTelemetry
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private data class PendingDesignSave(
+    val design: Design,
+    val successMessage: String,
+    val previousBgUrlToDelete: String?
+)
+
+private data class PendingDesignDelete(
+    val designId: String,
+    val bgUrl: String?
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,6 +141,8 @@ fun DesignsScreen(
     val selectedDesign by viewModel.selectedDesign.collectAsState()
     val draftDesign by viewModel.draftDesign.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isMutating by viewModel.isMutating.collectAsState()
+    val designFeedback by viewModel.feedback.collectAsState()
     
     val activeDesign = draftDesign ?: selectedDesign
     
@@ -138,31 +152,110 @@ fun DesignsScreen(
     
     var showBuiltInBgDialog by remember { mutableStateOf(false) }
     var showDeleteDesignConfirm by remember { mutableStateOf(false) }
+    var showDeleteBackgroundConfirm by remember { mutableStateOf(false) }
     var designPendingPdf by remember { mutableStateOf<Design?>(null) }
+
+    // Honest completion: success/failure come from DesignsViewModel.feedback,
+    // emitted only after the DAO call actually completes — never announced
+    // optimistically at click time. Pending records only carry the side
+    // effects that must wait for that confirmation (template persistence,
+    // old-background cleanup).
+    var pendingSave by remember { mutableStateOf<PendingDesignSave?>(null) }
+    var pendingDelete by remember { mutableStateOf<PendingDesignDelete?>(null) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    var isBackgroundBusy by remember { mutableStateOf(false) }
+    var remoteBgDownloading by remember { mutableStateOf(false) }
+    var remoteBgProgress by remember { mutableStateOf<Float?>(null) }
+    var remoteBgError by remember { mutableStateOf<String?>(null) }
+
+    fun requestSave(design: Design, successMessage: String, previousBgUrlToDelete: String? = null) {
+        if (pendingSave != null || isMutating) return
+        pendingSave = PendingDesignSave(design, successMessage, previousBgUrlToDelete)
+        viewModel.saveDesign(design)
+    }
+
+    LaunchedEffect(designFeedback) {
+        when (val feedback = designFeedback) {
+            null -> Unit
+            is DesignOperationFeedback.Saved -> {
+                val pending = pendingSave
+                if (pending != null && pending.design.id == feedback.designId) {
+                    pendingSave = null
+                    CardPrintAndExportHelper.saveDesignAsTemplate(context, pending.design)
+                    pending.previousBgUrlToDelete
+                        ?.takeIf { it != pending.design.bgUrl }
+                        ?.let { deleteStoredBackgroundIfOwned(context, it) }
+                    AppFeedback.success(pending.successMessage)
+                }
+                viewModel.clearFeedback()
+            }
+            is DesignOperationFeedback.Created -> {
+                AppFeedback.success("تم إنشاء تصميم جديد")
+                viewModel.clearFeedback()
+            }
+            is DesignOperationFeedback.Deleted -> {
+                val pending = pendingDelete
+                if (pending != null && pending.designId == feedback.designId) {
+                    pendingDelete = null
+                    deleteStoredBackgroundIfOwned(context, pending.bgUrl)
+                    showDeleteDesignConfirm = false
+                    deleteError = null
+                    AppFeedback.success("تم حذف التصميم")
+                }
+                viewModel.clearFeedback()
+            }
+            is DesignOperationFeedback.Failed -> {
+                when {
+                    feedback.operation == "save" && pendingSave != null -> {
+                        // Draft is kept by the ViewModel for retry.
+                        pendingSave = null
+                        AppFeedback.error(feedback.message)
+                    }
+                    feedback.operation == "delete" && pendingDelete != null -> {
+                        pendingDelete = null
+                        deleteError = feedback.message
+                    }
+                    else -> AppFeedback.error(feedback.message)
+                }
+                viewModel.clearFeedback()
+            }
+        }
+    }
 
     // Launchers for image picking
     val bgImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let {
-            activeDesign?.let { d ->
-                try {
-                    val storedImage = copyBackgroundToAppStorage(context, it, d.id)
-                    if (storedImage != null) {
-                        deleteStoredBackgroundIfOwned(context, d.bgUrl)
-                        val updatedDesign = d.copy(
-                            bgOn = true,
-                            bgUrl = storedImage,
-                            bgType = BackgroundType.CUSTOM
-                        )
-                        // الحفظ الفوري يضمن بقاء الصورة مع الباقة المختارة حتى لو أُغلقت الشاشة.
-                        viewModel.saveDesign(updatedDesign)
-                        CardPrintAndExportHelper.saveDesignAsTemplate(context, updatedDesign)
-                        AppFeedback.success("تم حفظ الخلفية مع التصميم والباقة المختارة")
-                    } else {
-                        AppFeedback.error("تعذر قراءة صورة الخلفية")
-                    }
-                } catch (e: Exception) {
-                    AppFeedback.error("فشل حفظ الخلفية: ${e.localizedMessage}")
+        val picked = uri ?: return@rememberLauncherForActivityResult
+        val design = activeDesign ?: return@rememberLauncherForActivityResult
+        if (isBackgroundBusy || pendingSave != null) return@rememberLauncherForActivityResult
+        isBackgroundBusy = true
+        coroutineScope.launch {
+            try {
+                val storedImage = withContext(Dispatchers.IO) {
+                    copyBackgroundToAppStorage(context, picked, design.id)
                 }
+                if (storedImage != null) {
+                    val updatedDesign = design.copy(
+                        bgOn = true,
+                        bgUrl = storedImage,
+                        bgType = BackgroundType.CUSTOM
+                    )
+                    // Old background file is deleted only after the save is
+                    // confirmed (see the feedback collector), never before.
+                    requestSave(
+                        updatedDesign,
+                        "تم حفظ الخلفية مع التصميم والباقة المختارة",
+                        previousBgUrlToDelete = design.bgUrl
+                    )
+                    AppFeedback.info("نُسخت الخلفية؛ جارٍ حفظ التصميم…")
+                } else {
+                    AppFeedback.error("تعذر قراءة صورة الخلفية")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppFeedback.error("فشل حفظ الخلفية: ${e.localizedMessage ?: "خطأ غير معروف"}")
+            } finally {
+                isBackgroundBusy = false
             }
         }
     }
@@ -198,7 +291,7 @@ fun DesignsScreen(
                     }) {
                         Icon(Icons.Default.PictureAsPdf, contentDescription = "معاينة PDF وطباعة")
                     }
-                    IconButton(onClick = { viewModel.createNewDesign() }) {
+                    IconButton(onClick = { viewModel.createNewDesign() }, enabled = !isLoading && !isMutating && pendingSave == null && pendingDelete == null) {
                         Icon(Icons.Default.Add, contentDescription = "تصميم جديد")
                     }
                 }
@@ -241,11 +334,32 @@ fun DesignsScreen(
                 item {
                     DesignCard(title = "اختيار التصميم المحفوظ") {
                         if (designs.isEmpty()) {
-                            Text(
-                                "لا توجد تصاميم محفوظة، اضغط (+) لإضافة تصميم جديد.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    if (isLoading) "جارٍ تحميل التصاميم…"
+                                    else "لا توجد تصاميم محفوظة بعد.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (!isLoading) {
+                                    Button(
+                                        onClick = { viewModel.createNewDesign() },
+                                        enabled = !isMutating,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF0C5A60)
+                                        )
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = null)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("إنشاء تصميم جديد")
+                                    }
+                                }
+                            }
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -479,12 +593,13 @@ fun DesignsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    onClick = { showBuiltInBgDialog = true },
+                                    onClick = { remoteBgError = null; showBuiltInBgDialog = true },
+                                    enabled = !isBackgroundBusy && !remoteBgDownloading && pendingSave == null,
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                                 ) {
-                                    Text("خلفيات مدمجة")
+                                    Text("خلفيات عن بُعد (Unsplash)")
                                 }
                                 
                                 OutlinedButton(
@@ -496,10 +611,11 @@ fun DesignsScreen(
                                             bgImagePicker.launch("image/*")
                                         }
                                     },
+                                    enabled = !isBackgroundBusy && !remoteBgDownloading && pendingSave == null,
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text("رفع صورة")
+                                    Text(if (isBackgroundBusy) "جارٍ النسخ…" else "رفع صورة")
                                 }
                             }
                             
@@ -525,14 +641,8 @@ fun DesignsScreen(
                                         contentScale = ContentScale.Crop
                                     )
                                     IconButton(
-                                        onClick = {
-                                            activeDesign.let {
-                                                deleteStoredBackgroundIfOwned(context, it.bgUrl)
-                                                val updatedDesign = it.copy(bgUrl = null, bgOn = false)
-                                                viewModel.saveDesign(updatedDesign)
-                                                CardPrintAndExportHelper.saveDesignAsTemplate(context, updatedDesign)
-                                            }
-                                        }
+                                        onClick = { showDeleteBackgroundConfirm = true },
+                                        enabled = !isBackgroundBusy && pendingSave == null
                                     ) {
                                         Icon(Icons.Default.Delete, contentDescription = "حذف الخلفية", tint = MaterialTheme.colorScheme.error)
                                     }
@@ -1021,24 +1131,24 @@ fun DesignsScreen(
                             Button(
                                 onClick = {
                                     activeDesign?.let {
-                                        viewModel.saveDesign(it)
-                                        CardPrintAndExportHelper.saveDesignAsTemplate(context, it)
-                                        AppFeedback.success("تم حفظ التصميم بنجاح ✅")
+                                        requestSave(it, "تم حفظ التصميم بنجاح ✅")
                                     }
                                 },
+                                enabled = !isMutating && pendingSave == null && !isBackgroundBusy && !remoteBgDownloading,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                             ) {
                                 Icon(Icons.Default.Save, contentDescription = "حفظ")
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("حفظ التصميم")
+                                Text(if (pendingSave != null || isMutating) "جارٍ الحفظ…" else "حفظ التصميم")
                             }
                             
                             Button(
                                 onClick = {
-                                    if (selectedDesign != null) showDeleteDesignConfirm = true
+                                    if (selectedDesign != null) { deleteError = null; showDeleteDesignConfirm = true }
                                 },
+                                enabled = !isMutating && pendingDelete == null && selectedDesign != null,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -1157,44 +1267,95 @@ fun DesignsScreen(
         )
     }
 
-    // Built-in Backgrounds Dialog
+    // Remote backgrounds dialog: stays open with progress/error while
+    // downloading; it only closes after the file is stored locally, and
+    // the save itself is then confirmed via pendingSave before any
+    // success message.
     if (showBuiltInBgDialog) {
         BuiltInBackgroundsDialog(
-            onDismiss = { showBuiltInBgDialog = false },
-            onSelect = { bgStyle ->
+            downloading = remoteBgDownloading,
+            progress = remoteBgProgress,
+            error = remoteBgError,
+            onDismiss = {
+                if (!remoteBgDownloading) {
+                    showBuiltInBgDialog = false
+                    remoteBgError = null
+                }
+            },
+            onSelect = { url, _ ->
                 val design = activeDesign
-                if (design != null) {
+                if (design != null && !remoteBgDownloading && pendingSave == null) {
+                    remoteBgDownloading = true
+                    remoteBgError = null
+                    remoteBgProgress = null
                     coroutineScope.launch {
                         try {
                             val storedImage = withContext(Dispatchers.IO) {
-                                copyBackgroundToAppStorage(context, (bgStyle).toUri(), design.id)
+                                copyBackgroundToAppStorage(context, url.toUri(), design.id) { read, total ->
+                                    remoteBgProgress = if (total > 0) read.toFloat() / total.toFloat() else null
+                                }
                             }
                             if (storedImage != null) {
-                                deleteStoredBackgroundIfOwned(context, design.bgUrl)
                                 val updatedDesign = design.copy(
                                     bgOn = true,
                                     bgType = BackgroundType.BUILT_IN,
                                     bgUrl = storedImage
                                 )
-                                viewModel.saveDesign(updatedDesign)
-                                CardPrintAndExportHelper.saveDesignAsTemplate(context, updatedDesign)
-                                AppFeedback.success("تم حفظ الخلفية الجاهزة مع التصميم")
+                                showBuiltInBgDialog = false
+                                requestSave(
+                                    updatedDesign,
+                                    "تم تنزيل الخلفية وحفظها مع التصميم",
+                                    previousBgUrlToDelete = design.bgUrl
+                                )
+                                AppFeedback.info("اكتمل تنزيل الخلفية؛ جارٍ حفظ التصميم…")
                             } else {
-                                AppFeedback.error("تعذر تنزيل الخلفية الجاهزة")
+                                remoteBgError = "تعذر تنزيل الخلفية الجاهزة"
                             }
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
-                            AppFeedback.error("فشل حفظ الخلفية: ${e.localizedMessage}")
+                            remoteBgError = "فشل تنزيل الخلفية: ${e.localizedMessage ?: "خطأ غير معروف"}"
+                        } finally {
+                            remoteBgDownloading = false
+                            remoteBgProgress = null
                         }
                     }
                 }
-                showBuiltInBgDialog = false
+            }
+        )
+    }
+
+    if (showDeleteBackgroundConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteBackgroundConfirm = false },
+            title = { Text("حذف الخلفية", fontWeight = FontWeight.Bold) },
+            text = { Text("سيُحذف ملف الخلفية الحالية من التطبيق ويُحفظ التصميم بدونها. لا يمكن التراجع.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteBackgroundConfirm = false
+                        activeDesign?.let { design ->
+                            requestSave(
+                                design.copy(bgUrl = null, bgOn = false),
+                                "تم حذف الخلفية وحفظ التصميم",
+                                previousBgUrlToDelete = design.bgUrl
+                            )
+                            AppFeedback.info("جارٍ حذف الخلفية وحفظ التصميم…")
+                        }
+                    },
+                    enabled = !isMutating && pendingSave == null,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("نعم، احذف الخلفية", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteBackgroundConfirm = false }) { Text("إلغاء") }
             }
         )
     }
 
     if (showDeleteDesignConfirm) {
         AlertDialog(
-            onDismissRequest = { showDeleteDesignConfirm = false },
+            onDismissRequest = { if (pendingDelete == null) showDeleteDesignConfirm = false },
             title = {
                 Text(
                     text = "حذف التصميم",
@@ -1203,29 +1364,46 @@ fun DesignsScreen(
                 )
             },
             text = {
-                Text(
-                    text = "هل تريد حذف التصميم \"${selectedDesign?.name.orEmpty()}\" نهائياً؟ لا يمكن التراجع عن هذه العملية.",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "هل تريد حذف التصميم \"${selectedDesign?.name.orEmpty()}\" نهائياً؟ لا يمكن التراجع عن هذه العملية.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (pendingDelete != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text("جارٍ حذف التصميم…", fontSize = 13.sp)
+                        }
+                    }
+                    deleteError?.let {
+                        Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        showDeleteDesignConfirm = false
-                        selectedDesign?.let { design ->
-                            deleteStoredBackgroundIfOwned(context, design.bgUrl)
-                            viewModel.deleteDesign(design.id)
-                            AppFeedback.success("تم حذف التصميم")
-                        }
+                        val design = selectedDesign ?: return@Button
+                        if (pendingDelete != null || isMutating) return@Button
+                        deleteError = null
+                        pendingDelete = PendingDesignDelete(design.id, design.bgUrl)
+                        viewModel.deleteDesign(design.id)
                     },
+                    enabled = !isMutating && pendingDelete == null,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("نعم، احذف", fontWeight = FontWeight.Bold)
+                    Text(if (pendingDelete != null) "جارٍ الحذف…" else "نعم، احذف", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDesignConfirm = false }) {
+                TextButton(
+                    onClick = { showDeleteDesignConfirm = false },
+                    enabled = !isMutating && pendingDelete == null
+                ) {
                     Text("إلغاء")
                 }
             }
@@ -1237,17 +1415,88 @@ fun DesignsScreen(
 // 🧩 المكونات المساعدة (Dropdowns, Cards, Fields, Pad, Preview)
 // ============================================================
 
-private fun copyBackgroundToAppStorage(context: Context, source: Uri, designId: String): String? {
+private const val MAX_BACKGROUND_BYTES = 5L * 1024L * 1024L
+private const val MAX_BACKGROUND_DIMENSION = 4096
+
+/**
+ * Copies a background image into app-private storage with hard limits:
+ * remote sources must be HTTPS from the built-in Unsplash host only, with
+ * connect/read timeouts, a 5 MiB size cap enforced while streaming, and
+ * image type/dimension validation (bounds decode only, no full bitmap).
+ * Local picks get the same size/type/dimension checks. Throws with an
+ * Arabic, user-facing message on any rejection; the partial file is
+ * always removed on failure.
+ */
+private fun copyBackgroundToAppStorage(
+    context: Context,
+    source: Uri,
+    designId: String,
+    onProgress: (readBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+): String? {
     val directory = File(context.filesDir, "card_backgrounds").apply { mkdirs() }
     val target = File(directory, "${designId}_${System.currentTimeMillis()}.img")
     return try {
-        val inputStream = when (source.scheme?.lowercase(Locale.ROOT)) {
-            "http", "https" -> URL(source.toString()).openStream()
+        var totalBytes = -1L
+        val inputStream: InputStream? = when (source.scheme?.lowercase(Locale.ROOT)) {
+            "https" -> {
+                val url = URL(source.toString())
+                require(url.host.equals("images.unsplash.com", ignoreCase = true)) {
+                    "مصدر الخلفية عن بُعد غير مسموح"
+                }
+                val connection = url.openConnection() as HttpURLConnection
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.instanceFollowRedirects = true
+                connection.setRequestProperty("Accept", "image/jpeg,image/png,image/webp")
+                connection.connect()
+                val finalUrl = connection.url
+                require(
+                    finalUrl.protocol.equals("https", ignoreCase = true) &&
+                        finalUrl.host.equals("images.unsplash.com", ignoreCase = true)
+                ) { "أُعيد توجيه التنزيل إلى مصدر غير مسموح" }
+                val contentType = connection.contentType
+                    ?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+                require(contentType == null || contentType.startsWith("image/")) {
+                    "المحتوى المنزّل ليس صورة"
+                }
+                totalBytes = connection.contentLengthLong
+                require(totalBytes < 0 || totalBytes <= MAX_BACKGROUND_BYTES) {
+                    "حجم الخلفية يتجاوز الحد المسموح (5 ميغابايت)"
+                }
+                connection.inputStream
+            }
+            "http" -> throw IllegalArgumentException("لا تُقبل خلفيات عبر HTTP غير المشفّر")
             else -> context.contentResolver.openInputStream(source)
         }
         inputStream?.use { input ->
-            FileOutputStream(target).use { output -> input.copyTo(output) }
+            FileOutputStream(target).use { output ->
+                val buffer = ByteArray(16 * 1024)
+                var copied = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    copied += read
+                    require(copied <= MAX_BACKGROUND_BYTES) {
+                        "حجم الخلفية يتجاوز الحد المسموح (5 ميغابايت)"
+                    }
+                    output.write(buffer, 0, read)
+                    onProgress(copied, totalBytes)
+                }
+                require(copied > 0) { "ملف الخلفية فارغ" }
+            }
         } ?: return null
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(target.absolutePath, bounds)
+        val mime = bounds.outMimeType?.lowercase(Locale.ROOT)
+        require(
+            mime in setOf("image/jpeg", "image/png", "image/webp") &&
+                bounds.outWidth > 0 && bounds.outHeight > 0
+        ) { "الملف ليس صورة مدعومة (JPEG أو PNG أو WebP)" }
+        require(
+            bounds.outWidth <= MAX_BACKGROUND_DIMENSION &&
+                bounds.outHeight <= MAX_BACKGROUND_DIMENSION
+        ) { "أبعاد الصورة كبيرة جداً (الحد الأقصى 4096×4096)" }
         Uri.fromFile(target).toString()
     } catch (e: Exception) {
         target.delete()
@@ -1760,12 +2009,21 @@ fun MovePad(
 
 private const val PREVIEW_CARD_NUMBER = "1234567890"
 
+/**
+ * WYSIWYG card preview: the bitmap comes from
+ * [CardPrintAndExportHelper.renderDesignPreviewBitmap] — the exact print
+ * renderer (real barcode of the sample data, printed background/logo
+ * placement) — instead of a separate Compose drawing that could drift
+ * from what actually prints. The drag gesture to move the card number is
+ * kept on the same Box.
+ */
 @Composable
 fun CardPreview(
     design: Design,
     width: Float = 280f,
     onUsernamePositionChange: ((Float, Float) -> Unit)? = null
 ) {
+    val context = LocalContext.current
     val density = LocalDensity.current
     val (cardWidthMm, cardHeightMm) = cardSize(design)
     val dpPerMm = width / maxOf(10f, cardWidthMm)
@@ -1773,7 +2031,16 @@ fun CardPreview(
     val previewHeightDp = cardHeightMm * dpPerMm
     val latestUsername by rememberUpdatedState(design.username)
     val latestPositionChange by rememberUpdatedState(onUsernamePositionChange)
-    
+    val previewBitmap = remember(design, width) {
+        runCatching {
+            CardPrintAndExportHelper.renderDesignPreviewBitmap(
+                context = context,
+                design = design,
+                widthPx = (width * 2f).toInt().coerceIn(360, 960)
+            )
+        }.getOrNull()
+    }
+
     Box(
         modifier = Modifier
             .size(
@@ -1786,13 +2053,7 @@ fun CardPreview(
                 shape = RoundedCornerShape(6.dp)
             )
             .clip(RoundedCornerShape(6.dp))
-            .background(
-                if (design.bgOn && design.bgUrl != null) {
-                    Color.Transparent
-                } else {
-                    Color.White
-                }
-            )
+            .background(Color.White)
             .pointerInput(dpPerMm) {
                 if (latestPositionChange == null) return@pointerInput
                 var startPointer = Offset.Zero
@@ -1814,199 +2075,21 @@ fun CardPreview(
                         )
                     }
                 )
-            }
+            },
+        contentAlignment = Alignment.Center
     ) {
-        // الخلفية
-        if (design.bgOn && design.bgUrl != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(design.bgUrl)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = "خلفية الكرت",
+        if (previewBitmap != null) {
+            Image(
+                bitmap = previewBitmap.asImageBitmap(),
+                contentDescription = "معاينة الكرت كما سيُطبع",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.FillBounds
             )
-        }
-        
-        // Canvas للإطار
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            if (design.borderOn) {
-                val borderColor = try {
-                    Color((design.borderColor).toColorInt())
-                } catch (_: Exception) {
-                    Color.Black
-                }
-                drawRect(
-                    color = borderColor,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = max(1f, design.borderSize * scale)
-                    )
-                )
-            }
-        }
-        
-        // mm → dp directly: the preview is `width` dp wide for `cardWidthMm` mm.
-        fun mmToDp(mm: Float): Float = mm * dpPerMm
-        
-        // العنوان
-        if (design.title.show && design.title.text.isNotEmpty()) {
+        } else {
             Text(
-                text = design.title.text,
-                modifier = Modifier.offset(
-                    x = mmToDp(design.title.x).dp,
-                    y = mmToDp(design.title.y).dp
-                ),
-                fontSize = maxOf(6f, design.title.fontSize * width / (cardWidthMm * 2.83465f)).sp,
-                color = try { Color((design.title.color).toColorInt()) } catch (_: Exception) { Color.Black },
-                fontWeight = if (design.title.bold) FontWeight.Bold else FontWeight.Normal
-            )
-        }
-        
-        // رقم توضيحي للمعاينة فقط؛ لا يُستخدم في توليد أو طباعة بيانات الدفعات.
-        // اسم المستخدم
-        if (design.showUsername && design.username.show) {
-            Text(
-                text = PREVIEW_CARD_NUMBER,
-                modifier = Modifier.offset(
-                    x = mmToDp(design.username.x).dp,
-                    y = mmToDp(design.username.y).dp
-                ),
-                fontSize = maxOf(7f, design.username.fontSize * width / (cardWidthMm * 2.83465f)).sp,
-                textAlign = TextAlign.Left,
-                maxLines = 1,
-                softWrap = false,
-                color = try { Color((design.username.color).toColorInt()) } catch (_: Exception) { Color.Black },
-                fontWeight = if (design.username.bold) FontWeight.Bold else FontWeight.Normal
-            )
-        }
-        
-        // كلمة المرور
-        if (design.password.show) {
-            Text(
-                text = PREVIEW_PASSWORD,
-                modifier = Modifier.offset(
-                    x = mmToDp(design.password.x).dp,
-                    y = mmToDp(design.password.y).dp
-                ),
-                fontSize = maxOf(7f, design.password.fontSize * width / (cardWidthMm * 2.83465f)).sp,
-                color = try { Color((design.password.color).toColorInt()) } catch (_: Exception) { Color.Black },
-                fontWeight = if (design.password.bold) FontWeight.Bold else FontWeight.Normal
-            )
-        }
-        
-        // السعر
-        if (design.price.show) {
-            Text(
-                text = design.price.text,
-                modifier = Modifier.offset(
-                    x = mmToDp(design.price.x).dp,
-                    y = mmToDp(design.price.y).dp
-                ),
-                fontSize = maxOf(6f, design.price.fontSize * width / (cardWidthMm * 2.83465f)).sp,
-                color = try { Color((design.price.color).toColorInt()) } catch (_: Exception) { Color.Black },
-                fontWeight = if (design.price.bold) FontWeight.Bold else FontWeight.Normal
-            )
-        }
-        
-        // الرقم التسلسلي
-        if (design.serial.show) {
-            Text(
-                text = design.serial.text.ifBlank { PREVIEW_SERIAL },
-                modifier = Modifier.offset(
-                    x = mmToDp(design.serial.x).dp,
-                    y = mmToDp(design.serial.y).dp
-                ),
-                fontSize = maxOf(5f, design.serial.fontSize * width / (cardWidthMm * 2.83465f)).sp,
-                color = try { Color((design.serial.color).toColorInt()) } catch (_: Exception) { Color.Black },
-                fontWeight = if (design.serial.bold) FontWeight.Bold else FontWeight.Normal
-            )
-        }
-
-        // الدفعة
-        if (design.payment.show && design.payment.text.isNotEmpty()) {
-            Text(
-                text = design.payment.text,
-                modifier = Modifier.offset(
-                    x = mmToDp(design.payment.x).dp,
-                    y = mmToDp(design.payment.y).dp
-                ),
-                fontSize = maxOf(5f, design.payment.fontSize * width / (cardWidthMm * 2.83465f)).sp,
-                color = try { Color((design.payment.color).toColorInt()) } catch (_: Exception) { Color.Black }
-            )
-        }
-
-        // نقطة البيع
-        if (design.pos.show && design.pos.text.isNotEmpty()) {
-            Text(
-                text = design.pos.text,
-                modifier = Modifier.offset(
-                    x = mmToDp(design.pos.x).dp,
-                    y = mmToDp(design.pos.y).dp
-                ),
-                fontSize = maxOf(5f, design.pos.fontSize * width / (cardWidthMm * 2.83465f)).sp,
-                color = try { Color((design.pos.color).toColorInt()) } catch (_: Exception) { Color.Black }
-            )
-        }
-        
-        if (design.profile.show && design.profile.text.isNotBlank()) {
-            Text(design.profile.text, modifier = Modifier.offset(x = mmToDp(design.profile.x).dp, y = mmToDp(design.profile.y).dp), fontSize = maxOf(5f, design.profile.fontSize * width / (cardWidthMm * 2.83465f)).sp, color = try { Color(design.profile.color.toColorInt()) } catch (_: Exception) { Color.Black })
-        }
-        if (design.pageNote.show && design.pageNote.text.isNotBlank()) {
-            Text(design.pageNote.text, modifier = Modifier.offset(x = mmToDp(design.pageNote.x).dp, y = mmToDp(design.pageNote.y).dp), fontSize = maxOf(5f, design.pageNote.fontSize * width / (cardWidthMm * 2.83465f)).sp, color = try { Color(design.pageNote.color.toColorInt()) } catch (_: Exception) { Color.Black })
-        }
-
-        // الباركود / QR
-        if (design.barcodeOn) {
-            Box(
-                modifier = Modifier
-                    .offset(
-                        x = mmToDp(design.barcodeX).dp,
-                        y = mmToDp(design.barcodeY).dp
-                    )
-                    .size(
-                        width = mmToDp(design.barcodeWidth).dp,
-                        height = mmToDp(design.barcodeHeight).dp
-                    )
-                    .border(0.5.dp, Color.DarkGray)
-                    .background(Color.White),
-                contentAlignment = Alignment.Center
-            ) {
-                // خطوط باركود مدمجة بدقة عالية
-                Canvas(modifier = Modifier.fillMaxSize().padding(2.dp)) {
-                    val barCount = 14
-                    val barWidth = size.width / (barCount * 1.6f)
-                    for (i in 0 until barCount) {
-                        val isThick = (i % 3 == 0)
-                        val w = if (isThick) barWidth * 1.5f else barWidth * 0.8f
-                        drawRect(
-                            color = Color.Black,
-                            topLeft = Offset(x = i * (size.width / barCount), y = 0f),
-                            size = androidx.compose.ui.geometry.Size(w, size.height)
-                        )
-                    }
-                }
-            }
-        }
-        
-        // الشعار
-        if (design.logoOn && design.logoUrl != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(design.logoUrl)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = "الشعار",
-                modifier = Modifier
-                    .offset(
-                        x = mmToDp(design.logoX).dp,
-                        y = mmToDp(design.logoY).dp
-                    )
-                    .size(
-                        width = mmToDp(design.logoWidth).dp,
-                        height = mmToDp(design.logoHeight).dp
-                    ),
-                contentScale = ContentScale.Fit
+                text = "تعذر رسم معاينة الكرت",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
             )
         }
     }
@@ -2095,9 +2178,16 @@ fun ColorPickerDialog(
 
 @Composable
 fun BuiltInBackgroundsDialog(
+    downloading: Boolean = false,
+    progress: Float? = null,
+    error: String? = null,
     onDismiss: () -> Unit,
-    onSelect: (String) -> Unit
+    onSelect: (url: String, name: String) -> Unit
 ) {
+    // These are NOT bundled assets: thumbnails and full images are fetched
+    // from Unsplash (a third party) over the internet. Nothing is loaded
+    // until the user explicitly consents after the warning below.
+    var consented by remember { mutableStateOf(false) }
     val backgrounds = listOf(
         "https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=600" to "تدرج ناعم أزرق ووردي",
         "https://images.unsplash.com/photo-1557683316-973673baf926?w=600" to "تدرج كحلي راقي",
@@ -2106,41 +2196,70 @@ fun BuiltInBackgroundsDialog(
     )
 
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("اختر من الخلفيات الجاهزة", fontWeight = FontWeight.Bold) },
+        onDismissRequest = { if (!downloading) onDismiss() },
+        title = { Text("خلفيات عن بُعد (Unsplash)", fontWeight = FontWeight.Bold) },
         text = {
-            LazyColumn(
-                modifier = Modifier.height(280.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(backgrounds) { (url, name) ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(url) },
-                        shape = RoundedCornerShape(10.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!consented) {
+                    Text(
+                        "تنبيه: هذه الخلفيات ليست مدمجة في التطبيق. عند المتابعة سيتصل التطبيق بخادم Unsplash (طرف ثالث) عبر الإنترنت لعرض الصور المصغّرة وتنزيل الخلفية التي تختارها، وسيظهر عنوان IP الخاص بك لذلك الخادم. تُحفظ الصورة المختارة بعد التنزيل داخل التطبيق فقط.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Button(
+                        onClick = { consented = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                     ) {
-                        Row(
-                            modifier = Modifier.padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            AsyncImage(
-                                model = url,
-                                contentDescription = name,
+                        Text("أفهم، اعرض الخلفيات عن بُعد")
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(280.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(backgrounds) { (url, name) ->
+                            Card(
                                 modifier = Modifier
-                                    .size(60.dp, 40.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
-                                contentScale = ContentScale.Crop
-                            )
-                            Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !downloading) { onSelect(url, name) },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    AsyncImage(
+                                        model = url,
+                                        contentDescription = name,
+                                        modifier = Modifier
+                                            .size(60.dp, 40.dp)
+                                            .clip(RoundedCornerShape(6.dp)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                    Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
+                    }
+                    if (downloading) {
+                        if (progress != null) {
+                            LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
+                            Text("جارٍ تنزيل الخلفية… ${(progress * 100).toInt()}٪", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text("جارٍ تنزيل الخلفية…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    error?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !downloading) {
                 Text("إغلاق")
             }
         }
@@ -2153,11 +2272,19 @@ fun BuiltInBackgroundsDialog(
 
 private const val PREVIEW_PASSWORD = "DEMO-PASS"
 private const val PREVIEW_SERIAL = "SAMPLE-001"
-private const val PREVIEW_BARCODE = "CODE: 1234567890"
 
+/**
+ * Pre-PDF warnings from the SAME layout the printer uses:
+ * [CardPrintAndExportHelper.layoutWarningMessages] over
+ * `layoutFor(designToTemplateConfig(design))`, plus approximate
+ * element-out-of-card bounds. No separate renderer/geometry to drift.
+ */
 private fun inspectDesignForPdf(design: Design): List<String> {
+    val config = CardPrintAndExportHelper.designToTemplateConfig(design)
+    val warnings = CardPrintAndExportHelper
+        .layoutWarningMessages(CardPrintAndExportHelper.layoutFor(config))
+        .toMutableList()
     val (cw, ch) = cardSize(design)
-    val warnings = mutableListOf<String>()
     fun bounds(name: String, x: Float, y: Float, w: Float, h: Float) {
         if (x < 0f || y < 0f || x + w > cw || y + h > ch)
             warnings += "$name يتجاوز حدود البطاقة (موضع/حجم تقريبي)."
@@ -2177,147 +2304,46 @@ private fun inspectDesignForPdf(design: Design): List<String> {
     text("اسم الباقة", design.profile, design.profile.text)
     text("ملاحظة الصفحة", design.pageNote, design.pageNote.text)
     text("رقم الصفحة", design.pageNumber, design.pageNumber.text.replace("{page}", "999"))
-    if (design.barcodeOn) bounds("الباركود (تمثيل توضيحي فقط)", design.barcodeX, design.barcodeY, design.barcodeWidth, design.barcodeHeight)
+    if (design.barcodeOn) bounds("الباركود", design.barcodeX, design.barcodeY, design.barcodeWidth, design.barcodeHeight)
     if (design.logoOn) bounds("الشعار", design.logoX, design.logoY, design.logoWidth, design.logoHeight)
-    val margin = design.pageMargin
-    val fitCols = if (cw + design.marginH <= 0) 0 else max(0, ((A4.WIDTH - 2 * margin + design.marginH) / (cw + design.marginH)).toInt())
-    val fitRows = if (ch + design.marginV <= 0) 0 else max(0, ((A4.HEIGHT - 2 * margin + design.marginV) / (ch + design.marginV)).toInt())
-    if (fitCols < max(1, design.columns) || fitRows < max(1, design.rows))
-        warnings += "الشبكة المطلوبة لا تتسع في صفحة A4 واحدة؛ سيُقسّم التصدير على صفحات متعددة. السعة الفعلية: ${fitCols.coerceAtLeast(0)} عمود × ${fitRows.coerceAtLeast(0)} صف."
-    if (design.barcodeOn) warnings += "الباركود غير مولّد من قيمة اعتماد/بيانات؛ سيظهر كعنصر توضيحي غير قابل للمسح."
-    if (design.logoOn && design.logoUrl.isNullOrBlank()) warnings += "الشعار مفعّل لكن لا يوجد ملف قابل للتحميل."
-    if (design.logoOn && design.logoUrl?.startsWith("http", true) == true) warnings += "الشعار عبر الإنترنت ظاهر في معاينة التطبيق فقط؛ لا يُحمّل إلى PDF حاليًا."
-    if (design.bgOn && design.bgUrl?.startsWith("http", true) == true) warnings += "الخلفية عبر الإنترنت لا تُضمّن في PDF حاليًا."
+    if (design.logoOn && design.logoUrl.isNullOrBlank())
+        warnings += "الشعار مفعّل لكن لا يوجد ملف قابل للتحميل؛ سيظهر مكانه إطار فارغ في الطباعة."
     return warnings.distinct()
 }
 
+/**
+ * PDF preview through the print pipeline itself: the design is converted
+ * with [CardPrintAndExportHelper.designToTemplateConfig], filled with
+ * non-sensitive sample cards (one per grid cell), and opened with
+ * [CardPrintAndExportHelper.openPdfPreviewWithBuiltInViewer] — the same
+ * layout/renderer as real batch printing, including its layout warnings.
+ */
 fun generateAndPreviewPdf(context: Context, design: Design) {
-    try {
-        val pdfDocument = PdfDocument()
-        val pageW = 595
-        val pageH = 842
-        val mmToPt = 72f / 25.4f
-        val (cardW, cardH) = cardSize(design)
-        val cw = cardW * mmToPt
-        val ch = cardH * mmToPt
-        val pageMargin = design.pageMargin * mmToPt
-        val gapH = design.marginH * mmToPt
-        val gapV = design.marginV * mmToPt
-        val colsFit = ((pageW - 2f * pageMargin + gapH) / (cw + gapH)).toInt().coerceAtLeast(0)
-        val rowsFit = ((pageH - 2f * pageMargin + gapV) / (ch + gapV)).toInt().coerceAtLeast(0)
-        require(colsFit > 0 && rowsFit > 0) { "لا يتسع كرت واحد ضمن هوامش A4 المحددة." }
-        val drawCols = min(max(1, design.columns), colsFit)
-        val drawRows = min(max(1, design.rows), rowsFit)
-        val perPage = drawCols * drawRows
-        val total = max(1, design.columns) * max(1, design.rows)
-        val pageCount = (total + perPage - 1) / perPage
-        val bg = loadStoredBackgroundBitmap(context, design)
-        val logo = loadDesignImage(context, design.logoUrl.takeIf { design.logoOn })
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK }
-        val mm = mmToPt
-        fun color(hex: String) = try { hex.toColorInt() } catch (_: Exception) { android.graphics.Color.BLACK }
-        fun drawText(canvas: android.graphics.Canvas, left: Float, top: Float, e: ElementStyle, value: String) {
-            if (!e.show || value.isBlank()) return
-            textPaint.textSize = max(1f, e.fontSize * 0.8f)
-            textPaint.color = color(e.color)
-            val style = when {
-                e.bold && e.italic -> android.graphics.Typeface.BOLD_ITALIC
-                e.bold -> android.graphics.Typeface.BOLD
-                e.italic -> android.graphics.Typeface.ITALIC
-                else -> android.graphics.Typeface.NORMAL
-            }
-            textPaint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, style)
-            canvas.drawText(value, left + e.x * mm, top + e.y * mm + textPaint.textSize, textPaint)
-        }
-        for (p in 0 until pageCount) {
-            val info = PdfDocument.PageInfo.Builder(pageW, pageH, p + 1).create()
-            val page = pdfDocument.startPage(info)
-            val canvas = page.canvas
-            val first = p * perPage
-            val count = min(perPage, total - first)
-            for (local in 0 until count) {
-                val r = local / drawCols
-                val c = local % drawCols
-                val left = pageMargin + c * (cw + gapH)
-                val top = pageMargin + r * (ch + gapV)
-                val right = left + cw
-                val bottom = top + ch
-                bg?.let { canvas.drawBitmap(it, null, RectF(left, top, right, bottom), paint) }
-                if (design.borderOn) {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = max(0.5f, design.borderSize * mm)
-                    paint.color = color(design.borderColor)
-                    canvas.drawRect(left, top, right, bottom, paint)
-                    paint.style = Paint.Style.FILL
-                }
-                drawText(canvas, left, top, design.title, design.title.text)
-                drawText(canvas, left, top, design.username, if (design.showUsername) PREVIEW_CARD_NUMBER else "")
-                drawText(canvas, left, top, design.password, PREVIEW_PASSWORD)
-                drawText(canvas, left, top, design.price, design.price.text)
-                drawText(canvas, left, top, design.serial, PREVIEW_SERIAL)
-                drawText(canvas, left, top, design.payment, design.payment.text)
-                drawText(canvas, left, top, design.pos, design.pos.text)
-                drawText(canvas, left, top, design.profile, design.profile.text)
-                drawText(canvas, left, top, design.pageNote, design.pageNote.text)
-                if (design.pageNumber.show) drawText(canvas, left, top, design.pageNumber, design.pageNumber.text.replace("{page}", (p + 1).toString()))
-                if (design.barcodeOn) {
-                    val l = left + design.barcodeX * mm; val t = top + design.barcodeY * mm
-                    val w = design.barcodeWidth * mm; val h = design.barcodeHeight * mm
-                    paint.color = android.graphics.Color.BLACK
-                    // Explicit demo glyph, never represented as a real scannable credential barcode.
-                    val barW = w / 18f
-                    for (i in 0 until 13) if (i % 3 != 1) canvas.drawRect(l + i * barW, t, l + (i + 1) * barW * .65f, t + h * .72f, paint)
-                    textPaint.textSize = min(7f, h * .22f); textPaint.color = android.graphics.Color.BLACK
-                    canvas.drawText(PREVIEW_BARCODE, l, t + h, textPaint)
-                }
-                logo?.let { canvas.drawBitmap(it, null, RectF(left + design.logoX * mm, top + design.logoY * mm,
-                    left + (design.logoX + design.logoWidth) * mm, top + (design.logoY + design.logoHeight) * mm), paint) }
-            }
-            pdfDocument.finishPage(page)
-        }
-        val previewDir = File(context.cacheDir, "designs").apply { mkdirs() }
-        val safeDesignName = design.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
-        val pdfFile = File(previewDir, "Card_Design_$safeDesignName.pdf")
-        FileOutputStream(pdfFile).use { pdfDocument.writeTo(it) }
-        pdfDocument.close()
-        val fileUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdfFile)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(fileUri, "application/pdf")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(Intent.createChooser(intent, "معاينة وطباعة ملف PDF"))
-    } catch (e: Exception) {
-        OperationTelemetry.record(event = OperationTelemetry.Event.EXPORT_RESULT, operation = OperationTelemetry.Operation.EXPORT, outcome = OperationTelemetry.Outcome.FAILURE, errorClass = OperationTelemetry.classify(e))
-        AppFeedback.error(e.message?.takeIf { it.contains("لا يتسع") } ?: "تعذر فتح ملف PDF.")
+    val config = CardPrintAndExportHelper.designToTemplateConfig(design)
+    val sampleCount = (config.columns.coerceAtLeast(1) * config.rows.coerceAtLeast(1))
+        .coerceAtLeast(1)
+    val profileName = design.profile.text.ifBlank { "الباقة" }
+    val samples = (1..sampleCount).map { index ->
+        UserManagerUser(
+            username = (1_000_000_000L + index).toString(),
+            password = PREVIEW_PASSWORD,
+            profile = profileName,
+            serialNumber = "SAMPLE-%03d".format(index)
+        )
     }
-}
-
-private fun loadDesignImage(context: Context, location: String?): Bitmap? {
-    if (location.isNullOrBlank()) return null
-    return try {
-        val uri = location.toUri()
-        when (uri.scheme) {
-            "file" -> BitmapFactory.decodeFile(uri.path)
-            "content" -> context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-            else -> null
-        }
-    } catch (_: Exception) { null }
-}
-
-private fun loadStoredBackgroundBitmap(context: Context, design: Design): Bitmap? {
-    if (!design.bgOn || design.bgUrl.isNullOrBlank()) return null
-    return try {
-        val uri = (design.bgUrl).toUri()
-        when (uri.scheme) {
-            "file" -> BitmapFactory.decodeFile(uri.path)
-            "content" -> context.contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input)
-            }
-            else -> null
-        }
-    } catch (_: Exception) {
-        null
-    }
+    val sampleBatch = GeneratedBatchRecord(
+        batchId = "",
+        date = "",
+        profileName = profileName,
+        count = sampleCount,
+        pricePerCard = design.price.text.filter { it.isDigit() }.toIntOrNull() ?: 0,
+        prefix = "",
+        cards = samples
+    )
+    CardPrintAndExportHelper.openPdfPreviewWithBuiltInViewer(
+        context = context,
+        config = config,
+        users = samples,
+        batch = sampleBatch
+    )
 }

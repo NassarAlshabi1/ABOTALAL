@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -36,14 +37,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.content.Context
 import com.example.ui.components.AppExitConfirmationDialog
 import com.example.ui.components.AppFeedbackHost
+import com.example.ui.components.DeveloperWelcomeDialog
 import com.example.ui.screens.*
 import com.example.ui.screens.designs.DesignsScreen
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.MikroTikViewModel
-import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,17 +107,24 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     var showExitDialog by remember { mutableStateOf(false) }
     var showExitAppDialog by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
-    var syncRequest by remember { mutableIntStateOf(0) }
     var isSyncing by remember { mutableStateOf(false) }
+    // Power action awaiting explicit confirmation: "reboot" or "shutdown".
+    var pendingPowerAction by remember { mutableStateOf<String?>(null) }
+    var isPowerActionRunning by remember { mutableStateOf(false) }
+    var isLoggingOut by remember { mutableStateOf(false) }
 
-    // Keep the sync button enabled even while a previous refresh is running.
-    // The repository refresh is asynchronous, so this only acknowledges the
-    // request visually and never claims that the operation already finished.
-    LaunchedEffect(syncRequest) {
-        if (syncRequest == 0) return@LaunchedEffect
-        isSyncing = true
-        delay(1200)
-        isSyncing = false
+    // Welcome dialog: DeveloperWelcomeDialog is the single wired welcome
+    // dialog (shown after splash until the user checks "don't show again"
+    // inside it). The near-duplicate WelcomeCreditsDialog was removed in
+    // the P1 cleanup instead of showing two credit dialogs back to back.
+    val context = LocalContext.current
+    var welcomeDismissedThisSession by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isConnected) {
+        if (!isConnected) isLoggingOut = false
+    }
+    val welcomeOptedOut = remember {
+        context.getSharedPreferences("netcraft_prefs", Context.MODE_PRIVATE)
+            .getBoolean("dont_show_developer_welcome", false)
     }
 
     // First: Splash Screen
@@ -126,6 +135,10 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
             }
         )
         return
+    }
+
+    if (!welcomeOptedOut && !welcomeDismissedThisSession) {
+        DeveloperWelcomeDialog(onDismiss = { welcomeDismissedThisSession = true })
     }
 
     // Enforce Arabic RTL direction by default
@@ -324,10 +337,19 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                                 modifier = Modifier
                                                     .size(34.dp)
                                                     .clip(RoundedCornerShape(10.dp))
-                                                    .clickable {
-                                                    syncRequest++
-                                                    viewModel.refreshAllData()
-                                                    actionMessage = "بدأت مزامنة بيانات الشبكة والراوتر. يمكنك متابعة استخدام التطبيق أثناء التحديث."
+                                                    .clickable(enabled = !isSyncing) {
+                                                    // Honest refresh: spinner runs until the
+                                                    // repository reports a result; success is
+                                                    // only announced from that callback.
+                                                    isSyncing = true
+                                                    viewModel.refreshAllData { error ->
+                                                        isSyncing = false
+                                                        actionMessage = if (error == null) {
+                                                            "تم تحديث بيانات الشبكة والراوتر بنجاح."
+                                                        } else {
+                                                            "تعذّر تحديث البيانات: $error"
+                                                        }
+                                                    }
                                                 }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
@@ -436,6 +458,29 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     )
                                 }
 
+                                // 3. السجل (LogScreen — tab 2)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { currentTab = 2 }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ListAlt,
+                                        contentDescription = "السجل",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = "السجل",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
                                 // 4. الأدوات
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -475,6 +520,29 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     )
                                     Text(
                                         text = "الشبكة",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                // 6. السحابة (CloudScreen — tab 7، المسار العلوي)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { currentTab = 7 }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Cloud,
+                                        contentDescription = "السحابة",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = "السحابة",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -543,10 +611,18 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
         }
     }
 
-    // Power Dialog: Reboot or Shutdown Router
+    // Power Dialog: Reboot or Shutdown Router.
+    // Two-step: choosing an action only arms it; execution needs the
+    // explicit confirmation button, and while the command is in flight
+    // the dialog cannot be dismissed or re-triggered (no double reboot).
     if (showPowerDialog) {
         AlertDialog(
-            onDismissRequest = { showPowerDialog = false },
+            onDismissRequest = {
+                if (!isPowerActionRunning) {
+                    showPowerDialog = false
+                    pendingPowerAction = null
+                }
+            },
             icon = {
                 Icon(
                     imageVector = Icons.Filled.PowerSettingsNew,
@@ -560,50 +636,85 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "اختر الإجراء الذي ترغب بتنفيذه على الراوتر المتصل (${conn?.host ?: "-"}):",
-                        fontFamily = CairoFontFamily
-                    )
-
-                    // Reboot Button
-                    Button(
-                        onClick = {
-                            showPowerDialog = false
-                            viewModel.rebootSystem(
-                                onSuccess = { msg -> actionMessage = msg },
-                                onError = { err -> actionMessage = err }
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(imageVector = Icons.Filled.RestartAlt, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("إعادة تشغيل الراوتر (Reboot)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
-                    }
-
-                    // Shutdown Button
-                    Button(
-                        onClick = {
-                            showPowerDialog = false
-                            viewModel.shutdownSystem(
-                                onSuccess = { msg -> actionMessage = msg },
-                                onError = { err -> actionMessage = err }
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(imageVector = Icons.Filled.PowerSettingsNew, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("إيقاف تشغيل الراوتر (Shutdown)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                    if (pendingPowerAction == null) {
+                        Text(
+                            "اختر الإجراء الذي ترغب بتنفيذه على الراوتر المتصل (${conn?.host ?: "-"}):",
+                            fontFamily = CairoFontFamily
+                        )
+                        Button(
+                            onClick = { pendingPowerAction = "reboot" },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(imageVector = Icons.Filled.RestartAlt, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("إعادة تشغيل الراوتر (Reboot)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { pendingPowerAction = "shutdown" },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(imageVector = Icons.Filled.PowerSettingsNew, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("إيقاف تشغيل الراوتر (Shutdown)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Text(
+                            if (pendingPowerAction == "reboot") {
+                                "تأكيد: ستُعاد تشغيل الراوتر (${conn?.host ?: "-"}) وسينقطع اتصال جميع المستخدمين حتى يكتمل الإقلاع."
+                            } else {
+                                "تأكيد: سيُوقف تشغيل الراوتر (${conn?.host ?: "-"}) نهائياً ولن يعود للعمل إلا بتشغيله يدوياً من موقعه."
+                            },
+                            fontFamily = CairoFontFamily
+                        )
+                        if (isPowerActionRunning) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text("جارٍ إرسال الأمر إلى الراوتر…", fontFamily = CairoFontFamily)
+                            }
+                        }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showPowerDialog = false }) {
+                if (pendingPowerAction != null) {
+                    Button(
+                        onClick = {
+                            if (isPowerActionRunning) return@Button
+                            isPowerActionRunning = true
+                            val onDone = { msg: String ->
+                                isPowerActionRunning = false
+                                showPowerDialog = false
+                                pendingPowerAction = null
+                                actionMessage = msg
+                            }
+                            if (pendingPowerAction == "reboot") {
+                                viewModel.rebootSystem(onSuccess = onDone, onError = onDone)
+                            } else {
+                                viewModel.shutdownSystem(onSuccess = onDone, onError = onDone)
+                            }
+                        },
+                        enabled = !isPowerActionRunning,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    ) {
+                        Text(
+                            if (pendingPowerAction == "reboot") "نعم، أعد التشغيل" else "نعم، أوقف التشغيل",
+                            fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showPowerDialog = false
+                        pendingPowerAction = null
+                    },
+                    enabled = !isPowerActionRunning
+                ) {
                     Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }
@@ -629,9 +740,12 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
             confirmButton = {
                 Button(
                     onClick = {
+                        if (isLoggingOut) return@Button
+                        isLoggingOut = true
                         showExitDialog = false
                         viewModel.logout()
                     },
+                    enabled = !isLoggingOut,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
                 ) {
                     Text("تسجيل الخروج", fontFamily = CairoFontFamily)

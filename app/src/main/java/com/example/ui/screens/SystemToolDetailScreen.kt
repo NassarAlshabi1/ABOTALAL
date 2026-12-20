@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,7 +53,23 @@ fun SystemToolDetailScreen(
     var pingOutput by remember { mutableStateOf("") }
     var isPinging by remember { mutableStateOf(false) }
 
+    // Only keys the repository maps to a real RouterOS menu may load.
+    // An unknown key must fail honestly here instead of falling through
+    // to some other menu's data under this tool's title.
+    val knownToolKeys = setOf(
+        "ping", "users", "backup", "dhcp_server", "ip_addresses", "dhcp_leases",
+        "dhcp_relay", "dns", "arp", "nat", "firewall_filter", "address_lists",
+        "mangle", "connections", "layer7", "queues", "bandwidth_test", "sniffer",
+        "torch", "netwatch", "graphing", "email", "neighbors", "sms",
+        "resources", "graphing_interface", "routerboard", "health"
+    )
+
     fun refreshData() {
+        if (toolKey !in knownToolKeys) {
+            isLoading = false
+            loadError = "هذه الأداة غير متاحة في هذا الإصدار"
+            return
+        }
         isLoading = true
         loadError = null
         viewModel.fetchGenericSectionData(
@@ -149,7 +165,8 @@ fun SystemToolDetailScreen(
                             }
 
                             IconButton(
-                                onClick = { refreshData() },
+                                onClick = { if (!isLoading) refreshData() },
+                                enabled = !isLoading,
                                 modifier = Modifier
                                     .background(Color.White.copy(alpha = 0.15f), CircleShape)
                                     .size(36.dp)
@@ -193,6 +210,7 @@ fun SystemToolDetailScreen(
                                     OutlinedTextField(
                                         value = pingTarget,
                                         onValueChange = { pingTarget = it },
+                                        singleLine = true,
                                         label = { Text("عنوان المضيف أو الآي بي (Host / IP)") },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -200,7 +218,7 @@ fun SystemToolDetailScreen(
                                         onClick = {
                                             if (pingTarget.isNotBlank()) {
                                                 isPinging = true
-                                                viewModel.executePing(pingTarget, 4) { res ->
+                                                viewModel.executePing(pingTarget.trim(), 4) { res ->
                                                     isPinging = false
                                                     pingOutput = res
                                                 }
@@ -252,7 +270,16 @@ fun SystemToolDetailScreen(
                         }
                     }
                 } else {
-                    // Standard listing with search
+                    // Standard listing with search. These sections are
+                    // read-only views of router state: no add/edit/delete
+                    // is offered here, and the banner says so explicitly.
+                    Text(
+                        text = "عرض قراءة فقط — لا إضافة أو تعديل أو حذف من هذه الشاشة",
+                        fontFamily = CairoFontFamily,
+                        fontSize = 11.sp,
+                        color = Color(0xFF64748B),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -297,7 +324,7 @@ fun SystemToolDetailScreen(
                                 .padding(horizontal = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(filteredList) { item ->
+                            itemsIndexed(filteredList, key = { index, item -> index.toString() + "|" + item.title + "|" + item.subtitle }) { _, item ->
                                 Card(
                                     shape = RoundedCornerShape(12.dp),
                                     colors = CardDefaults.cardColors(containerColor = Color.White),
