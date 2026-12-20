@@ -1,0 +1,103 @@
+package com.example
+
+import com.example.data.repository.MikroTikNativeApi
+import com.example.data.repository.RouterOsApiWordCodec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+
+/**
+ * Session-integrity regression tests (P0): a !trap during login must not
+ * poison the stream so a retry reads the leftover !done as success, and
+ * EOF mid-command must surface as an explicit error, never as success.
+ * Uses injected mock streams — no real socket needed.
+ */
+class MikroTikNativeApiSessionTest {
+
+    private fun sentences(vararg replies: List<String>): ByteArrayInputStream {
+        val out = ByteArrayOutputStream()
+        for (reply in replies) {
+            for (word in reply) RouterOsApiWordCodec.writeWord(out, word)
+            out.write(0)
+        }
+        return ByteArrayInputStream(out.toByteArray())
+    }
+
+    private fun apiWith(vararg replies: List<String>): MikroTikNativeApi =
+        MikroTikNativeApi(sentences(*replies), ByteArrayOutputStream())
+
+    @Test
+    fun `trap plus done in login does not fake success on retry`() {
+        val api = apiWith(
+            listOf("!trap", "=message=invalid user name or password"),
+            listOf("!done"),
+            // If the first !done were left unread, this second attempt would
+            // wrongly succeed by consuming it. It must fail on its own trap.
+            listOf("!trap", "=message=invalid user name or password"),
+            listOf("!done"),
+            listOf("!done")
+        )
+
+        val first = api.login("admin", "wrong")
+        assertFalse("first login must fail: ${first.second}", first.first)
+        assertFalse(api.isAuthenticated)
+        assertFalse(api.isConnected())
+
+        val second = api.login("admin", "wrong")
+        assertFalse("retry must fail on its own trap, not reuse leftover !done", second.first)
+        assertFalse(api.isAuthenticated)
+
+        val third = api.login("admin", "correct")
+        assertTrue("third login should succeed: ${third.second}", third.first)
+        assertTrue(api.isAuthenticated)
+        assertTrue(api.isConnected())
+    }
+
+    @Test
+    fun `eof during login is a failure, never success`() {
+        val api = apiWith()
+        val result = api.login("admin", "1234")
+        assertFalse(result.first)
+        assertFalse(api.isAuthenticated)
+        assertFalse(api.isConnected())
+    }
+
+    @Test
+    fun `eof mid command is an explicit error`() {
+        val api = apiWith(
+            listOf("!done"), // login
+            listOf("!re", "=name=ether1")
+            // stream ends here: EOF before !done
+        )
+        assertTrue(api.login("admin", "1234").first)
+        try {
+            api.executeStrict("/interface/print")
+            fail("EOF mid-command must throw, not return partial success")
+        } catch (expected: IOException) {
+            assertNotNull(expected.message)
+        }
+        assertNotNull(api.lastError)
+        assertFalse(api.isConnected())
+    }
+
+    @Test
+    fun `normal login and command succeed`() {
+        val api = apiWith(
+            listOf("!done"),
+            listOf("!re", "=name=ether1", "=running=true"),
+            listOf("!done")
+        )
+        assertTrue(api.login("admin", "1234").first)
+        assertTrue(api.isAuthenticated)
+        val rows = api.executeStrict("/interface/print")
+        assertEquals(1, rows.size)
+        assertEquals("ether1", rows[0]["name"])
+        assertEquals(null, api.lastError)
+    }
+}

@@ -31,6 +31,26 @@ class MikroTikNativeApi(
     private var inStream: InputStream? = null
     private var outStream: OutputStream? = null
 
+    /** True only after the router proved login success with an explicit
+     *  !done (modern or MD5-challenge). A bare open socket is NOT a session. */
+    private var authenticated: Boolean = false
+
+    /** Test-only stream injection (mock socket); null in production. */
+    private var injectedClose: (() -> Unit)? = null
+
+    internal constructor(
+        input: InputStream,
+        output: OutputStream,
+        onClose: () -> Unit = {}
+    ) : this(host = "mock", port = 0) {
+        inStream = input
+        outStream = output
+        injectedClose = onClose
+    }
+
+    internal val isAuthenticated: Boolean
+        get() = synchronized(socketLock) { authenticated && isSocketOpen() }
+
     private val socketLock = Any()
     private var savedUsername: String = ""
     private var savedPassword: String = ""
@@ -116,11 +136,18 @@ class MikroTikNativeApi(
         }
     }
 
+    /** A usable session: transport open AND login proven. Callers must never
+     *  treat a merely-open socket as authenticated. */
     fun isConnected(): Boolean {
         synchronized(socketLock) {
-            val s = socket
-            return s != null && s.isConnected && !s.isClosed && !s.isInputShutdown && !s.isOutputShutdown
+            return authenticated && isSocketOpen()
         }
+    }
+
+    private fun isSocketOpen(): Boolean {
+        if (injectedClose != null) return inStream != null && outStream != null
+        val s = socket
+        return s != null && s.isConnected && !s.isClosed && !s.isInputShutdown && !s.isOutputShutdown
     }
 
     fun connect(): Boolean {
@@ -128,6 +155,8 @@ class MikroTikNativeApi(
         val startedAt = OperationTelemetry.elapsedRealtime()
         synchronized(socketLock) {
             lastConnectError = null
+            authenticated = false
+            if (injectedClose != null) return inStream != null && outStream != null
             return try {
                 val s = if (useSsl) {
                     // Explicit SSL: connect the unconnected socket with our own timeout,
@@ -201,7 +230,7 @@ class MikroTikNativeApi(
         synchronized(socketLock) {
             savedUsername = user
             savedPassword = pass
-            if (!isConnected()) {
+            if (!isSocketOpen()) {
                 if (!connect()) {
                     val reason = lastConnectError?.takeIf { it.isNotBlank() }
                     return Pair(
@@ -231,6 +260,7 @@ class MikroTikNativeApi(
             )
             return result
         }
+        authenticated = false
         try {
             // First attempt: Modern ROS v6.43+ and v7 direct login
             writeSentence(listOf("/login", "=name=$user", "=password=$pass"))
@@ -246,17 +276,22 @@ class MikroTikNativeApi(
                     writeSentence(listOf("/login", "=name=$user", "=response=00$challengeHash"))
                     val resp2 = readSentence()
                     if (resp2.firstOrNull() == "!done") {
+                        authenticated = true
                         return finish(Pair(true, "تم تسجيل الدخول بنجاح"))
                     }
                     val trap2 = resp2.firstOrNull { it.startsWith("=message=") }?.removePrefix("=message=")
+                    drainUntilDoneOrClose(resp2.firstOrNull() ?: "")
                     return finish(Pair(false, trap2 ?: "اسم المستخدم أو كلمة المرور غير صحيحة"), OperationTelemetry.ErrorClass.AUTHENTICATION)
                 }
+                authenticated = true
                 return finish(Pair(true, "تم تسجيل الدخول بنجاح"))
             }
             if (status.startsWith("!trap") || status.startsWith("!fatal")) {
                 val trap = response.firstOrNull { it.startsWith("=message=") }?.removePrefix("=message=")
                     ?: "اسم المستخدم أو كلمة المرور غير صحيحة"
-                if (status.startsWith("!fatal")) closeInternal()
+                // A !trap is always followed by !done. Drain it (or close) so a
+                // retry can never read that leftover !done as its own success.
+                drainUntilDoneOrClose(status)
                 return finish(Pair(false, trap), OperationTelemetry.ErrorClass.AUTHENTICATION)
             }
 
@@ -415,9 +450,11 @@ class MikroTikNativeApi(
 
         var currentRecord = mutableMapOf<String, String>()
         while (true) {
+            // EOF before !done throws out of readSentence: a truncated reply is
+            // an explicit error (execution unknown), never a silent success.
             val reply = readSentence()
-            if (reply.isEmpty()) break
-            val replyType = reply.firstOrNull() ?: ""
+            val replyType = reply.firstOrNull()
+                ?: throw EOFException("انقطع الاتصال قبل اكتمال رد الراوتر على $command؛ حالة التنفيذ غير مؤكدة")
 
             if (replyType == "!re") {
                 currentRecord = mutableMapOf()
@@ -452,16 +489,16 @@ class MikroTikNativeApi(
                 lastCommandErrorClass = OperationTelemetry.ErrorClass.ROUTER_REJECTED
                 // Drain the !done sentence that always follows !trap — otherwise the
                 // next command reads it as its own reply and wrongly returns empty.
-                while (true) {
-                    val drain = readSentence()
-                    if (drain.isEmpty() || drain.firstOrNull() == "!done") break
-                }
+                drainUntilDoneOrClose(replyType)
                 break
             } else if (replyType == "!fatal") {
                 lastCommandError = "انقطع اتصال الراوتر أثناء: $command"
                 lastCommandErrorClass = OperationTelemetry.ErrorClass.NETWORK
                 closeInternal()
                 break
+            } else {
+                closeInternal()
+                throw java.io.IOException("رد غير متوقع من الراوتر على $command: $replyType")
             }
         }
         return results
@@ -530,12 +567,7 @@ class MikroTikNativeApi(
                         lastCommandError = "فشل $command: $msg"
                         lastCommandErrorClass = OperationTelemetry.ErrorClass.ROUTER_REJECTED
                         // drain trailing !done so the socket stays usable if we survived
-                        try {
-                            while (true) {
-                                val drain = readSentence()
-                                if (drain.isEmpty() || drain.firstOrNull() == "!done") break
-                            }
-                        } catch (_: Exception) {}
+                        drainUntilDoneOrClose(first)
                         finish(false)
                     }
                     first == "!done" -> finish(true)
@@ -577,10 +609,34 @@ class MikroTikNativeApi(
         }
     }
 
+    /** After a !trap, consume sentences until the trailing !done so the
+     *  stream stays aligned for the next command. !fatal, EOF, or an
+     *  unbounded drain closes the transport instead. */
+    private fun drainUntilDoneOrClose(firstStatus: String) {
+        if (firstStatus.startsWith("!fatal")) {
+            closeInternal()
+            return
+        }
+        try {
+            repeat(16) {
+                val drain = readSentence()
+                if (drain.firstOrNull() == "!done") return
+            }
+            closeInternal()
+        } catch (_: Exception) {
+            closeInternal()
+        }
+    }
+
     private fun closeInternal() {
+        authenticated = false
         try {
             socket?.close()
         } catch (_: Exception) {}
+        try {
+            injectedClose?.invoke()
+        } catch (_: Exception) {}
+        injectedClose = null
         socket = null
         inStream = null
         outStream = null
@@ -599,11 +655,15 @@ class MikroTikNativeApi(
         RouterOsApiWordCodec.writeWord(out, word)
     }
 
+    /** Reads one sentence. EOF before the empty-word terminator throws
+     *  [EOFException] — including EOF with zero words — so no caller can
+     *  mistake a dead connection for an empty/successful reply. */
     private fun readSentence(): List<String> {
         val list = mutableListOf<String>()
-        val input = inStream ?: return list
+        val input = inStream ?: throw EOFException("لا يوجد اتصال مفتوح بالراوتر")
         while (true) {
-            val word = readWord(input) ?: break
+            val word = readWord(input)
+                ?: throw EOFException("انقطع الاتصال بالراوتر قبل اكتمال الرد")
             if (word.isEmpty()) {
                 break
             }
