@@ -40,6 +40,13 @@ jobs:
           KIYARA_API_KEY: ${{ secrets.KIYARA_API_KEY }}
         run: ./gradlew :app:assembleRelease --stacktrace
 
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
       - name: Publish Release APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
