@@ -5142,14 +5142,16 @@ class MikroTikRepository(
             val api: MikroTikNativeApi? = capturedApi
             if (api != null) {
                 try {
-                    val cloudResults = api.execute("/ip/cloud/print")
-                    val info = cloudResults.firstOrNull() ?: emptyMap()
-                    val ddns = info["ddns-enabled"]?.equals("true", ignoreCase = true) ?: (info["ddns-enabled"]?.equals("yes", ignoreCase = true) ?: true)
-                    val updateTime = info["update-time"]?.equals("true", ignoreCase = true) ?: (info["update-time"]?.equals("yes", ignoreCase = true) ?: true)
+                    // Strict: a trap must surface, not render as healthy cloud.
+                    val cloudResults = api.executeStrict("/ip/cloud/print")
+                    val info = cloudResults.firstOrNull()
+                        ?: throw java.io.IOException("لم يُعد الراوتر بيانات الكلاود؛ الحالة غير معروفة")
+                    val ddns = com.example.util.RouterOsValues.parseBoolean(info["ddns-enabled"]) ?: false
+                    val updateTime = com.example.util.RouterOsValues.parseBoolean(info["update-time"]) ?: false
                     val publicIp = info["public-address"] ?: info["public-ip"] ?: ""
                     val publicIp6 = info["public-address-ipv6"] ?: ""
                     val dnsName = info["dns-name"] ?: ""
-                    val status = info["status"] ?: "updated"
+                    val status = info["status"] ?: ""
                     val warning = info["warning"] ?: ""
 
                     val parsed = MikroTikCloudInfo(
@@ -5165,18 +5167,19 @@ class MikroTikRepository(
                     _cloudInfo.value = parsed
 
                     try {
-                        val backupList = api.execute("/system/backup/cloud/print")
+                        val backupList = api.executeStrict("/system/backup/cloud/print")
                         requireCurrent(generation)
                         _cloudBackups.value = backupList.mapIndexed { idx, b ->
                             MikroTikCloudBackup(
-                                // RouterOS v6 addresses cloud slots by their 0-based
-                                // number (`remove-file number=0`), not by a v7 .id.
-                                id = idx.toString(),
+                                // Identity is the backup name; the positional
+                                // number is re-resolved at delete time so a
+                                // changed list cannot delete a different slot.
+                                id = b["name"] ?: "cloud-backup-$idx",
                                 name = b["name"] ?: "cloud-backup-$idx",
                                 size = b["size"] ?: "",
                                 downloadStatus = b["status"] ?: "ok",
                                 time = b["date"] ?: "",
-                                encrypted = true
+                                encrypted = com.example.util.RouterOsValues.parseBoolean(b["encrypted"])
                             )
                         }
                     } catch (_: Exception) {}
@@ -5289,7 +5292,7 @@ class MikroTikRepository(
                 try {
                     val params = mutableMapOf("action" to "create-and-upload")
                     if (name.isNotBlank()) params["name"] = name.trim()
-                    if (password.isNotBlank()) params["password"] = password.trim()
+                    if (password.isNotEmpty()) params["password"] = password // never trim a password
                     // v6 exposes exactly one cloud slot. Re-uploading without
                     // replace= fails once that slot is occupied, so reuse the
                     // existing slot explicitly instead of surfacing a false error.
@@ -5323,7 +5326,13 @@ class MikroTikRepository(
             val api: MikroTikNativeApi? = capturedApi
             if (api != null) {
                 try {
-                    api.executeStrict("/system/backup/cloud/remove-file", mapOf("number" to backupId))
+                    // Re-resolve the positional number from the backup name
+                    // right before deleting; a stale index could remove a
+                    // different backup if the list changed since display.
+                    val current = api.executeStrict("/system/backup/cloud/print")
+                    val index = current.indexOfFirst { it["name"] == backupId }
+                    if (index < 0) throw java.io.IOException("النسخة السحابية «$backupId» لم تعد موجودة؛ لم يُحذف شيء")
+                    api.executeStrict("/system/backup/cloud/remove-file", mapOf("number" to index.toString()))
                     fetchCloudData()
                     deliverIfCurrent(generation) { onSuccess() }
                 } catch (e: Exception) {

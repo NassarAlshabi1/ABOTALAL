@@ -227,5 +227,5 @@ data class MikroTikCloudBackup(
     val size: String = "",
     val downloadStatus: String = "complete",
     val time: String = "",
-    val encrypted: Boolean = true
+    val encrypted: Boolean? = null
 )
