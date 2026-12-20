@@ -472,7 +472,15 @@ fun UserManagerScreen(
                                     fontFamily = CairoFontFamily, fontSize = 12.sp, color = Color(0xFF7C2D12)
                                 )
                                 incompleteJournals.forEach { journal ->
-                                    val cards = journal.cards()
+                                    val cards = runCatching { journal.cards() }.getOrElse {
+                                        Text(
+                                            "${journal.batchId} — بيانات هذه الدفعة تالفة ولا يمكن قراءتها؛ " +
+                                                "راجع كروت الراوتر يدوياً قبل أي طباعة.",
+                                            fontFamily = CairoFontFamily, fontSize = 12.sp,
+                                            color = Color(0xFFB91C1C)
+                                        )
+                                        return@forEach
+                                    }
                                     val linked = cards.count { it.printable }
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(

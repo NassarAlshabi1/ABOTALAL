@@ -52,7 +52,13 @@ class BatchJournalTest {
         )
         val decoded = decodeJournalCards(encodeJournalCards(cards))
         assertEquals(cards, decoded)
-        assertEquals(emptyList<JournalCard>(), decodeJournalCards("not json"))
+        // Corrupt journal JSON is a named failure, never an empty batch (B17).
+        try {
+            decodeJournalCards("not json")
+            org.junit.Assert.fail("corrupt journal must throw")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("تالفة"))
+        }
     }
 
     @Test

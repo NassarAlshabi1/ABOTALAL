@@ -98,8 +98,10 @@ fun decodeJournalCards(json: String): List<JournalCard> = try {
             error = o.optString("error")
         )
     }
-} catch (_: Exception) {
-    emptyList()
+} catch (e: Exception) {
+    // B17: a corrupt journal must never look like an empty batch — cards
+    // needing reconciliation would silently vanish. Fail named instead.
+    throw IllegalStateException("بيانات جورنال الدفعة تالفة ولا يمكن قراءتها؛ لم تُخفَ أي كروت", e)
 }
 
 /**
