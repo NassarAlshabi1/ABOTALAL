@@ -3,7 +3,7 @@ package com.example.util
 /**
  * Pure Telegram bot-state logic, separated from Android/OkHttp for unit tests.
  */
-internal object TelegramBotLogic {
+object TelegramBotLogic {
 
     /** Masks a secret for previews; never reveals any part of the real value. */
     fun maskSecret(secret: String): String = if (secret.isBlank()) "" else "••••••••"

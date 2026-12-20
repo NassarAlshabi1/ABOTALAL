@@ -79,7 +79,7 @@ object AppFeedback {
     fun success(message: String, long: Boolean = false) = show(message, FeedbackType.SUCCESS, long)
 
     /** Errors stay on screen longer so the user can actually read them. */
-    fun error(message: String) = show(message, FeedbackType.ERROR, long = true)
+    fun error(message: String, long: Boolean = true) = show(message, FeedbackType.ERROR, long)
 
     fun warning(message: String, long: Boolean = false) = show(message, FeedbackType.WARNING, long)
 }

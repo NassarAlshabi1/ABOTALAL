@@ -282,14 +282,6 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         geminiModelsStatus = null
     }
 
-    fun testApi() {
-        if (apiKey.isNotBlank() && !hasCurrentKeyConsent()) {
-            pendingKeySendAction = "test"
-            return
-        }
-        performTestApi()
-    }
-
     fun performTestApi() {
         if (!saveSettings()) return
         if (apiEndpoint.isBlank()) {
@@ -316,6 +308,14 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         }
     }
 
+    fun testApi() {
+        if (apiKey.isNotBlank() && !hasCurrentKeyConsent()) {
+            pendingKeySendAction = "test"
+            return
+        }
+        performTestApi()
+    }
+
     fun testConnector() {
         if (!saveSettings()) return
         if (connectorUrl.isBlank()) {
@@ -334,14 +334,6 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                 isTestingConnector = false
             }
         }
-    }
-
-    fun runAnalysis() {
-        if (apiKey.isNotBlank() && !hasCurrentKeyConsent()) {
-            pendingKeySendAction = "analysis"
-            return
-        }
-        performAnalysis()
     }
 
     fun performAnalysis() {
@@ -398,6 +390,14 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                 isAnalyzing = false
             }
         }
+    }
+
+    fun runAnalysis() {
+        if (apiKey.isNotBlank() && !hasCurrentKeyConsent()) {
+            pendingKeySendAction = "analysis"
+            return
+        }
+        performAnalysis()
     }
 
     CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Rtl) {
