@@ -60,6 +60,7 @@ fun CloudScreen(
     var pingResult by remember { mutableStateOf<String?>(null) }
     var isPinging by remember { mutableStateOf(false) }
     var backupToDelete by remember { mutableStateOf<MikroTikCloudBackup?>(null) }
+    var showWebFigHttpWarning by remember { mutableStateOf(false) }
 
     fun refreshCloud() {
         isRefreshing = true
@@ -233,11 +234,16 @@ fun CloudScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         IconButton(
                                             onClick = {
-                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                val clip = ClipData.newPlainText("MikroTik Cloud DNS", cloudInfo.dnsName)
-                                                clipboard.setPrimaryClip(clip)
-                                                AppFeedback.success("تم نسخ رابط الكلاود ✅")
+                                                if (cloudInfo.dnsName.isBlank()) {
+                                                    AppFeedback.info("اسم الدومين السحابي غير متوفر بعد؛ لا شيء لنسخه")
+                                                } else {
+                                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    val clip = ClipData.newPlainText("MikroTik Cloud DNS", cloudInfo.dnsName)
+                                                    clipboard.setPrimaryClip(clip)
+                                                    AppFeedback.success("تم نسخ رابط الكلاود ✅")
+                                                }
                                             },
+                                            enabled = cloudInfo.dnsName.isNotBlank(),
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
@@ -250,12 +256,21 @@ fun CloudScreen(
 
                                         IconButton(
                                             onClick = {
-                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                    type = "text/plain"
-                                                    putExtra(Intent.EXTRA_TEXT, "رابط الراوتر السحابي: ${cloudInfo.dnsName}")
+                                                if (cloudInfo.dnsName.isBlank()) {
+                                                    AppFeedback.info("اسم الدومين السحابي غير متوفر بعد؛ لا شيء لمشاركته")
+                                                } else {
+                                                    try {
+                                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                            type = "text/plain"
+                                                            putExtra(Intent.EXTRA_TEXT, "رابط الراوتر السحابي: ${cloudInfo.dnsName}")
+                                                        }
+                                                        context.startActivity(Intent.createChooser(shareIntent, "مشاركة رابط الكلاود"))
+                                                    } catch (e: Exception) {
+                                                        AppFeedback.error("تعذر فتح قائمة المشاركة على هذا الجهاز")
+                                                    }
                                                 }
-                                                context.startActivity(Intent.createChooser(shareIntent, "مشاركة رابط الكلاود"))
                                             },
+                                            enabled = cloudInfo.dnsName.isNotBlank(),
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
@@ -381,9 +396,7 @@ fun CloudScreen(
                             OutlinedButton(
                                 onClick = {
                                     if (cloudInfo.dnsName.isNotBlank()) {
-                                        val url = "http://${cloudInfo.dnsName}"
-                                        val browserIntent = Intent(Intent.ACTION_VIEW, (url).toUri())
-                                        context.startActivity(browserIntent)
+                                        showWebFigHttpWarning = true
                                     } else {
                                         AppFeedback.info("اسم الدومين غير متوفر")
                                     }
@@ -611,6 +624,49 @@ fun CloudScreen(
     }
 
     // Dialog: Upload Cloud Backup
+
+    if (showWebFigHttpWarning) {
+        val dnsName = cloudInfo.dnsName
+        AlertDialog(
+            onDismissRequest = { showWebFigHttpWarning = false },
+            title = { Text("⚠️ فتح WebFig عبر HTTP غير مشفّر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "الرابط الافتراضي http://$dnsName ينقل بيانات دخول الراوتر وإعداداته دون تشفير؛ " +
+                        "أي متنصّت على الشبكة أو المسار يمكنه التقاطها. " +
+                        "إن فعّلت خدمة www-ssl على الراوتر فافتح عبر HTTPS، وإلا فاستخدم HTTP فقط عبر LAN موثوقة أو VPN، " +
+                        "ولا تعرّض WebFig للإنترنت.",
+                    fontFamily = CairoFontFamily, fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Column {
+                    Button(onClick = {
+                        showWebFigHttpWarning = false
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, ("https://$dnsName").toUri()))
+                        } catch (e: Exception) {
+                            AppFeedback.error("تعذر فتح المتصفح؛ لا يوجد تطبيق متصفح متاح على هذا الجهاز")
+                        }
+                    }) { Text("فتح عبر HTTPS (موصى به)", fontFamily = CairoFontFamily) }
+                    TextButton(onClick = {
+                        showWebFigHttpWarning = false
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, ("http://$dnsName").toUri()))
+                        } catch (e: Exception) {
+                            AppFeedback.error("تعذر فتح المتصفح؛ لا يوجد تطبيق متصفح متاح على هذا الجهاز")
+                        }
+                    }) { Text("فتح عبر HTTP رغم الخطر", fontFamily = CairoFontFamily) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWebFigHttpWarning = false }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
     if (showUploadBackupDialog) {
         var backupName by remember { mutableStateOf("backup-${System.currentTimeMillis() / 1000}") }
         var backupPassword by remember { mutableStateOf("") }

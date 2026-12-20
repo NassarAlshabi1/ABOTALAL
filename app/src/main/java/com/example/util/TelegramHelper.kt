@@ -28,17 +28,36 @@ object TelegramHelper {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
+    /** Result of a getMe probe; [botUsername] is set only on success. */
+    data class BotProbeResult(
+        val ok: Boolean,
+        val botUsername: String,
+        val message: String,
+    )
+
+    /** Result of a getUpdates chat-candidate fetch. */
+    data class ChatCandidatesResult(
+        val ok: Boolean,
+        val candidates: List<TelegramBotLogic.ChatCandidate>,
+        val message: String,
+    )
+
+    suspend fun testBot(token: String): Pair<Boolean, String> {
+        val result = testBotDetailed(token)
+        return Pair(result.ok, result.message)
+    }
+
     /**
-     * Test connection to Telegram Bot API with getMe
-     * Returns Pair<Boolean, botUsername or ErrorMessage>
+     * Test connection to Telegram Bot API with getMe, returning the verified
+     * bot username so the UI can persist it and open the right chat.
      */
-    suspend fun testBot(token: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    suspend fun testBotDetailed(token: String): BotProbeResult = withContext(Dispatchers.IO) {
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
         val cleanToken = token.trim()
         if (cleanToken.isBlank()) {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.ErrorClass.VALIDATION)
-            return@withContext Pair(false, "الرجاء إدخال توكن البوت (Bot Token)")
+            return@withContext BotProbeResult(false, "", "الرجاء إدخال توكن البوت (Bot Token)")
         }
         try {
             val url = "https://api.telegram.org/bot$cleanToken/getMe"
@@ -50,60 +69,81 @@ object TelegramHelper {
                     val bot = json.getJSONObject("result")
                     val username = bot.optString("username", "bot")
                     val firstName = bot.optString("first_name", "Telegram Bot")
-                    Pair(true, "متصل بنجاح! اسم البوت: @$username ($firstName)")
+                    BotProbeResult(true, username, "متصل بنجاح! اسم البوت: @$username ($firstName)")
                 } else {
-                    Pair(false, "فشل الاتصال بالبوت: ${json.optString("description", "التوكن غير صحيح")}")
+                    BotProbeResult(false, "", "فشل الاتصال بالبوت: ${json.optString("description", "التوكن غير صحيح")}")
                 }
             }
-            recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, result.first, if (result.first) null else OperationTelemetry.ErrorClass.AUTHENTICATION)
+            recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, result.ok, if (result.ok) null else OperationTelemetry.ErrorClass.AUTHENTICATION)
             result
         } catch (e: Exception) {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.classify(e))
-            Pair(false, "تعذر الاتصال بخوادم تيليجرام: ${e.localizedMessage ?: "خطأ في الشبكة"}")
+            BotProbeResult(false, "", "تعذر الاتصال بخوادم تيليجرام: ${e.localizedMessage ?: "خطأ في الشبكة"}")
         }
     }
 
-    /** Fetch recent Chat ID automatically using getUpdates. */
-    suspend fun fetchChatId(token: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    /**
+     * Fetches recent chats from getUpdates as candidates for explicit user
+     * selection. Never picks one silently: the caller must show the list and
+     * confirm before overwriting a saved Chat ID.
+     */
+    suspend fun fetchChatCandidates(token: String): ChatCandidatesResult = withContext(Dispatchers.IO) {
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
         val cleanToken = token.trim()
         if (cleanToken.isBlank()) {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.ErrorClass.VALIDATION)
-            return@withContext Pair(false, "الرجاء إدخال التوكن أولاً")
+            return@withContext ChatCandidatesResult(false, emptyList(), "الرجاء إدخال التوكن أولاً")
         }
         try {
-            val url = "https://api.telegram.org/bot$cleanToken/getUpdates?limit=10"
+            val url = "https://api.telegram.org/bot$cleanToken/getUpdates?limit=50"
             val request = Request.Builder().url(url).get().build()
             val result = httpClient.newCall(request).execute().use { response ->
                 val json = JSONObject(response.body?.string() ?: "")
                 if (!json.optBoolean("ok")) {
-                    Pair(false, json.optString("description", "خطأ في التوكن"))
+                    ChatCandidatesResult(false, emptyList(), json.optString("description", "خطأ في التوكن"))
                 } else {
-                    val updates = json.optJSONArray("result") ?: JSONArray()
-                    var chatId: String? = null
-                    for (i in updates.length() - 1 downTo 0) {
-                        val update = updates.getJSONObject(i)
-                        val message = update.optJSONObject("message")
-                            ?: update.optJSONObject("my_chat_member")
-                            ?: update.optJSONObject("channel_post")
-                        val chat = message?.optJSONObject("chat")
-                        val id = chat?.optLong("id", 0L) ?: 0L
-                        if (id != 0L) {
-                            chatId = id.toString()
-                            break
-                        }
+                    val candidates = parseChatCandidates(json.optJSONArray("result") ?: JSONArray())
+                    if (candidates.isEmpty()) {
+                        ChatCandidatesResult(false, emptyList(), "لم يتم العثور على محادثات. أرسل رسالة للبوت ثم حاول ثانية.")
+                    } else {
+                        ChatCandidatesResult(true, candidates, "تم العثور على ${candidates.size} محادثة؛ اختر المحادثة الصحيحة.")
                     }
-                    if (chatId != null) Pair(true, chatId)
-                    else Pair(false, "لم يتم العثور على Chat ID. أرسل رسالة للبوت ثم حاول ثانية.")
                 }
             }
-            recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, result.first, if (result.first) null else OperationTelemetry.ErrorClass.UNKNOWN)
+            recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, result.ok, if (result.ok) null else OperationTelemetry.ErrorClass.UNKNOWN)
             result
         } catch (e: Exception) {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.classify(e))
-            Pair(false, "خطأ أثناء جلب الـ ID: ${e.localizedMessage ?: "خطأ في الشبكة"}")
+            ChatCandidatesResult(false, emptyList(), "خطأ أثناء جلب المحادثات: ${e.localizedMessage ?: "خطأ في الشبكة"}")
         }
+    }
+
+    internal fun parseChatCandidates(updates: JSONArray): List<TelegramBotLogic.ChatCandidate> {
+        val found = mutableListOf<TelegramBotLogic.ChatCandidate>()
+        for (i in 0 until updates.length()) {
+            val update = updates.optJSONObject(i) ?: continue
+            val message = update.optJSONObject("message")
+                ?: update.optJSONObject("edited_message")
+                ?: update.optJSONObject("channel_post")
+                ?: update.optJSONObject("my_chat_member")
+                ?: continue
+            val chat = message.optJSONObject("chat") ?: continue
+            val id = chat.optLong("id", 0L)
+            if (id == 0L) continue
+            val title = chat.optString("title").ifBlank {
+                listOf(chat.optString("first_name"), chat.optString("last_name"))
+                    .filter { it.isNotBlank() }.joinToString(" ")
+            }
+            found += TelegramBotLogic.ChatCandidate(
+                chatId = id.toString(),
+                title = title,
+                type = chat.optString("type"),
+                username = chat.optString("username"),
+                lastSeenEpochSeconds = message.optLong("date", 0L),
+            )
+        }
+        return TelegramBotLogic.dedupeCandidates(found)
     }
 
     /** Send test or notification message to the Telegram chat. */
@@ -183,19 +223,22 @@ ${'$'}sendTelegram "🔔%0A<b>[NetCraft]</b>%0Aتم تشغيل راوتر الم
     /**
      * Open bot in Telegram app via intent
      */
-    fun openBotInTelegram(context: Context, botUsername: String) {
+    /**
+     * Opens the verified bot chat. Returns false without opening anything
+     * when the username is unknown (never silently opens BotFather) or when
+     * no app can handle the link.
+     */
+    fun openBotInTelegram(context: Context, botUsername: String): Boolean {
         val cleanUser = botUsername.removePrefix("@").trim()
-        val uri = if (cleanUser.isNotBlank()) {
-            ("https://t.me/$cleanUser").toUri()
-        } else {
-            ("https://t.me/BotFather").toUri()
-        }
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+        if (cleanUser.isBlank()) return false
+        val intent = Intent(Intent.ACTION_VIEW, ("https://t.me/$cleanUser").toUri()).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        try {
+        return try {
             context.startActivity(intent)
+            true
         } catch (e: Exception) {
+            false
         }
     }
 

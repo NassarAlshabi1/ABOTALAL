@@ -41,7 +41,9 @@ import com.example.data.model.TelegramNotificationSettings
 import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.util.TelegramBotLogic
 import com.example.util.TelegramHelper
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,6 +65,10 @@ fun TelegramBotConfigScreen(
     var botName by remember(currentBot.id) { mutableStateOf(currentBot.name) }
     var botToken by remember(currentBot.id) { mutableStateOf(currentBot.token) }
     var chatId by remember(currentBot.id) { mutableStateOf(currentBot.chatId) }
+    var botUsername by remember(currentBot.id) { mutableStateOf(currentBot.botUsername) }
+    var botIsConnected by remember(currentBot.id) { mutableStateOf(currentBot.isConnected) }
+    val routerConnected by viewModel.isConnected.collectAsStateWithLifecycle()
+    val routerConnection by viewModel.currentConnection.collectAsStateWithLifecycle()
 
     // Settings
     var notifSettings by remember { mutableStateOf(TelegramHelper.loadSettings(context)) }
@@ -79,12 +85,23 @@ fun TelegramBotConfigScreen(
     var showAddBotDialog by remember { mutableStateOf(false) }
     var showScriptPreviewDialog by remember { mutableStateOf(false) }
     var showCopyScriptConfirm by remember { mutableStateOf(false) }
+    var chatCandidates by remember { mutableStateOf<List<TelegramBotLogic.ChatCandidate>>(emptyList()) }
+    var pendingChatCandidate by remember { mutableStateOf<TelegramBotLogic.ChatCandidate?>(null) }
 
-    fun persistCurrentBot() {
+    fun persistCurrentBot(
+        name: String = botName,
+        token: String = botToken,
+        chat: String = chatId,
+        username: String = botUsername,
+        connected: Boolean = botIsConnected,
+    ) {
         val updatedList = savedBots.toMutableList()
         val idx = selectedBotIndex.coerceIn(0, updatedList.lastIndex.coerceAtLeast(0))
         if (idx in updatedList.indices) {
-            updatedList[idx] = currentBot.copy(name = botName, token = botToken, chatId = chatId)
+            updatedList[idx] = updatedList[idx].copy(
+                name = name, token = token, chatId = chat,
+                botUsername = username, isConnected = connected,
+            )
             savedBots = updatedList
             secretStorageWarning = !TelegramHelper.saveBots(context, updatedList)
         }
@@ -264,11 +281,25 @@ fun TelegramBotConfigScreen(
                             selectedBotIndex = it
                         },
                         botName = botName,
-                        onBotNameChange = { botName = it; persistCurrentBot() },
+                        onBotNameChange = { botName = it; persistCurrentBot(name = it) },
                         botToken = botToken,
-                        onBotTokenChange = { botToken = it; persistCurrentBot() },
+                        onBotTokenChange = { newToken ->
+                            val identity = TelegramBotLogic.onTokenEdited(
+                                previousToken = botToken,
+                                newToken = newToken,
+                                current = TelegramBotLogic.BotIdentity(botIsConnected, botUsername),
+                            )
+                            botToken = newToken
+                            botIsConnected = identity.isConnected
+                            botUsername = identity.botUsername
+                            persistCurrentBot(
+                                token = newToken,
+                                username = identity.botUsername,
+                                connected = identity.isConnected,
+                            )
+                        },
                         chatId = chatId,
-                        onChatIdChange = { chatId = it; persistCurrentBot() },
+                        onChatIdChange = { chatId = it; persistCurrentBot(chat = it) },
                         isTestingConnection = isTestingConnection,
                         isFetchingChatId = isFetchingChatId,
                         isSendingTestMsg = isSendingTestMsg,
@@ -276,46 +307,49 @@ fun TelegramBotConfigScreen(
                         onTestConnection = {
                             scope.launch {
                                 isTestingConnection = true
-                                val res = TelegramHelper.testBot(botToken)
+                                val res = TelegramHelper.testBotDetailed(botToken)
                                 isTestingConnection = false
-                                testResultDialogText = res.second
-                                if (res.first) {
-                                    val list = savedBots.toMutableList()
-                                    list[selectedBotIndex] = list[selectedBotIndex].copy(isConnected = true)
-                                    savedBots = list
-                                    secretStorageWarning = !TelegramHelper.saveBots(context, list)
+                                testResultDialogText = res.message
+                                botIsConnected = res.ok
+                                if (res.ok && res.botUsername.isNotBlank()) {
+                                    botUsername = res.botUsername
                                 }
+                                persistCurrentBot(
+                                    username = botUsername,
+                                    connected = res.ok,
+                                )
                             }
                         },
                         onFetchChatId = {
                             scope.launch {
                                 isFetchingChatId = true
-                                val res = TelegramHelper.fetchChatId(botToken)
+                                val res = TelegramHelper.fetchChatCandidates(botToken)
                                 isFetchingChatId = false
-                                if (res.first) {
-                                    chatId = res.second
-                                    persistCurrentBot()
-                                    AppFeedback.success("✅ تم جلب معرف الشات بنجاح: ${res.second}", long = true)
+                                if (res.ok) {
+                                    chatCandidates = res.candidates
                                 } else {
-                                    testResultDialogText = res.second
+                                    testResultDialogText = res.message
                                 }
                             }
                         },
                         onOpenBotInTelegram = {
-                            TelegramHelper.openBotInTelegram(context, currentBot.botUsername.ifBlank { "BotFather" })
+                            if (botUsername.isBlank()) {
+                                AppFeedback.info("افحص التوكن أولاً لمعرفة اسم البوت، ثم افتح محادثته")
+                            } else if (!TelegramHelper.openBotInTelegram(context, botUsername)) {
+                                AppFeedback.error("تعذر فتح Telegram؛ تأكد من تثبيته أو افتح @$botUsername يدويًا")
+                            }
                         },
                         onSendTestMessage = {
                             scope.launch {
                                 isSendingTestMsg = true
-                                val testMsg = """
-                                    🚀 <b>[NetCraft] - تجربة الاتصال بالبوت</b>
-                                    ━━━━━━━━━━━━━━━━━━━━
-                                    ✅ تم ربط تطبيق إدارة شبكات المايكروتك مع البوت بنجاح!
-                                    📡 <b>السيرفر:</b> متصل ومستقر
-                                    ⏰ <b>التاريخ:</b> ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}
-                                    ━━━━━━━━━━━━━━━━━━━━
-                                    تهانينا! الإشعارات جاهزة للعمل ومراقبة شبكتك على مدار الساعة.
-                                """.trimIndent()
+                                val testMsg = TelegramBotLogic.buildTestMessage(
+                                    routerConnected = routerConnected,
+                                    routerLabel = routerConnection?.let { "${it.host}:${it.port}" },
+                                    botUsername = botUsername,
+                                    timestamp = java.text.SimpleDateFormat(
+                                        "yyyy-MM-dd HH:mm:ss", java.util.Locale.US
+                                    ).format(java.util.Date()),
+                                )
                                 val res = TelegramHelper.sendMessage(botToken, chatId, testMsg)
                                 isSendingTestMsg = false
                                 testResultDialogText = res.second
@@ -386,6 +420,8 @@ fun TelegramBotConfigScreen(
                         value = newToken,
                         onValueChange = { newToken = it },
                         label = { Text("توكن البوت (Bot Token)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -432,12 +468,82 @@ fun TelegramBotConfigScreen(
         )
     }
 
+
+    // Chat ID candidates: explicit selection, confirmation before overwrite.
+    if (chatCandidates.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { chatCandidates = emptyList() },
+            title = { Text("اختر المحادثة الصحيحة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "هذه المحادثات الحديثة مع البوت، الأحدث أولاً. لن يُكتب أي معرف قبل اختيارك" +
+                            if (chatId.isNotBlank()) "، وسيُطلب تأكيد قبل استبدال المعرف الحالي ($chatId)." else ".",
+                        fontFamily = CairoFontFamily, fontSize = 13.sp
+                    )
+                    chatCandidates.forEach { candidate ->
+                        OutlinedButton(
+                            onClick = {
+                                chatCandidates = emptyList()
+                                if (chatId.isNotBlank() && chatId != candidate.chatId) {
+                                    pendingChatCandidate = candidate
+                                } else {
+                                    chatId = candidate.chatId
+                                    persistCurrentBot(chat = candidate.chatId)
+                                    AppFeedback.success("تم تعيين Chat ID للمحادثة: ${candidate.displayName}")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "${candidate.displayName} • ${candidate.type.ifBlank { "chat" }} • ${candidate.chatId}",
+                                fontFamily = CairoFontFamily, fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { chatCandidates = emptyList() }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
+    pendingChatCandidate?.let { candidate ->
+        AlertDialog(
+            onDismissRequest = { pendingChatCandidate = null },
+            title = { Text("استبدال Chat ID الحالي؟", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "المعرف الحالي: $chatId\nالجديد: ${candidate.chatId} (${candidate.displayName})\n" +
+                        "بعد الاستبدال ستذهب الإشعارات إلى المحادثة الجديدة فقط.",
+                    fontFamily = CairoFontFamily, fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    chatId = candidate.chatId
+                    persistCurrentBot(chat = candidate.chatId)
+                    pendingChatCandidate = null
+                    AppFeedback.success("تم استبدال Chat ID: ${candidate.displayName}")
+                }) { Text("استبدال", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingChatCandidate = null }) {
+                    Text("إبقاء الحالي", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
     // Dialog: Script Preview & Direct Install to Router
     if (showScriptPreviewDialog) {
         val scriptSource = TelegramHelper.generateRouterOsScript(botToken, chatId, botName)
         // Preview never shows the real token.
-        val maskedScript = if (botToken.isBlank()) scriptSource
-            else scriptSource.replace(botToken, "••••••••")
+        val maskedScript = TelegramBotLogic.maskSecretIn(scriptSource, botToken)
         AlertDialog(
             onDismissRequest = { showScriptPreviewDialog = false },
             title = {
