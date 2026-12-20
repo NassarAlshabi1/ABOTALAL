@@ -72,7 +72,14 @@ class CardPrintLayoutTest {
         assertEquals(12, l.columns)
         assertEquals(40, l.rows)
         assertEquals(480, l.cardsPerPage)
-        assertTrue(l.warnings.isEmpty())
+        // Supported, not clamped — but the ~16.7x7.1mm card is below the
+        // readable warn size and must be flagged before printing (P-18).
+        assertTrue(
+            CardPrintLayout.LayoutWarning.CARD_TOO_SMALL in l.warnings
+        )
+        assertTrue(
+            CardPrintLayout.LayoutWarning.GRID_CLAMPED !in l.warnings
+        )
         val last = l.cardRect(479)
         assertTrue(last.right <= CardPrintLayout.A4_WIDTH_PT)
         assertTrue(last.bottom <= CardPrintLayout.A4_HEIGHT_PT)
