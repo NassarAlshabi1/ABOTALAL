@@ -127,4 +127,41 @@ class MikroTikNativeApiSessionTest {
         assertEquals("ether1", rows[0]["name"])
         assertEquals(null, api.lastError)
     }
+
+    @Test
+    fun `oversized reply is rejected instead of exhausting memory`() {
+        val api = apiWith(
+            listOf("!done"),
+            listOf("!re", "=name=a"),
+            listOf("!re", "=name=b"),
+            listOf("!re", "=name=c"),
+            listOf("!done")
+        )
+        assertTrue(api.login("admin", "1234").first)
+        api.maxReplyRecords = 1
+        try {
+            api.executeStrict("/interface/print")
+            fail("reply above the record cap must fail explicitly")
+        } catch (e: IOException) {
+            assertTrue(e.message!!.contains("حد الحجم"))
+        }
+    }
+
+    @Test
+    fun `reply past the overall deadline times out explicitly`() {
+        val api = apiWith(
+            listOf("!done"),
+            listOf("!re", "=name=a"),
+            listOf("!done")
+        )
+        assertTrue(api.login("admin", "1234").first)
+        api.commandDeadlineMs = 1
+        Thread.sleep(5)
+        try {
+            api.executeStrict("/interface/print")
+            fail("reply past the overall deadline must not succeed")
+        } catch (e: IOException) {
+            assertTrue(e.message!!.contains("المهلة الإجمالية"))
+        }
+    }
 }

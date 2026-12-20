@@ -57,6 +57,12 @@ class MikroTikNativeApi(
         get() = synchronized(socketLock) { authenticated && isSocketOpen() }
 
     private val socketLock = Any()
+
+    // B12 bounds: a slow-drip or oversized reply must not hold the session
+    // lock forever or exhaust memory. Internal vars let tests shrink them.
+    internal var maxReplyRecords: Int = 250_000
+    internal var maxReplyChars: Long = 64_000_000L
+    internal var commandDeadlineMs: Long = 0L // 0 = derive from commandTimeoutMs
     @Volatile private var savedUsername: String = ""
     @Volatile private var savedPassword: String = ""
 
@@ -472,12 +478,27 @@ class MikroTikNativeApi(
     private fun writeAndCollect(command: String, words: List<String>): List<Map<String, String>> {
         val results = mutableListOf<Map<String, String>>()
         writeSentence(words)
+        val deadlineMs = if (commandDeadlineMs > 0) commandDeadlineMs
+            else maxOf(60_000L, commandTimeoutMs * 4L)
+        val deadlineAt = System.nanoTime() + deadlineMs * 1_000_000L
+        var replyChars = 0L
 
         var currentRecord = mutableMapOf<String, String>()
         while (true) {
             // EOF before !done throws out of readSentence: a truncated reply is
             // an explicit error (execution unknown), never a silent success.
+            if (System.nanoTime() > deadlineAt) {
+                closeInternal()
+                throw java.io.IOException(
+                    "تجاوز رد الراوتر على $command المهلة الإجمالية (${deadlineMs / 1000} ثانية)؛ أُغلق الاتصال لحماية الجلسة")
+            }
             val reply = readSentence()
+            replyChars += reply.sumOf { it.length.toLong() }
+            if (replyChars > maxReplyChars || results.size > maxReplyRecords) {
+                closeInternal()
+                throw java.io.IOException(
+                    "رد الراوتر على $command تجاوز حد الحجم الآمن (${results.size} سجل)؛ أُغلق الاتصال ولم تُعرض بيانات جزئية كأنها كاملة")
+            }
             val replyType = reply.firstOrNull()
                 ?: throw EOFException("انقطع الاتصال قبل اكتمال رد الراوتر على $command؛ حالة التنفيذ غير مؤكدة")
 
@@ -720,6 +741,9 @@ class MikroTikNativeApi(
                 ?: throw EOFException("انقطع الاتصال بالراوتر قبل اكتمال الرد")
             if (word.isEmpty()) {
                 break
+            }
+            if (list.size >= 8192) {
+                throw java.io.IOException("جملة رد الراوتر تجاوزت حد الكلمات الآمن؛ أُغلق الاتصال")
             }
             list.add(word)
         }
