@@ -19,4 +19,18 @@ internal object AiDoctorDefaults {
         ModelPreset("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5"),
         ModelPreset("nvidia/nemotron-3-ultra-550b-a55b:free", "Nemotron Ultra (Free)")
     )
+
+    // Meta Muse (api.meta.ai) models announced on dev.meta.ai. No key ships
+    // with the app: the user creates their own key there (shown once) and
+    // pays Meta per token (Spark ~$1.25/$4.25 per 1M input/output tokens,
+    // Ember ~$0.07/$0.35, Wonder preview ~$4/$20).
+    const val META_MODEL: String = "muse-spark-1.3"
+
+    val metaModelPresets: List<ModelPreset> = listOf(
+        ModelPreset("muse-spark-1.3", "Muse Spark 1.3"),
+        ModelPreset("muse-spark-1.2", "Muse Spark 1.2"),
+        ModelPreset("muse-spark-1.1", "Muse Spark 1.1"),
+        ModelPreset("muse-ember-1.1", "Muse Ember 1.1"),
+        ModelPreset("muse-wonder-1.0", "Muse Wonder 1.0 (معاينة)")
+    )
 }

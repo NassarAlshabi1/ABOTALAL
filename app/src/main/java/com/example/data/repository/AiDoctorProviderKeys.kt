@@ -13,14 +13,15 @@ import java.security.MessageDigest
  * Legacy migration (pre-P1 builds kept a single `api_key_enc`): the old key is
  * assigned to exactly one provider, and only when the saved settings identify
  * that provider unambiguously (explicit `provider` value, or an endpoint that
- * is recognisably Gemini's / Kiyara's). When it is ambiguous (e.g. a custom
+ * is recognisably Gemini's / Kiyara's / Meta's). When it is ambiguous (e.g. a custom
  * OpenAI-compatible endpoint with no saved provider) the key is NOT copied to
- * either provider and NOT sent anywhere; it stays quarantined in the legacy
+ * any provider and NOT sent anywhere; it stays quarantined in the legacy
  * slot until the user explicitly assigns it to one provider or discards it.
  */
 internal enum class AiProvider(val storageId: String, val displayName: String) {
     KIYARA("kiyara", "Kiyara"),
-    GEMINI("gemini", "Google Gemini");
+    GEMINI("gemini", "Google Gemini"),
+    META("meta", "Meta Muse");
 
     val keyPref: String get() = "api_key_enc_$storageId"
     val modelPref: String get() = "model_name_$storageId"
@@ -65,8 +66,10 @@ internal object AiDoctorProviderKeys {
         val identified = AiProvider.fromStorageId(savedProvider) ?: when {
             endpoint.contains("generativelanguage.googleapis.com") -> AiProvider.GEMINI
             endpoint.contains("kiyararouter.web.id") -> AiProvider.KIYARA
+            endpoint.contains("api.meta.ai") -> AiProvider.META
             // No provider and no recognisable endpoint: never guess. Sending a
-            // Kiyara key to Google (or vice versa) is exactly the leak P1 fixes.
+            // Kiyara key to Google or Meta (or vice versa) is exactly the
+            // leak P1 fixes.
             else -> null
         }
         return if (identified != null && identified !in providersWithKeys) {
@@ -85,8 +88,14 @@ internal object AiDoctorProviderKeys {
         val model = savedModel?.trim().orEmpty()
         if (model.isEmpty()) return null
         if (AiDoctorDefaults.modelPresets.any { it.id == model }) return AiProvider.KIYARA
+        if (AiDoctorDefaults.metaModelPresets.any { it.id == model }) return AiProvider.META
         if (model.removePrefix("models/").startsWith("gemini", ignoreCase = true)) {
             return AiProvider.GEMINI
+        }
+        // Meta Muse model ids are muse-* (muse-spark-*, muse-ember-*,
+        // muse-wonder-*); no other provider here uses that prefix.
+        if (model.removePrefix("models/").startsWith("muse-", ignoreCase = true)) {
+            return AiProvider.META
         }
         return AiProvider.fromStorageId(savedProvider)
     }

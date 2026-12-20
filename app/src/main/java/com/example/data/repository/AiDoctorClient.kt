@@ -16,7 +16,15 @@ import java.util.concurrent.TimeUnit
 internal object AiDoctorClient {
     const val GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta"
 
+    // Meta Muse API (dev.meta.ai): OpenAI-compatible chat completions with
+    // Authorization: Bearer <key>. The destination is fixed in code — the
+    // user's Meta key is only ever sent to api.meta.ai, never to a
+    // user-typed endpoint.
+    const val META_ENDPOINT = "https://api.meta.ai/v1"
+    const val META_CHAT_COMPLETIONS_URL = "$META_ENDPOINT/chat/completions"
+
     data class GeminiModel(val id: String, val label: String)
+    data class MetaModel(val id: String, val label: String)
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
@@ -32,7 +40,10 @@ internal object AiDoctorClient {
         modelName: String,
         additionalHeaders: String,
         systemPrompt: String,
-        userPrompt: String
+        userPrompt: String,
+        httpErrorMessage: (Int) -> String = { code ->
+            "استجاب endpoint برمز HTTP $code؛ تحقق من الرابط ومفتاح API والنموذج والترويسات."
+        }
     ): String = withContext(Dispatchers.IO) {
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
@@ -53,7 +64,7 @@ internal object AiDoctorClient {
         val requestBuilder = Request.Builder().url(endpoint).post(body)
         addConfiguredHeaders(requestBuilder, additionalHeaders, apiKey)
         val content = http.newCall(requestBuilder.build()).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("استجاب endpoint برمز HTTP ${response.code}؛ تحقق من الرابط ومفتاح API والنموذج والترويسات.")
+            if (!response.isSuccessful) throw IllegalStateException(httpErrorMessage(response.code))
             val raw = response.body?.string().orEmpty()
             val json = runCatching { JSONObject(raw) }.getOrElse {
                 throw IllegalStateException("استجابة API ليست JSON متوافقًا؛ لم تُعرض بيانات حساسة من الاستجابة.")
@@ -138,6 +149,79 @@ internal object AiDoctorClient {
             buildString { for (i in 0 until parts.length()) append(parts.optJSONObject(i)?.optString("text").orEmpty()) }
                 .trim().ifBlank { throw IllegalStateException("أعاد Gemini استجابة فارغة.") }
         }
+    }
+
+    suspend fun completeMeta(
+        apiKey: String,
+        modelName: String,
+        systemPrompt: String,
+        userPrompt: String
+    ): String {
+        val key = apiKey.trim()
+        require(key.isNotBlank()) { "أدخل Meta Muse API Key أولاً؛ أنشئه في dev.meta.ai (يُعرض مرة واحدة)." }
+        require(modelName.isNotBlank()) { "اختر نموذج Meta Muse أو اجلب النماذج أولاً." }
+        // Fixed destination and no custom headers: the Meta key travels only
+        // as Authorization: Bearer to api.meta.ai (added by complete()).
+        return complete(
+            endpointUrl = META_CHAT_COMPLETIONS_URL,
+            apiKey = key,
+            modelName = modelName,
+            additionalHeaders = "",
+            systemPrompt = systemPrompt,
+            userPrompt = userPrompt,
+            httpErrorMessage = ::metaHttpErrorMessage
+        )
+    }
+
+    suspend fun testMeta(apiKey: String, modelName: String): String {
+        completeMeta(apiKey, modelName, "Reply with the single word OK.", "Connection test. Reply with OK.")
+        return "نجح اختبار Meta Muse API والنموذج المحدد."
+    }
+
+    suspend fun listMetaModels(apiKey: String): List<MetaModel> = withContext(Dispatchers.IO) {
+        val key = apiKey.trim()
+        require(key.isNotBlank()) { "أدخل Meta Muse API Key أولاً؛ أنشئه في dev.meta.ai (يُعرض مرة واحدة)." }
+        val url = "$META_ENDPOINT/models"
+        http.newCall(
+            Request.Builder().url(url).header("Authorization", "Bearer $key").get().build()
+        ).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException(metaHttpErrorMessage(response.code))
+            parseMetaModels(response.body?.string().orEmpty())
+        }
+    }
+
+    /**
+     * Pure parse of GET /v1/models: ids come from data[].id only. Blank and
+     * duplicate ids are dropped, known presets get their display
+     * label, anything else is shown by its raw id. A malformed body throws
+     * without echoing any of it (it may contain account details).
+     */
+    internal fun parseMetaModels(rawJson: String): List<MetaModel> {
+        val data = runCatching { JSONObject(rawJson).optJSONArray("data") }.getOrElse {
+            throw IllegalStateException("استجابة Meta Muse لقائمة النماذج ليست JSON متوافقًا؛ لم تُعرض بيانات من الاستجابة.")
+        } ?: return emptyList()
+        val ids = buildList {
+            for (i in 0 until data.length()) {
+                val id = data.optJSONObject(i)?.optString("id")?.trim().orEmpty()
+                if (id.isNotBlank()) add(id)
+            }
+        }.distinct()
+        return ids.map { id ->
+            MetaModel(id, AiDoctorDefaults.metaModelPresets.firstOrNull { it.id == id }?.label ?: id)
+        }.sortedBy { it.label.lowercase() }
+    }
+
+    /**
+     * Arabic Meta error naming the HTTP status and its likely meaning. The
+     * response body is never included: it can carry account/billing details.
+     */
+    internal fun metaHttpErrorMessage(code: Int): String = when (code) {
+        401 -> "رفض Meta Muse المفتاح (HTTP 401): تحقق أن المفتاح منسوخ كاملًا من dev.meta.ai وأنه لم يُلغَ أو يُستبدل."
+        403 -> "رفض Meta Muse الطلب (HTTP 403): قد لا تكون الخدمة أو الفوترة مفعّلة لحسابك أو بلدك؛ تحقق في dev.meta.ai."
+        404 -> "لم يعثر Meta Muse على النموذج أو المسار المطلوب (HTTP 404): تحقق من معرّف النموذج أو اجلب النماذج من جديد."
+        429 -> "تجاوزت حد الطلبات أو الرصيد لدى Meta Muse (HTTP 429): انتظر قليلًا ثم أعد المحاولة، أو تحقق من رصيد وفوترة حسابك في dev.meta.ai."
+        in 500..599 -> "خطأ مؤقت لدى Meta Muse (HTTP $code): أعد المحاولة بعد قليل."
+        else -> "استجاب Meta Muse برمز HTTP $code؛ تحقق من المفتاح والنموذج في dev.meta.ai."
     }
 
     /** If a model is configured, exercise the API with a tiny completion. Otherwise
