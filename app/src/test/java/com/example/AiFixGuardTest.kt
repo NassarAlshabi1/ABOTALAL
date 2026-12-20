@@ -46,11 +46,24 @@ class AiFixGuardTest {
     @Test
     fun `drops commands that carry secret bearing parameters`() {
         val fixes = AiFixGuard.parseFixes(
-            response("""{"fixes":[{"title":"x","commands":["/ppp/profile/set name=p password=secret"]}]}""")
+            response("""{"fixes":[{"title":"x","commands":["/ip/hotspot/profile/set name=p password=secret"]}]}""")
         )
         assertTrue(fixes.isEmpty())
         assertThrows(IllegalArgumentException::class.java) {
-            AiFixGuard.buildSafePlan(listOf(AiFix("x", "high", "", listOf("/ppp/profile/set name=p password=secret"))))
+            AiFixGuard.buildSafePlan(listOf(AiFix("x", "high", "", listOf("/ip/hotspot/profile/set name=p password=secret"))))
+        }
+    }
+
+    @Test
+    fun `rejects ppp profile commands since pppoe support was removed`() {
+        val fixes = AiFixGuard.parseFixes(
+            response("""{"fixes":[{"title":"x","commands":["/ppp/profile/set name=p rate-limit=1M"]}]}""")
+        )
+        assertTrue(fixes.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) {
+            AiFixGuard.buildSafePlan(
+                listOf(AiFix("x", "low", "", listOf("/ppp/profile/set name=p rate-limit=1M")))
+            )
         }
     }
 

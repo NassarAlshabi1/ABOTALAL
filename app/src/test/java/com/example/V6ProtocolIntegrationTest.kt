@@ -8,7 +8,6 @@ import com.example.data.local.RouterConnection
 import com.example.data.model.HotspotUser
 import com.example.data.model.UserManagerProfile
 import com.example.data.model.UserManagerUser
-import com.example.data.model.PppoeUser
 import com.example.data.repository.MikroTikNativeApi
 import com.example.data.repository.MikroTikRepository
 import kotlinx.coroutines.runBlocking

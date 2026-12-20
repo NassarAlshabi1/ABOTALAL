@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.local.RouterConnection
 import com.example.data.model.HotspotProfile
-import com.example.data.model.PppoeUser
 import com.example.data.model.RouterGenericItem
 import com.example.data.repository.MikroTikRepository
 import kotlinx.coroutines.runBlocking
@@ -19,34 +18,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * RouterOS write operations end-to-end: PPPoE secrets, hotspot free mode,
+ * RouterOS write operations end-to-end: hotspot free mode,
  * mangle/TTL rules, v6 card renewal, bulk deletes, profiles, and tool
  * sections — all verified against a scriptable mock router on the real wire.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class V6WriteOperationsTest {
-    @Test
-    fun `pppoe user add writes ppp secret on router`() = runBlocking {
-        val server = ScriptableMockServer()
-        try {
-            val repo = connectRepoToMockRouter(server)
-            var success = false; var error: String? = null
-            repo.addPppoeUser(
-                PppoeUser(name = "ppp1", password = "pw", service = "pppoe", profile = "fast"),
-                onSuccess = { success = true },
-                onError = { error = it }
-            )
-            pumpMainUntil { success || error != null }
-            assertTrue("pppoe add must succeed: $error", success)
-            val adds = server.commandsMatching("/ppp/secret/add")
-            assertTrue(adds.isNotEmpty())
-            assertTrue(adds.first().any { it == "=name=ppp1" })
-            assertTrue(adds.first().any { it == "=service=pppoe" })
-            assertTrue(adds.first().any { it == "=profile=fast" })
-        } finally { server.shutdown() }
-    }
-
     @Test
     fun `ttl bypass adds and removes mangle rule on router`() = runBlocking {
         val server = ScriptableMockServer()

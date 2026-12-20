@@ -82,7 +82,7 @@ object OperationTelemetry {
 
     enum class Transport(val wireName: String) {
         NATIVE_API("native_api"), NATIVE_API_SSL("native_api_ssl"), REST("rest"),
-        FTP("ftp"), HTTPS("https"), LOCAL("local")
+        HTTPS("https"), LOCAL("local")
     }
 
     enum class CommandFamily(val wireName: String) {

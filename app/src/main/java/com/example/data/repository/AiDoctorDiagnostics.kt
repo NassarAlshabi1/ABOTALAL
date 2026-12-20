@@ -75,6 +75,10 @@ internal object AiDoctorDiagnostics {
     ): List<Finding> = buildList {
         data["management_services"]?.forEach { row ->
             val name = row["name"].orEmpty().trim().lowercase()
+            // "ftp" here is detection of an enabled, unencrypted management
+            // service ON THE ROUTER — a security warning, not an app feature.
+            // The app's own FTP client was removed; warning about a router
+            // that still exposes FTP is exactly why this stays.
             if (name !in setOf("telnet", "ftp", "www", "api") || isTrue(row["disabled"])) return@forEach
             if (isUnrestricted(row["address"])) {
                 add(

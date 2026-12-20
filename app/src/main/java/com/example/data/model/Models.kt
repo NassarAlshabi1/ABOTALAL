@@ -182,20 +182,6 @@ data class CardPrintTemplate(
     val serialColorHex: String = "#000000"
 )
 
-data class PppoeUser(
-    val name: String,
-    val password: String = "",
-    val service: String = "pppoe",
-    val profile: String = "default",
-    val localAddress: String = "",
-    val remoteAddress: String = "",
-    val comment: String = "",
-    val disabled: Boolean = false,
-    val callerId: String = "",
-    val uptime: String = "0s",
-    val isActive: Boolean = false
-)
-
 data class TelegramBotItem(
     val id: String = java.util.UUID.randomUUID().toString(),
     val name: String,

@@ -41,7 +41,6 @@ internal object AiFixGuard {
         "/ip/upnp/set",
         "/tool/bandwidth-server/set",
         "/ip/socks/set",
-        "/ppp/profile/set",
         "/queue/simple/add",
         "/queue/simple/set",
         "/queue/type/set",
