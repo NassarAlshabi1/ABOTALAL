@@ -633,10 +633,13 @@ class MikroTikNativeApi(
                     closeInternal()
                     finish(true)
                 } else if (e is SocketTimeoutException) {
-                    // No reply and no close within the timeout — the command was sent and
-                    // the router often reboots without answering. Report accepted.
+                    // No reply and no close within the timeout: execution is
+                    // UNCONFIRMED (B14). A rebooting router drops the socket;
+                    // silence alone must not be reported as success.
+                    lastCommandError = "أُرسل $command ولم يرد الراوتر؛ التنفيذ غير مؤكد — تحقق من حالة الراوتر قبل الانتظار"
                     lastCommandErrorClass = OperationTelemetry.ErrorClass.TIMEOUT
-                    finish(true)
+                    closeInternal()
+                    finish(false)
                 } else {
                     lastCommandError = "خطأ في إرسال $command: ${e.message}"
                     lastCommandErrorClass = OperationTelemetry.classify(e)
