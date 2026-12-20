@@ -20,8 +20,12 @@ internal object RouterOsSupport {
         return major == 6
     }
 
-    fun isExactTarget(version: String): Boolean =
-        version.trim().startsWith(TARGET_VERSION)
+    fun isExactTarget(version: String): Boolean {
+        // Component-wise compare: "6.49.210" is not the 6.49.21 target (B39).
+        val found = Regex("^\\s*(\\d+)\\.(\\d+)\\.(\\d+)").find(version) ?: return false
+        val target = TARGET_VERSION.split(".").map { it.toInt() }
+        return found.groupValues.drop(1).map { it.toInt() } == target
+    }
 
     fun unsupportedMessage(version: String): String {
         val shown = version.trim().ifBlank { "غير معروف" }

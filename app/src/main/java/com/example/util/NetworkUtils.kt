@@ -94,21 +94,31 @@ object NetworkUtils {
     fun cleanHost(raw: String): Pair<String, Int?> {
         var h = raw.trim()
         var port: Int? = null
-
-        if (h.startsWith("http://", ignoreCase = true)) {
-            h = h.substring(7)
-        } else if (h.startsWith("https://", ignoreCase = true)) {
-            h = h.substring(8)
-        }
-        if (h.contains("/")) {
-            h = h.substringBefore("/")
-        }
-        if (h.contains(":")) {
+        h = h.removePrefix("http://").removePrefix("https://")
+            .removePrefix("HTTP://").removePrefix("HTTPS://")
+        // Drop any path/query/fragment and userinfo: identity and TLS pin
+        // must key on the host alone, in one canonical form (B31).
+        h = h.substringBefore("/").substringBefore("?").substringBefore("#")
+        if (h.contains("@")) h = h.substringAfterLast("@")
+        if (h.startsWith("[")) {
+            // Bracketed IPv6, optionally :port after the bracket.
+            val close = h.indexOf(']')
+            if (close > 0) {
+                val rest = h.substring(close + 1)
+                if (rest.startsWith(":")) port = rest.substring(1).toIntOrNull()
+                h = h.substring(1, close)
+            }
+        } else if (h.count { it == ':' } == 1) {
             val parts = h.split(":")
             h = parts[0]
             port = parts.getOrNull(1)?.toIntOrNull()
         }
-        return Pair(h, port)
+        // Bare IPv6 (several colons) keeps the whole address, no port guess.
+        h = h.trim().trimEnd('.').lowercase()
+        if (h.isNotEmpty() && !h.contains(':')) {
+            h = runCatching { java.net.IDN.toASCII(h) }.getOrDefault(h)
+        }
+        return Pair(h, port?.takeIf { it in 1..65535 })
     }
 
     /**

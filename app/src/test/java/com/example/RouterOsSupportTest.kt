@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.repository.RouterOsSupport
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,5 +41,12 @@ class RouterOsSupportTest {
         assertTrue(message.contains("7.14.3"))
         assertTrue(message.contains("v6"))
         assertTrue(message.contains("6.49.21"))
+    }
+
+    @Test
+    fun `exact target compares components not prefix`() {
+        assertEquals(true, RouterOsSupport.isExactTarget("6.49.21 (stable)"))
+        assertEquals(false, RouterOsSupport.isExactTarget("6.49.210"))
+        assertEquals(false, RouterOsSupport.isExactTarget("6.49.2"))
     }
 }
