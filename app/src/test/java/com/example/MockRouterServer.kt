@@ -161,6 +161,12 @@ internal fun connectRepoToMockRouter(server: ScriptableMockServer): MikroTikRepo
                 listOf("!re", "=version=${server.routerVersion}", "=board-name=TestBoard"),
                 listOf("!done")
             )
+        } else if (words.firstOrNull() == "/tool/user-manager/customer/print") {
+            // A real v6 box always reports its customer; customer resolution
+            // is strict now and refuses to invent "admin".
+            val replies = originalHandler(words)
+            if (replies.any { it.firstOrNull() == "!re" || it.firstOrNull() == "!trap" }) replies
+            else listOf(listOf("!re", "=.id=*1", "=login=admin"), listOf("!done"))
         } else {
             originalHandler(words)
         }

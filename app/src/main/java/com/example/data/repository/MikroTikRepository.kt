@@ -1313,8 +1313,9 @@ class MikroTikRepository(
         val uptime = it["uptime-used"] ?: it["uptime"]
         return UserManagerUser(
             username = uname,
-            password = it["password"] ?: uname,
-            profile = actualProfile?.takeIf { p -> p.isNotBlank() } ?: assignedProfile ?: "default",
+            password = it["password"] ?: "", // absent = unknown, never invented from username
+            profile = actualProfile?.takeIf { p -> p.isNotBlank() }
+                ?: assignedProfile?.takeIf { p -> p.isNotBlank() } ?: "",
             active = !isDisabledValue(it["disabled"]),
             uptimeUsed = uptime ?: "0s",
             downloadLimit = it["download-limit"] ?: it["limit-bytes-total"] ?: "unlimited",
@@ -1329,7 +1330,7 @@ class MikroTikRepository(
             id = it[".id"] ?: UUID.randomUUID().toString(),
             name = it["name"] ?: "",
             password = it["password"] ?: "",
-            profile = it["profile"] ?: "default",
+            profile = it["profile"]?.takeIf { p -> p.isNotBlank() } ?: "",
             limitUptime = it["limit-uptime"] ?: "unlimited",
             comment = it["comment"] ?: "",
             disabled = isDisabledValue(it["disabled"]),
@@ -2126,26 +2127,27 @@ class MikroTikRepository(
     private fun isRouterOsDuration(value: String): Boolean =
         Regex("^(?:\\d+[smhdw])+$", RegexOption.IGNORE_CASE).matches(value.trim())
 
-    // Resolves the real user-manager customer on the router (v6: /tool/user-manager
-    // customer/print). Defaults to "admin" only when the router reports none.
-    private fun umResolveCustomer(api: MikroTikNativeApi): String {
-        val host = _currentConnection.value?.host ?: ""
-        cachedCustomer?.let { (cachedHost, customer) ->
-            if (cachedHost == host) return customer
+    /**
+     * Resolves the real User Manager customer on the router (v6:
+     * /tool/user-manager/customer/print), cached per full router identity
+     * (host+port+username), never by host alone. Strict: a failed or empty
+     * read throws instead of inventing "admin", so no card is ever written
+     * under a guessed customer.
+     */
+    private fun umResolveCustomer(api: MikroTikNativeApi, routerKey: String): String {
+        cachedCustomer?.let { (cachedKey, customer) ->
+            if (cachedKey == routerKey) return customer
         }
-        for (base in umBases) {
-            try {
-                val list = api.execute("$base/customer/print")
-                val login = list.firstOrNull { it["login"] == "admin" }?.get("login")
-                    ?: list.firstOrNull()?.get("login") ?: list.firstOrNull()?.get("name")
-                if (login != null) {
-                    cachedCustomer = host to login
-                    return login
-                }
-            } catch (_: Exception) {}
-        }
-        cachedCustomer = host to "admin"
-        return "admin"
+        val list = api.executeStrict("$umBase/customer/print")
+        val login = list.firstOrNull { it["login"] == "admin" }?.get("login")
+            ?: list.firstOrNull()?.get("login")?.takeIf { it.isNotBlank() }
+            ?: list.firstOrNull()?.get("name")?.takeIf { it.isNotBlank() }
+            ?: throw IOException(
+                "تعذر تحديد customer في User Manager على الراوتر؛ " +
+                    "لم يُكتب أي كرت تحت customer مخمّن"
+            )
+        cachedCustomer = routerKey to login
+        return login
     }
 
     private enum class UmFlavor { V6 }
@@ -2324,7 +2326,12 @@ class MikroTikRepository(
                 return@launchSessionBound
             }
             try {
-                val customer by lazy { umResolveCustomer(api) }
+                val customer by lazy {
+                    umResolveCustomer(
+                        api,
+                        capturedConnection?.let { RouterIdentity.of(it) } ?: ""
+                    )
+                }
                 val extra = mutableMapOf<String, String>()
                 if (user.comment.isNotEmpty()) extra["comment"] = user.comment
                 if (user.active) extra["disabled"] = "no"
@@ -2387,7 +2394,7 @@ class MikroTikRepository(
                 val uid = umResolveUserId(api, username) ?: username
                 // ROS v6 activates/renews a card's profile through
                 // create-and-activate-profile; v6 users have no writable `profile`.
-                umWrite(api, "user/create-and-activate-profile", mapOf("numbers" to uid, "profile" to newProfile, "customer" to umResolveCustomer(api)))
+                umWrite(api, "user/create-and-activate-profile", mapOf("numbers" to uid, "profile" to newProfile, "customer" to umResolveCustomer(api, capturedConnection?.let { RouterIdentity.of(it) } ?: "")))
                 if (resetUptime) {
                     runCatching { umWrite(api, "user/reset-counters", mapOf("numbers" to uid)) }
                 }
@@ -2968,7 +2975,8 @@ class MikroTikRepository(
     private fun prefetchBatchState(
         api: MikroTikNativeApi,
         mode: CardBatchMode,
-        usernames: Set<String>
+        usernames: Set<String>,
+        connection: RouterConnection
     ): BatchPrefetch = when (mode) {
         CardBatchMode.USER_MANAGER -> {
             val profiles = api.executeStrict("/tool/user-manager/profile/print")
@@ -2989,7 +2997,7 @@ class MikroTikRepository(
                         null
                     }
                 }.toMap()
-            BatchPrefetch(existing, profiles, umResolveCustomer(api))
+            BatchPrefetch(existing, profiles, umResolveCustomer(api, RouterIdentity.of(connection)))
         }
         CardBatchMode.HOTSPOT -> {
             val profiles = api.executeStrict("/ip/hotspot/user/profile/print")

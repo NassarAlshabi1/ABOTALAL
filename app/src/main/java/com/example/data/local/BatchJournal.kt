@@ -27,7 +27,8 @@ data class JournalCard(
     val status: JournalCardStatus = JournalCardStatus.PENDING,
     val error: String = ""
 ) {
-    val printable: Boolean get() = status == JournalCardStatus.PROFILE_LINKED && profile.isNotBlank()
+    val printable: Boolean get() = status == JournalCardStatus.PROFILE_LINKED &&
+        username.isNotBlank() && password.isNotBlank() && profile.isNotBlank()
     // Never let a card password reach a log via toString().
     override fun toString(): String =
         "JournalCard(username=$username, password=***, profile=$profile, status=$status, error=$error)"
