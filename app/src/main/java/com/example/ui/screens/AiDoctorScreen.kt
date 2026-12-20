@@ -78,8 +78,8 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     var kiyaraApiKey by remember { mutableStateOf(initialSettings.kiyaraKey) }
     var geminiApiKey by remember { mutableStateOf(initialSettings.geminiKey) }
     var quarantinedLegacyKey by remember { mutableStateOf(initialSettings.quarantinedLegacyKey) }
-    var kiyaraConsentFingerprint by remember { mutableStateOf(initialSettings.kiyaraConsent) }
-    var geminiConsentFingerprint by remember { mutableStateOf(initialSettings.geminiConsent) }
+    var kiyaraConsentToken by remember { mutableStateOf(initialSettings.kiyaraConsent) }
+    var geminiConsentToken by remember { mutableStateOf(initialSettings.geminiConsent) }
     var kiyaraEndpoint by remember {
         mutableStateOf(
             AiDoctorClient.normalizeKnownEndpoint(
@@ -169,16 +169,30 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     // No automatic model fetch: typing a key or switching provider must never
     // send the key anywhere. Fetching is an explicit button press, gated by
     // first-send consent for that provider's exact key.
+    // Consent is bound to provider + exact key + exact destination
+    // (scheme/host/port/path). The Kiyara endpoint is normalised exactly as
+    // AiDoctorClient normalises it before sending, so consent covers the
+    // destination that will actually receive the key; editing the endpoint
+    // afterwards invalidates consent and asks again before test/fetch/send.
+    fun currentConsentDestination(): String =
+        if (currentProvider == AiProvider.GEMINI) AiDoctorClient.GEMINI_ENDPOINT
+        else AiDoctorClient.normalizeKnownEndpoint(kiyaraEndpoint)
+
     fun hasCurrentKeyConsent(): Boolean = AiDoctorProviderKeys.hasSendConsent(
-        apiKey,
-        if (currentProvider == AiProvider.GEMINI) geminiConsentFingerprint else kiyaraConsentFingerprint
+        provider = currentProvider,
+        apiKey = apiKey,
+        endpointUrl = currentConsentDestination(),
+        storedConsentToken =
+            if (currentProvider == AiProvider.GEMINI) geminiConsentToken else kiyaraConsentToken
     )
 
     fun grantCurrentKeyConsent() {
-        val fingerprint = AiDoctorProviderKeys.keyFingerprint(apiKey)
-        if (currentProvider == AiProvider.GEMINI) geminiConsentFingerprint = fingerprint
-        else kiyaraConsentFingerprint = fingerprint
-        prefs.edit { putString(currentProvider.consentPref, fingerprint) }
+        val token = AiDoctorProviderKeys.consentToken(
+            currentProvider, apiKey, currentConsentDestination()
+        ) ?: return
+        if (currentProvider == AiProvider.GEMINI) geminiConsentToken = token
+        else kiyaraConsentToken = token
+        prefs.edit { putString(currentProvider.consentPref, token) }
     }
 
     fun fetchGeminiModels() {
@@ -261,8 +275,8 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         kiyaraApiKey = AiDoctorDefaults.API_KEY
         geminiApiKey = ""
         quarantinedLegacyKey = null
-        kiyaraConsentFingerprint = null
-        geminiConsentFingerprint = null
+        kiyaraConsentToken = null
+        geminiConsentToken = null
         kiyaraEndpoint = AiDoctorDefaults.ENDPOINT
         connectorUrl = ""
         kiyaraModel = AiDoctorDefaults.MODEL
@@ -816,18 +830,20 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     }
 
 
-    // First-send consent for this provider's exact key. Shown before the key
-    // is sent anywhere for the first time (fetch models / test / analysis);
-    // replacing the key requires fresh consent.
+    // First-send consent for this provider's exact key AND exact destination.
+    // Shown before the key is sent anywhere for the first time (fetch models /
+    // test / analysis); replacing the key or changing the endpoint requires
+    // fresh consent.
     pendingKeySendAction?.let { action ->
         AlertDialog(
             onDismissRequest = { pendingKeySendAction = null },
             title = { Text("موافقة إرسال مفتاح ${currentProvider.displayName}", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "سيُرسل مفتاح API الخاص بـ${currentProvider.displayName} إلى $apiEndpoint لإتمام هذا الطلب. " +
+                    "سيُرسل مفتاح API الخاص بـ${currentProvider.displayName} إلى ${currentConsentDestination()} لإتمام هذا الطلب. " +
                         "هذا المفتاح مستقل عن مفتاح المزوّد الآخر ولن يُرسل إليه. " +
-                        "لن يُطلب منك هذا التأكيد مجددًا لهذا المفتاح نفسه، وسيُطلب عند تغييره.",
+                        "لن يُطلب منك هذا التأكيد مجددًا ما دام المفتاح والوجهة كما هما، " +
+                        "وسيُطلب من جديد عند تغيير المفتاح أو عنوان الوجهة (المضيف أو المنفذ أو المسار).",
                     fontFamily = CairoFontFamily, fontSize = 13.sp
                 )
             },
@@ -894,7 +910,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
             title = { Text("موافقة إرسال بيانات الراوتر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "سيتم إرسال JSON الفحص المقروء فقط إلى: $apiEndpoint\n\nقد يتضمن عناوين IP وMAC وأسماء الواجهات والعملاء وقواعد الشبكة والخدمات التي اخترتها ومعلومات الأداء، إضافة إلى مؤشرات أمان آلية تقريبية. لا يطلب التطبيق كلمات مرور Wi-Fi أو أسرار مجتمعات SNMP أو مصادر السكربتات وأوامر الجدولة. تابع فقط إذا وافقت على مشاركة بيانات شبكتك مع مزود API (${currentProvider.displayName})، وسيُرسل مفتاح هذا المزوّد وحده مع الطلب. التحليل نفسه لا ينفذ أي إصلاح؛ أي إصلاحات مقترحة لن تُطبق إلا إذا فعّلت السماح بها واخترتها وأكّدت تنفيذها في حوار منفصل، مع نسخة احتياطية قبل التنفيذ.",
+                    "سيتم إرسال JSON الفحص المقروء فقط إلى: ${currentConsentDestination()}\n\nقد يتضمن عناوين IP وMAC وأسماء الواجهات والعملاء وقواعد الشبكة والخدمات التي اخترتها ومعلومات الأداء، إضافة إلى مؤشرات أمان آلية تقريبية. لا يطلب التطبيق كلمات مرور Wi-Fi أو أسرار مجتمعات SNMP أو مصادر السكربتات وأوامر الجدولة. تابع فقط إذا وافقت على مشاركة بيانات شبكتك مع مزود API (${currentProvider.displayName})، وسيُرسل مفتاح هذا المزوّد وحده مع الطلب. التحليل نفسه لا ينفذ أي إصلاح؛ أي إصلاحات مقترحة لن تُطبق إلا إذا فعّلت السماح بها واخترتها وأكّدت تنفيذها في حوار منفصل، مع نسخة احتياطية قبل التنفيذ.",
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp
                 )

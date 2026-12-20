@@ -6,7 +6,8 @@ import java.security.MessageDigest
  * Per-provider API-key ownership for AI Doctor.
  *
  * Security invariant: a key entered for one provider is only ever sent to that
- * provider. Keys, models and first-send consent are therefore stored under
+ * provider. Keys, models and first-send consent (bound to provider + key +
+ * exact destination, see consentToken) are therefore stored under
  * provider-specific preference names, never in one shared slot.
  *
  * Legacy migration (pre-P1 builds kept a single `api_key_enc`): the old key is
@@ -91,9 +92,8 @@ internal object AiDoctorProviderKeys {
     }
 
     /**
-     * Non-secret fingerprint of a key, stored to remember first-send consent.
-     * Consent is bound to the exact key: replacing the key requires fresh
-     * consent before it is sent anywhere.
+     * Non-secret fingerprint of a key. One ingredient of send consent; on its
+     * own it is NOT consent (see [consentToken]).
      */
     fun keyFingerprint(apiKey: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -101,9 +101,40 @@ internal object AiDoctorProviderKeys {
         return digest.joinToString("") { "%02x".format(it) }.take(32)
     }
 
-    /** True when [apiKey] may be sent to its provider without asking again. */
-    fun hasSendConsent(apiKey: String, storedConsentFingerprint: String?): Boolean =
-        apiKey.isNotBlank() &&
-            storedConsentFingerprint != null &&
-            storedConsentFingerprint == keyFingerprint(apiKey)
+    /**
+     * Token stored to remember first-send consent, bound to the exact
+     * provider, the exact key AND the exact destination
+     * (scheme + host + effective port + path + query of [endpointUrl]).
+     *
+     * Changing the Kiyara endpoint after consenting therefore invalidates the
+     * stored token: the key/report must not silently flow to a different
+     * server (B07). Returns null when there is no key or the destination is
+     * not a well-formed http(s) URL — such a state can never hold consent.
+     * Tokens stored by older builds (bare key fingerprint, no destination)
+     * never match this format, so upgrading asks once more with the
+     * destination shown.
+     */
+    fun consentToken(provider: AiProvider, apiKey: String, endpointUrl: String): String? {
+        if (apiKey.isBlank()) return null
+        val destination = AiDoctorEndpointPolicy.canonicalDestination(endpointUrl) ?: return null
+        val material = "v2|${provider.storageId}|$destination|${keyFingerprint(apiKey)}"
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(material.toByteArray(Charsets.UTF_8))
+        return "v2:" + digest.joinToString("") { "%02x".format(it) }.take(48)
+    }
+
+    /**
+     * True when [apiKey] may be sent to [endpointUrl] for [provider] without
+     * asking again: only if the stored token was granted for this provider,
+     * this key and this exact destination.
+     */
+    fun hasSendConsent(
+        provider: AiProvider,
+        apiKey: String,
+        endpointUrl: String,
+        storedConsentToken: String?,
+    ): Boolean {
+        val expected = consentToken(provider, apiKey, endpointUrl) ?: return false
+        return storedConsentToken != null && storedConsentToken == expected
+    }
 }

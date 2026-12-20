@@ -541,9 +541,15 @@ fun TelegramBotConfigScreen(
 
     // Dialog: Script Preview & Direct Install to Router
     if (showScriptPreviewDialog) {
-        val scriptSource = TelegramHelper.generateRouterOsScript(botToken, chatId, botName)
-        // Preview never shows the real token.
-        val maskedScript = TelegramBotLogic.maskSecretIn(scriptSource, botToken)
+        // Validate before generating: invalid token/Chat ID/name is shown as
+        // an error and no script is produced (never inject raw input into
+        // RouterOS source, and never crash composition on bad input).
+        val scriptInputError = TelegramBotLogic.scriptInputError(botToken, chatId, botName)
+        val scriptSource = if (scriptInputError == null) {
+            TelegramHelper.generateRouterOsScript(botToken, chatId, botName)
+        } else ""
+        // Preview never shows the real token (script holds the trimmed token).
+        val maskedScript = TelegramBotLogic.maskSecretIn(scriptSource, botToken.trim())
         AlertDialog(
             onDismissRequest = { showScriptPreviewDialog = false },
             title = {
@@ -560,19 +566,28 @@ fun TelegramBotConfigScreen(
                         fontSize = 12.sp,
                         color = Color.DarkGray
                     )
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFF1E293B),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 160.dp)
-                    ) {
+                    if (scriptInputError != null) {
                         Text(
-                            text = maskedScript,
-                            color = Color(0xFF38BDF8),
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(8.dp)
+                            text = scriptInputError,
+                            fontFamily = CairoFontFamily,
+                            fontSize = 12.sp,
+                            color = Color(0xFFDC2626)
                         )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF1E293B),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 160.dp)
+                        ) {
+                            Text(
+                                text = maskedScript,
+                                color = Color(0xFF38BDF8),
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
                     }
                 }
             },
@@ -594,6 +609,7 @@ fun TelegramBotConfigScreen(
                             }
                         )
                     },
+                    enabled = scriptInputError == null && !isInstallingScript,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                 ) {
                     if (isInstallingScript) {
@@ -605,7 +621,8 @@ fun TelegramBotConfigScreen(
             },
             dismissButton = {
                 OutlinedButton(
-                    onClick = { showCopyScriptConfirm = true }
+                    onClick = { showCopyScriptConfirm = true },
+                    enabled = scriptInputError == null
                 ) {
                     Text("نسخ الكود", fontFamily = CairoFontFamily)
                 }

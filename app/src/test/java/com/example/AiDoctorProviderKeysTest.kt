@@ -95,12 +95,60 @@ class AiDoctorProviderKeysTest {
     }
 
     @Test
-    fun `send consent is bound to the exact key`() {
-        val fingerprint = AiDoctorProviderKeys.keyFingerprint("key-one")
-        assertTrue(AiDoctorProviderKeys.hasSendConsent("key-one", fingerprint))
-        assertTrue(AiDoctorProviderKeys.hasSendConsent(" key-one ", fingerprint))
-        assertFalse(AiDoctorProviderKeys.hasSendConsent("key-two", fingerprint))
-        assertFalse(AiDoctorProviderKeys.hasSendConsent("key-one", null))
-        assertFalse(AiDoctorProviderKeys.hasSendConsent("", fingerprint))
+    fun `send consent is bound to provider exact key and exact destination`() {
+        val endpoint = "https://kiyararouter.web.id/v1/chat/completions"
+        val token = AiDoctorProviderKeys.consentToken(AiProvider.KIYARA, "key-one", endpoint)
+        assertTrue(token != null)
+        assertTrue(AiDoctorProviderKeys.hasSendConsent(AiProvider.KIYARA, "key-one", endpoint, token))
+        assertTrue(AiDoctorProviderKeys.hasSendConsent(AiProvider.KIYARA, " key-one ", endpoint, token))
+        // Different key, provider, or missing/legacy token: no consent.
+        assertFalse(AiDoctorProviderKeys.hasSendConsent(AiProvider.KIYARA, "key-two", endpoint, token))
+        assertFalse(AiDoctorProviderKeys.hasSendConsent(AiProvider.GEMINI, "key-one", endpoint, token))
+        assertFalse(AiDoctorProviderKeys.hasSendConsent(AiProvider.KIYARA, "key-one", endpoint, null))
+        assertFalse(AiDoctorProviderKeys.hasSendConsent(AiProvider.KIYARA, "", endpoint, token))
+        // Legacy stored value (bare key fingerprint, no destination) never counts.
+        assertFalse(
+            AiDoctorProviderKeys.hasSendConsent(
+                AiProvider.KIYARA, "key-one", endpoint,
+                AiDoctorProviderKeys.keyFingerprint("key-one")
+            )
+        )
+    }
+
+    @Test
+    fun `changing kiyara endpoint invalidates consent`() {
+        val consented = "https://kiyararouter.web.id/v1/chat/completions"
+        val token = AiDoctorProviderKeys.consentToken(AiProvider.KIYARA, "key-one", consented)
+        // Host, scheme, port, path and query changes all require fresh consent
+        // before test-API / fetch-models / analysis may send the key again.
+        for (changed in listOf(
+            "https://attacker.example.com/v1/chat/completions",
+            "https://sub.kiyararouter.web.id/v1/chat/completions",
+            "http://kiyararouter.web.id/v1/chat/completions",
+            "https://kiyararouter.web.id:8443/v1/chat/completions",
+            "https://kiyararouter.web.id/v2/chat/completions",
+            "https://kiyararouter.web.id/v1/chat/completions?tenant=other",
+        )) {
+            assertFalse(
+                "consent must not carry over to $changed",
+                AiDoctorProviderKeys.hasSendConsent(AiProvider.KIYARA, "key-one", changed, token)
+            )
+        }
+        // Same destination spelled equivalently (case, explicit default port)
+        // is still the consented destination.
+        assertTrue(
+            AiDoctorProviderKeys.hasSendConsent(
+                AiProvider.KIYARA, "key-one",
+                "https://KIYARAROUTER.WEB.ID:443/v1/chat/completions", token
+            )
+        )
+    }
+
+    @Test
+    fun `unparseable destination can never hold consent`() {
+        for (bad in listOf("", "not a url", "ftp://example.com/v1", "https://user:pass@example.com/v1")) {
+            assertEquals(null, AiDoctorProviderKeys.consentToken(AiProvider.KIYARA, "key-one", bad))
+            assertFalse(AiDoctorProviderKeys.hasSendConsent(AiProvider.KIYARA, "key-one", bad, "v2:anything"))
+        }
     }
 }

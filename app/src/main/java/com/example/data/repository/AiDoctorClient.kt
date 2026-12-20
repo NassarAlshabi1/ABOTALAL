@@ -271,7 +271,9 @@ internal object AiDoctorClient {
         val uri = URI(endpoint)
         if (uri.scheme == "http") {
             val host = uri.host.orEmpty().lowercase().removePrefix("[").removeSuffix("]")
-            require(isLoopbackOrPrivateHost(host)) {
+            // IP-literal analysis only: a public DNS name such as
+            // fc.example.com is not IPv6 ULA and must not get plain HTTP.
+            require(AiDoctorEndpointPolicy.isLoopbackOrPrivateHost(host)) {
                 "HTTP مسموح فقط لخدمة محلية/خاصة؛ استخدم HTTPS لواجهة عامة."
             }
             require(apiKey.isBlank() && additionalHeaders.isBlank()) {
@@ -279,18 +281,6 @@ internal object AiDoctorClient {
             }
         }
         return endpoint
-    }
-
-    private fun isLoopbackOrPrivateHost(host: String): Boolean {
-        if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true
-        if (host == "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true
-        val octets = host.split('.').mapNotNull(String::toIntOrNull)
-        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
-        return octets[0] == 10 || octets[0] == 127 ||
-            (octets[0] == 192 && octets[1] == 168) ||
-            (octets[0] == 172 && octets[1] in 16..31) ||
-            (octets[0] == 169 && octets[1] == 254) ||
-            octets.all { it == 0 }
     }
 
     private fun addConfiguredHeaders(builder: Request.Builder, headerText: String, apiKey: String) {

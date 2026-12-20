@@ -4898,6 +4898,12 @@ class MikroTikRepository(
     }
 
     fun installTelegramScript(scriptName: String, scriptSource: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        if (!scriptName.matches(Regex("[A-Za-z0-9_-]{1,64}")) || scriptSource.isBlank()) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("اسم سكربت Telegram أو مصدره غير صالح؛ لم يُثبّت شيء على الراوتر")
+            }
+            return
+        }
         // Capture the session at acceptance time: a queued operation must
         // never run on, or publish into, a later login's router.
         val session = captureSession()
@@ -4911,19 +4917,27 @@ class MikroTikRepository(
             val api: MikroTikNativeApi? = capturedApi
             if (api != null) {
                 try {
-                    // Check if exists
-                    val existing = api.execute("/system/script/print").find { it["name"] == scriptName }
+                    // Least-privilege policy: the notification script only
+                    // sends one /tool fetch. No write (config changes), no
+                    // policy (privilege changes), no reboot/file/password.
+                    // Applied on update too, so an older broad policy is
+                    // narrowed when the script is replaced.
+                    val scriptPolicy = "read,test"
+                    val existing = api.executeStrict("/system/script/print")
+                        .find { it["name"] == scriptName }
                     if (existing != null) {
                         val scriptId = existing[".id"] ?: scriptName
-                        api.executeStrict("/system/script/set", "=numbers=$scriptId", "=source=$scriptSource")
+                        api.executeStrict(
+                            "/system/script/set",
+                            "=numbers=$scriptId",
+                            "=policy=$scriptPolicy",
+                            "=source=$scriptSource"
+                        )
                     } else {
                         api.executeStrict(
                             "/system/script/add",
                             "=name=$scriptName",
-                            // Minimal least-privilege policy: the notification script only
-                            // reads state and sends one /tool fetch — no reboot, file-transfer,
-                            // password, sniff or sensitive privileges.
-                            "=policy=read,write,policy,test",
+                            "=policy=$scriptPolicy",
                             "=source=$scriptSource"
                         )
                     }

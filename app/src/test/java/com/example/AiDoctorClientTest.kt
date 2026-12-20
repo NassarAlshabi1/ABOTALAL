@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.repository.AiDoctorClient
+import com.example.data.repository.AiDoctorEndpointPolicy
 import com.example.data.repository.RouterDiagnosticRedactor
 import com.example.data.repository.RouterOsV6AdviceGuard
 import kotlinx.coroutines.runBlocking
@@ -121,6 +122,55 @@ class AiDoctorClientTest {
         } finally {
             server.close()
             executor.shutdownNow()
+        }
+    }
+    @Test
+    fun `public DNS names starting with fc or fd are not private hosts`() {
+        // B07 regression: textual fc/fd prefix used to mark any such DNS name
+        // private, allowing plain HTTP to a public host.
+        for (host in listOf(
+            "fc.example.com", "fd.example.com", "fc1234.example.com",
+            "fd00.example.com", "fe80.example.com", "api.example.com",
+            "router.local", "x.localhost", "fc", "fd00", "0x7f000001",
+            "2130706433", "0177.0.0.1", "192.168.1", "192.168.1.256",
+            "8.8.8.8", "172.32.0.1", "169.253.0.1",
+        )) {
+            assertFalse("$host must not be private", AiDoctorEndpointPolicy.isLoopbackOrPrivateHost(host))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AiDoctorClient.validateApiEndpoint("http://fc.example.com/v1/chat/completions", "", "")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AiDoctorClient.validateApiEndpoint("http://fd.example.com/v1/chat/completions", "", "")
+        }
+    }
+
+    @Test
+    fun `private and loopback IP literals are recognised by parsing`() {
+        for (host in listOf(
+            "localhost", "127.0.0.1", "10.0.0.5", "172.16.0.1", "172.31.255.254",
+            "192.168.1.10", "169.254.1.1", "0.0.0.0",
+            "::1", "fc00::1", "fd00::1", "fd12:3456::1", "fe80::1", "febf::1",
+            "::ffff:192.168.1.1", "0:0:0:0:0:0:0:1",
+        )) {
+            assertTrue("$host must be private", AiDoctorEndpointPolicy.isLoopbackOrPrivateHost(host))
+        }
+        for (host in listOf(
+            // Public IPv6, malformed literals, zone ids, wrong group counts.
+            "2606:4700:4700::1111", "2001:db8::1", "fec0::1", "fe70::1",
+            "fd00:::1", "fd00::g", "fd00:1:2:3:4:5:6:7:8", "fd00::1%eth0",
+            "::ffff:8.8.8.8", "::", "1:2:3:4:5:6:7", "12345::1",
+        )) {
+            assertFalse("$host must not be private", AiDoctorEndpointPolicy.isLoopbackOrPrivateHost(host))
+        }
+        // Unauthenticated plain HTTP to a ULA literal stays allowed; a key
+        // over HTTP is still refused.
+        assertTrue(
+            AiDoctorClient.validateApiEndpoint("http://[fd00::1]:8080/v1/chat/completions", "", "")
+                .startsWith("http://")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            AiDoctorClient.validateApiEndpoint("http://[fd00::1]:8080/v1/chat/completions", "secret", "")
         }
     }
 }

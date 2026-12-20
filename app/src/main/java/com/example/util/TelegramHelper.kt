@@ -59,6 +59,10 @@ object TelegramHelper {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.ErrorClass.VALIDATION)
             return@withContext BotProbeResult(false, "", "الرجاء إدخال توكن البوت (Bot Token)")
         }
+        if (!TelegramBotLogic.isValidBotToken(cleanToken)) {
+            recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.ErrorClass.VALIDATION)
+            return@withContext BotProbeResult(false, "", "صيغة توكن البوت غير صحيحة. انسخ التوكن كاملًا من BotFather كما هو، دون مسافات أو علامات اقتباس.")
+        }
         try {
             val url = "https://api.telegram.org/bot$cleanToken/getMe"
             val request = Request.Builder().url(url).get().build()
@@ -94,6 +98,10 @@ object TelegramHelper {
         if (cleanToken.isBlank()) {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.ErrorClass.VALIDATION)
             return@withContext ChatCandidatesResult(false, emptyList(), "الرجاء إدخال التوكن أولاً")
+        }
+        if (!TelegramBotLogic.isValidBotToken(cleanToken)) {
+            recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.ErrorClass.VALIDATION)
+            return@withContext ChatCandidatesResult(false, emptyList(), "صيغة توكن البوت غير صحيحة. انسخ التوكن كاملًا من BotFather كما هو، دون مسافات أو علامات اقتباس.")
         }
         try {
             val url = "https://api.telegram.org/bot$cleanToken/getUpdates?limit=50"
@@ -156,6 +164,14 @@ object TelegramHelper {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_SEND, startedAt, false, OperationTelemetry.ErrorClass.VALIDATION)
             return@withContext Pair(false, "الرجاء التأكد من تعبئة التوكن ومعرف الشات (Chat ID)")
         }
+        if (!TelegramBotLogic.isValidBotToken(cleanToken)) {
+            recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_SEND, startedAt, false, OperationTelemetry.ErrorClass.VALIDATION)
+            return@withContext Pair(false, "صيغة توكن البوت غير صحيحة. انسخ التوكن كاملًا من BotFather كما هو، دون مسافات أو علامات اقتباس.")
+        }
+        if (!TelegramBotLogic.isValidChatId(cleanChatId)) {
+            recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_SEND, startedAt, false, OperationTelemetry.ErrorClass.VALIDATION)
+            return@withContext Pair(false, "صيغة Chat ID غير صحيحة. أدخل معرفًا رقميًا (قد يبدأ بـ - للمجموعات والقنوات) أو @اسم_قناة.")
+        }
         try {
             val url = "https://api.telegram.org/bot$cleanToken/sendMessage"
             val jsonPayload = JSONObject().apply {
@@ -197,28 +213,17 @@ object TelegramHelper {
     }
 
     /**
-     * Generate RouterOS MikroTik Script to send alerts directly from Router
+     * Generate RouterOS MikroTik Script to send alerts directly from Router.
+     *
+     * Inputs are format-validated and escaped by [TelegramBotLogic] (B08):
+     * a quote/newline in token, Chat ID or bot name can no longer break out
+     * of its RouterOS string/comment and inject commands. Throws
+     * [IllegalArgumentException] with an Arabic reason on invalid input;
+     * callers that render UI should check
+     * [TelegramBotLogic.scriptInputError] first and show it instead.
      */
-    fun generateRouterOsScript(token: String, chatId: String, botName: String): String {
-        return """
-# ====================================================
-# NetCraft - سكربت إشعارات تيليجرام للمايكروتك
-# البوت: $botName
-# ====================================================
-:global botToken "$token";
-:global chatId "$chatId";
-
-# دالة إرسال التنبيه
-:global sendTelegram do={
-    :local text [%0];
-    :local url ("https://api.telegram.org/bot" . ${'$'}botToken . "/sendMessage?chat_id=" . ${'$'}chatId . "&parse_mode=HTML&text=" . ${'$'}text);
-    /tool fetch url=${'$'}url mode=https keep-result=no;
-}
-
-# تنبيه تشغيل السيرفر
-${'$'}sendTelegram "🔔%0A<b>[NetCraft]</b>%0Aتم تشغيل راوتر المايكروتك بنجاح!%0Aالتاريخ: ${'$'}[/system clock get date]%0Aالوقت: ${'$'}[/system clock get time]";
-        """.trimIndent()
-    }
+    fun generateRouterOsScript(token: String, chatId: String, botName: String): String =
+        TelegramBotLogic.generateRouterOsScript(token, chatId, botName)
 
     /**
      * Open bot in Telegram app via intent
@@ -230,7 +235,7 @@ ${'$'}sendTelegram "🔔%0A<b>[NetCraft]</b>%0Aتم تشغيل راوتر الم
      */
     fun openBotInTelegram(context: Context, botUsername: String): Boolean {
         val cleanUser = botUsername.removePrefix("@").trim()
-        if (cleanUser.isBlank()) return false
+        if (!TelegramBotLogic.isValidBotUsername(cleanUser)) return false
         val intent = Intent(Intent.ACTION_VIEW, ("https://t.me/$cleanUser").toUri()).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
