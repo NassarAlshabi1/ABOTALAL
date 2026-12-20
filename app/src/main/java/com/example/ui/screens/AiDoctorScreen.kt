@@ -145,9 +145,9 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     }
     BackHandler { onBack() }
 
-    val isDefaultProvider = apiEndpoint.trim() == AiDoctorDefaults.ENDPOINT && apiKey.trim() == AiDoctorDefaults.API_KEY
+    val isDefaultProvider = apiEndpoint.trim() == AiDoctorDefaults.ENDPOINT
     val endpointLabel = remember(apiEndpoint) { endpointHost(apiEndpoint) }
-    val settingsReady = apiEndpoint.isNotBlank() && modelName.isNotBlank()
+    val settingsReady = apiEndpoint.isNotBlank() && modelName.isNotBlank() && apiKey.isNotBlank()
 
     LaunchedEffect(provider, apiKey) {
         if (provider != "gemini" || apiKey.trim().length < 20) {
@@ -225,7 +225,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         connectorUrl = ""
         modelName = AiDoctorDefaults.MODEL
         additionalHeaders = ""
-        settingsMessage = "تمت استعادة مزود Kiyara الافتراضي. يمكنك تعديل أي حقل ثم الحفظ."
+        settingsMessage = "تمت استعادة إعدادات Kiyara الافتراضية. أدخل مفتاح API الخاص بك ثم احفظ."
         settingsMessageIsError = false
         apiStatus = null
         connectorStatus = null
@@ -442,7 +442,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                     Icon(Icons.Filled.Info, contentDescription = null, tint = warningColor)
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("المزود غير مكتمل الإعداد", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = textColor)
-                                        Text("أدخل API Endpoint وModel Name قبل التحليل.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
+                                        Text("أدخل مفتاح API الخاص بك وAPI Endpoint وModel Name قبل التحليل. لا يوجد مفتاح مضمّن في التطبيق.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
                                     }
                                     TextButton(onClick = { selectedTab = 1 }) {
                                         Text("إعداد", fontFamily = CairoFontFamily)
@@ -587,7 +587,8 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = textColor
                                     )
                                     Text(
-                                        if (isDefaultProvider) "جاهز للاستخدام دون أي إعداد. يمكنك تغيير الحقول في أي وقت."
+                                        if (isDefaultProvider && apiKey.isBlank()) "أدخل مفتاح API الخاص بك للاستخدام؛ لا يوجد مفتاح مضمّن في التطبيق."
+                                        else if (isDefaultProvider) "المزود الافتراضي مع مفتاحك الخاص. يمكنك تغيير الحقول في أي وقت."
                                         else "تم تعديل الإعدادات الافتراضية؛ يمكنك استعادتها متى شئت.",
                                         fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued
                                     )

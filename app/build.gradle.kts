@@ -20,12 +20,8 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    // Provider key is injected at build time (never committed). Empty means the
-    // user must enter their own key in AI Doctor.
-    val kiyaraApiKey = (System.getenv("KIYARA_API_KEY") ?: "")
-        .replace("\\", "\\\\")
-        .replace("\"", "\\\"")
-    buildConfigField("String", "KIYARA_KEY", "\"$kiyaraApiKey\"")
+    // No provider API key is embedded in the APK. Each user enters their own
+    // key in AI Doctor; it is stored encrypted on-device only.
   }
 
   signingConfigs {
