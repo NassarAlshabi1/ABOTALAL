@@ -24,6 +24,26 @@ internal object AiDoctorClient {
     const val META_CHAT_COMPLETIONS_URL = "$META_ENDPOINT/chat/completions"
 
     data class GeminiModel(val id: String, val label: String)
+
+    /** Provider replies are capped (B27): a huge/streaming body must not
+     *  exhaust memory. 2 MiB is far above any diagnosis/model list. */
+    internal const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+
+    private fun readBodyCapped(response: okhttp3.Response): String {
+        val body = response.body ?: return ""
+        val source = body.source()
+        val buffer = okio.Buffer()
+        var total = 0L
+        while (true) {
+            val read = source.read(buffer, 8192)
+            if (read == -1L) break
+            total += read
+            if (total > MAX_RESPONSE_BYTES) {
+                throw IllegalStateException("رد مزود AI تجاوز حد الحجم الآمن (2MB)؛ لم تُعرض بيانات جزئية")
+            }
+        }
+        return buffer.readUtf8()
+    }
     data class MetaModel(val id: String, val label: String)
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -65,7 +85,7 @@ internal object AiDoctorClient {
         addConfiguredHeaders(requestBuilder, additionalHeaders, apiKey)
         val content = http.newCall(requestBuilder.build()).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException(httpErrorMessage(response.code))
-            val raw = response.body?.string().orEmpty()
+            val raw = readBodyCapped(response)
             val json = runCatching { JSONObject(raw) }.getOrElse {
                 throw IllegalStateException("استجابة API ليست JSON متوافقًا؛ لم تُعرض بيانات حساسة من الاستجابة.")
             }
@@ -103,7 +123,7 @@ internal object AiDoctorClient {
         require(key.isNotBlank()) { "أدخل Gemini API Key أولاً." }
         val url = "$GEMINI_ENDPOINT/models"
         http.newCall(Request.Builder().url(url).header("x-goog-api-key", key).get().build()).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = readBodyCapped(response)
             if (!response.isSuccessful) throw IllegalStateException("فشل تحميل نماذج Gemini: HTTP ${response.code}.")
             val models = JSONObject(raw).optJSONArray("models") ?: JSONArray()
             buildList {
@@ -142,7 +162,7 @@ internal object AiDoctorClient {
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))))
             .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         http.newCall(Request.Builder().url(url).header("x-goog-api-key", key).post(body).build()).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = readBodyCapped(response)
             if (!response.isSuccessful) throw IllegalStateException("استجاب Gemini برمز HTTP ${response.code}; تحقق من المفتاح والنموذج.")
             val parts = JSONObject(raw).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
                 ?: throw IllegalStateException("استجابة Gemini لا تحتوي نصًا قابلًا للعرض.")
@@ -186,7 +206,7 @@ internal object AiDoctorClient {
             Request.Builder().url(url).header("Authorization", "Bearer $key").get().build()
         ).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException(metaHttpErrorMessage(response.code))
-            parseMetaModels(response.body?.string().orEmpty())
+            parseMetaModels(readBodyCapped(response))
         }
     }
 
