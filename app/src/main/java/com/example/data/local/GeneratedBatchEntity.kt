@@ -29,6 +29,7 @@ import org.json.JSONObject
     tableName = "generated_batches",
     indices = [Index(value = ["routerKey", "createdAtEpochMs"])]
 )
+@TypeConverters(GeneratedBatchCardsConverter::class)
 data class GeneratedBatchEntity(
     @PrimaryKey val batchId: String,
     val routerKey: String,
@@ -40,7 +41,6 @@ data class GeneratedBatchEntity(
     val prefix: String,
     val routerHost: String = "",
     /** JSON array of [{username,password,profile,comment}] — exact cards created. */
-    @TypeConverters(GeneratedBatchCardsConverter::class)
     val cardsJson: StoredCardsJson = StoredCardsJson.EMPTY
 ) {
     companion object

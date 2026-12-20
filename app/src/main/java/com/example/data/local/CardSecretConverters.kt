@@ -11,7 +11,8 @@ import com.example.util.CryptoManager
  * the entity field type itself must differ from the stored type. Entities
  * therefore hold [CardPassword]/[StoredCardsJson] (plaintext in memory,
  * redacted toString) and Room stores only `enc:v2:` AES-GCM ciphertext via
- * the field-level converters below. No Context is needed — CryptoManager
+ * the entity-level converters below
+ * (Room/KSP does not pick up @TypeConverters on a Kotlin property). No Context is needed — CryptoManager
  * talks to the Android Keystore directly — so converters and the v8→v9
  * migration share exactly the same code path.
  *

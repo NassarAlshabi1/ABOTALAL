@@ -19,12 +19,12 @@ import kotlinx.coroutines.flow.Flow
     tableName = "cached_hotspot_users",
     primaryKeys = ["routerKey", "id"]
 )
+@TypeConverters(CachedHotspotPasswordConverter::class)
 data class CachedHotspotUser(
     val routerKey: String,
     val id: String,
     val routerHost: String,
     val name: String,
-    @TypeConverters(CachedHotspotPasswordConverter::class)
     val password: CardPassword = CardPassword.EMPTY,
     val profile: String = "default",
     val limitUptime: String = "unlimited",
@@ -38,11 +38,11 @@ data class CachedHotspotUser(
     tableName = "cached_usermanager_users",
     primaryKeys = ["routerKey", "username"]
 )
+@TypeConverters(CachedUserManagerPasswordConverter::class)
 data class CachedUserManagerUser(
     val routerKey: String,
     val username: String,
     val routerHost: String,
-    @TypeConverters(CachedUserManagerPasswordConverter::class)
     val password: CardPassword = CardPassword.EMPTY,
     val profile: String = "default",
     val active: Boolean = true,

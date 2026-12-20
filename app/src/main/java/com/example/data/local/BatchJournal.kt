@@ -115,6 +115,7 @@ fun decodeJournalCards(json: String): List<JournalCard> = try {
         Index(value = ["state", "createdAt"])
     ]
 )
+@TypeConverters(BatchJournalCardsConverter::class)
 data class BatchJournalEntity(
     @PrimaryKey val batchId: String,
     /** Stable router identity (host+port+username); legacy key for pre-v9 rows. */
@@ -128,7 +129,6 @@ data class BatchJournalEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     /** Card JSON incl. passwords: ciphertext at rest, plaintext in memory. */
-    @TypeConverters(BatchJournalCardsConverter::class)
     val cardsJson: StoredCardsJson = StoredCardsJson.EMPTY
 ) {
     fun cards(): List<JournalCard> = decodeJournalCards(cardsJson)
