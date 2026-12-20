@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BatchJournalEntity::class,
         MaintenanceStateEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -244,6 +244,28 @@ abstract class AppDatabase : RoomDatabase() {
         internal val MIGRATION_8_9 =
             DatabaseMigration8To9.migration(CryptoManager::encryptCardSecret)
 
+        /**
+         * v9 → v10: record which menu (User Manager / hotspot) each batch
+         * journal belongs to, so an interrupted batch can be resumed
+         * against the right menu without guessing. Purely additive; legacy
+         * rows default to USER_MANAGER and legacy voucher journals are
+         * refused auto-resume by batch-id shape (their mode is unknowable).
+         */
+        internal val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `batch_journal` ADD COLUMN `mode` TEXT NOT NULL " +
+                        "DEFAULT 'USER_MANAGER'"
+                )
+                OperationTelemetry.record(
+                    event = OperationTelemetry.Event.STORAGE_MIGRATION,
+                    operation = OperationTelemetry.Operation.DATABASE_MIGRATION,
+                    outcome = OperationTelemetry.Outcome.SUCCESS,
+                    storageVersion = 10
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -254,7 +276,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations going forward. v1/v2 databases predate schema
                     // tracking (they were always rebuilt destructively), so only
                     // those two legacy versions keep the destructive fallback.
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .fallbackToDestructiveMigrationFrom(false, 1, 2)
                     .build()
                 INSTANCE = instance

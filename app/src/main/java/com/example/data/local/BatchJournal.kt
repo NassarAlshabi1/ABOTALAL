@@ -17,6 +17,9 @@ import org.json.JSONObject
  *  that failed creation, must never reach paper. */
 enum class JournalCardStatus { PENDING, CREATED, PROFILE_LINKED, FAILED }
 
+/** Which router menu a journal batch belongs to; resume must never guess. */
+enum class CardBatchMode { USER_MANAGER, HOTSPOT }
+
 data class JournalCard(
     val username: String,
     val password: String,
@@ -118,6 +121,9 @@ data class BatchJournalEntity(
     val routerKey: String,
     val routerHost: String = "",
     val profileName: String = "",
+    /** [CardBatchMode] name. Pre-v10 rows default to USER_MANAGER; legacy
+     *  voucher journals whose mode is unknowable are refused auto-resume. */
+    val mode: String = CardBatchMode.USER_MANAGER.name,
     val state: String = "IN_PROGRESS",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),

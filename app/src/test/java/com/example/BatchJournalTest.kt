@@ -77,4 +77,29 @@ class BatchJournalTest {
         AppDatabase.MIGRATION_7_8.migrate(db)
         db.close()
     }
+
+    @Test
+    fun `migration 9 to 10 adds journal mode with user manager default`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                override fun onCreate(db: SupportSQLiteDatabase) {}
+                override fun onUpgrade(db: SupportSQLiteDatabase, old: Int, new: Int) {}
+            })
+            .build()
+        val db = FrameworkSQLiteOpenHelperFactory().create(configuration).writableDatabase
+        // Minimal v9-shaped journal table (no mode column yet).
+        db.execSQL(
+            "CREATE TABLE `batch_journal` (`batchId` TEXT NOT NULL, " +
+                "`state` TEXT NOT NULL DEFAULT 'IN_PROGRESS', PRIMARY KEY(`batchId`))"
+        )
+        db.execSQL("INSERT INTO `batch_journal` (`batchId`) VALUES ('BATCH-legacy')")
+        AppDatabase.MIGRATION_9_10.migrate(db)
+        db.query("SELECT `mode` FROM `batch_journal` WHERE `batchId` = 'BATCH-legacy'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("USER_MANAGER", cursor.getString(0))
+        }
+        db.close()
+    }
 }

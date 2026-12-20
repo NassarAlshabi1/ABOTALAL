@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -342,6 +345,38 @@ class MikroTikRepository(
     @Volatile
     private var testApi: MikroTikNativeApi? = null
 
+    // --- Parallel card batch (single batch at a time) ---
+    // The main-session connect guard must not block the batch's own pool
+    // logins, but two batches (or a batch racing a reconnect/test) would
+    // interleave writes and journals, so exactly one batch may run and
+    // connect/test refuse while it does. Disconnect cancels the batch,
+    // which aborts every pool session socket.
+    private val batchInFlight = AtomicBoolean(false)
+
+    @Volatile
+    private var batchJob: Job? = null
+
+    private val _batchProgress = MutableStateFlow<ParallelBatchProgress?>(null)
+
+    /** Throttled (~250 ms) progress of the running card batch, if any. */
+    val batchProgress: StateFlow<ParallelBatchProgress?> = _batchProgress.asStateFlow()
+
+    fun isCardBatchInFlight(): Boolean = batchInFlight.get()
+
+    /**
+     * Cancels the running card batch for real: the engine aborts every pool
+     * session socket (unblocking workers parked in API reads), settles each
+     * card, and the journal stays IN_PROGRESS so the batch can be resumed
+     * from its record without duplicating cards. Returns false when no
+     * batch is running.
+     */
+    fun cancelCardBatch(): Boolean {
+        if (!batchInFlight.get()) return false
+        val job = batchJob ?: return false
+        job.cancel()
+        return true
+    }
+
     private val isTickerRunning = AtomicBoolean(false)
 
     @Volatile
@@ -572,6 +607,12 @@ class MikroTikRepository(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ): Boolean {
+        if (batchInFlight.get()) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("دفعة كروت جارية حالياً؛ انتظر انتهاءها أو ألغها قبل إعادة الاتصال")
+            }
+            return false
+        }
         if (testInFlight.get()) {
             repositoryScope.launch(Dispatchers.Main) {
                 onError("اختبار اتصال جارٍ حالياً؛ انتظر انتهاءه ثم أعد المحاولة")
@@ -851,8 +892,15 @@ class MikroTikRepository(
         useSsl: Boolean,
         onResult: (Boolean, String) -> Unit
     ) {
-        // Single-flight, and never alongside a real connect attempt: two
-        // logins racing (even a test one) only confuse the result.
+        // Single-flight, and never alongside a real connect attempt or a
+        // running card batch: extra logins racing the pool only confuse
+        // the result (and a test login is not a batch session).
+        if (batchInFlight.get()) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onResult(false, "دفعة كروت جارية حالياً؛ انتظر انتهاءها أو ألغها قبل اختبار الاتصال")
+            }
+            return
+        }
         if (sessionGuard.hasConnectInFlight() || !testInFlight.compareAndSet(false, true)) {
             repositoryScope.launch(Dispatchers.Main) {
                 onResult(false, "محاولة اتصال أو اختبار جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
@@ -1590,6 +1638,10 @@ class MikroTikRepository(
         if (sessionGuard.invalidate(expectedGeneration) == null && expectedGeneration != null) {
             return false
         }
+        // A running batch belongs to this session: cancelling it aborts
+        // every pool socket; its journal stays IN_PROGRESS for resume and
+        // its callback is dropped by the invalidated generation.
+        cancelCardBatch()
         stopRealtimeTicker()
         rejectPendingTlsTrust()
         val api = nativeApi
@@ -1632,6 +1684,7 @@ class MikroTikRepository(
      *  change) instead of living exactly as long as the process. */
     fun shutdown() {
         sessionGuard.invalidate()
+        cancelCardBatch()
         rejectPendingTlsTrust()
         stopRealtimeTicker()
         runCatching {
@@ -2570,245 +2623,628 @@ class MikroTikRepository(
     }
 
     /**
-     * Adds exactly [users] (1..N) to User Manager and reports back the cards the
-     * router actually accepted. [onSuccess] fires only when every requested card
-     * was created; otherwise [onError] receives the real router error together
-     * with the subset that *was* created so the UI can still print/export them.
+     * Adds exactly [users] (1..N) to User Manager through the bounded
+     * parallel pool and reports back the cards the router actually
+     * accepted AND profile-linked. [onSuccess] fires only when every
+     * requested card is printable; otherwise [onError] receives the real
+     * reasons together with the printable subset. Failed/unlinked cards
+     * are never returned for print/sale.
      */
     fun batchAddUserManagerUsers(
         users: List<UserManagerUser>,
         batchName: String,
         onSuccess: (List<UserManagerUser>) -> Unit,
+        onError: (String, List<UserManagerUser>) -> Unit,
+        sessionCount: Int = ParallelBatchConfig.DEFAULT_SESSIONS
+    ) {
+        launchParallelCardBatch(
+            cards = users.map { ParallelCard(it.username, it.password, it.profile) },
+            mode = CardBatchMode.USER_MANAGER,
+            batchName = batchName,
+            sessionCount = sessionCount,
+            resumeJournal = null,
+            onSuccess = onSuccess,
+            onError = onError
+        )
+    }
+
+    /**
+     * Hotspot counterpart of [batchAddUserManagerUsers] (voucher printer):
+     * same pool, same journal, same printable-only rule. The hotspot
+     * profile rides on `user/add`, so a created card is immediately usable.
+     */
+    fun batchAddHotspotUsers(
+        users: List<HotspotUser>,
+        batchName: String,
+        onSuccess: (List<HotspotUser>) -> Unit,
+        onError: (String, List<HotspotUser>) -> Unit,
+        sessionCount: Int = ParallelBatchConfig.DEFAULT_SESSIONS
+    ) {
+        val byName = users.associateBy { it.name }
+        launchParallelCardBatch(
+            cards = users.map { ParallelCard(it.name, it.password, it.profile) },
+            mode = CardBatchMode.HOTSPOT,
+            batchName = batchName,
+            sessionCount = sessionCount,
+            resumeJournal = null,
+            onSuccess = { printable ->
+                onSuccess(printable.mapNotNull { byName[it.username] })
+            },
+            onError = { message, printable ->
+                onError(message, printable.mapNotNull { byName[it.username] })
+            }
+        )
+    }
+
+    /**
+     * Resumes/reconciles an interrupted batch from its journal without
+     * duplicating cards: the router state is re-read once, cards already
+     * present with the same password are adopted (linked ones need no
+     * write, unlinked ones get only the profile link), missing cards are
+     * created, and a name owned by a different password is refused.
+     * Refuses journals from another router identity and legacy voucher
+     * journals whose menu (hotspot vs User Manager) is unknowable.
+     */
+    fun resumeBatchJournal(
+        batchId: String,
+        onSuccess: (List<UserManagerUser>) -> Unit,
+        onError: (String, List<UserManagerUser>) -> Unit,
+        sessionCount: Int = ParallelBatchConfig.DEFAULT_SESSIONS
+    ) {
+        val dao = batchJournalDao
+        if (dao == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("سجل الدفعات غير متاح في هذه الجلسة", emptyList())
+            }
+            return
+        }
+        repositoryScope.launch {
+            val journal = runCatching { dao.byId(batchId) }.getOrNull()
+            if (journal == null) {
+                launch(Dispatchers.Main) {
+                    onError("لم يُعثر على سجل الدفعة $batchId", emptyList())
+                }
+                return@launch
+            }
+            if (journal.state != "IN_PROGRESS") {
+                launch(Dispatchers.Main) {
+                    onError("الدفعة $batchId منتهية أصلاً (${journal.state})", emptyList())
+                }
+                return@launch
+            }
+            // Legacy voucher journals (pre-parallel) did not record their
+            // menu; guessing hotspot vs User Manager could write to the
+            // wrong menu, so those stay manual-reconciliation only.
+            val legacyVoucher = journal.batchId.startsWith("VOUCHER-") &&
+                !journal.batchId.startsWith("VOUCHER-HS-") &&
+                !journal.batchId.startsWith("VOUCHER-UM-")
+            val mode = runCatching { CardBatchMode.valueOf(journal.mode) }.getOrNull()
+            if (legacyVoucher || mode == null) {
+                launch(Dispatchers.Main) {
+                    onError(
+                        "سجل الدفعة $batchId من إصدار سابق لا يحدد نوع الكروت (هوتسبوت أم " +
+                            "User Manager)؛ صالِح كروته يدوياً من قائمة الكروت ثم أخفِ السجل",
+                        emptyList()
+                    )
+                }
+                return@launch
+            }
+            val cards = journal.cards().map {
+                ParallelCard(it.username, it.password, it.profile)
+            }
+            if (cards.isEmpty()) {
+                launch(Dispatchers.Main) {
+                    onError("سجل الدفعة $batchId لا يحوي كروتاً قابلة للاستئناف", emptyList())
+                }
+                return@launch
+            }
+            launchParallelCardBatch(
+                cards = cards,
+                mode = mode,
+                batchName = journal.batchId,
+                sessionCount = sessionCount,
+                resumeJournal = journal,
+                onSuccess = onSuccess,
+                onError = onError
+            )
+        }
+    }
+
+    /** One prefetch: existing users intersecting the batch + live profiles. */
+    private data class BatchPrefetch(
+        val existing: Map<String, ExistingVoucherUser>,
+        val profiles: Set<String>,
+        val customer: String
+    )
+
+    /**
+     * Reads the router state the batch needs exactly once on the main
+     * session — existing users (duplicate prevention / resume adoption),
+     * live profiles, and the User Manager customer — instead of querying
+     * per card. Throws before any router write when the state cannot be
+     * verified; a batch that cannot prove it will not duplicate must not
+     * start writing.
+     */
+    private fun prefetchBatchState(
+        api: MikroTikNativeApi,
+        mode: CardBatchMode,
+        usernames: Set<String>
+    ): BatchPrefetch = when (mode) {
+        CardBatchMode.USER_MANAGER -> {
+            val profiles = api.executeStrict("/tool/user-manager/profile/print")
+                .mapNotNull { it["name"]?.takeIf { name -> name.isNotBlank() } }
+                .toSet()
+            if (profiles.isEmpty()) {
+                throw IOException(
+                    "الراوتر لم يرجع أي باقات User Manager؛ تأكد من تثبيت حزمة " +
+                        "user-manager وإنشاء باقة أولاً. لم يُنشأ أي كرت"
+                )
+            }
+            val existing = api.executeStrict("/tool/user-manager/user/print")
+                .mapNotNull { row ->
+                    val name = row["name"] ?: row["username"]
+                    if (name != null && name in usernames) {
+                        name to row.toExistingVoucherUser(mode)
+                    } else {
+                        null
+                    }
+                }.toMap()
+            BatchPrefetch(existing, profiles, umResolveCustomer(api))
+        }
+        CardBatchMode.HOTSPOT -> {
+            val profiles = api.executeStrict("/ip/hotspot/user/profile/print")
+                .mapNotNull { it["name"]?.takeIf { name -> name.isNotBlank() } }
+                .toSet()
+            if (profiles.isEmpty()) {
+                throw IOException(
+                    "الراوتر لم يرجع أي باقات هوتسبوت؛ أنشئ باقة أولاً. لم يُنشأ أي كرت"
+                )
+            }
+            val existing = api.executeStrict("/ip/hotspot/user/print")
+                .mapNotNull { row ->
+                    val name = row["name"]
+                    if (name != null && name in usernames) {
+                        name to row.toExistingVoucherUser(mode)
+                    } else {
+                        null
+                    }
+                }.toMap()
+            BatchPrefetch(existing, profiles, customer = "")
+        }
+    }
+
+    /**
+     * Shared parallel batch runner for User Manager, hotspot and resume.
+     *
+     * Order of operations is safety-critical:
+     *  1. validate + single-batch guard + capture session generation;
+     *  2. one prefetch on the main session (no writes yet);
+     *  3. write-ahead journal IN_PROGRESS (failure aborts before writes);
+     *  4. pool of [sessionCount] fresh logins on the same transport,
+     *     workers create then link, journal/progress throttled;
+     *  5. final journal state persisted in NonCancellable — COMPLETED /
+     *     PARTIAL, or back to IN_PROGRESS when cancelled so the batch can
+     *     be resumed from its journal without duplicates.
+     */
+    private fun launchParallelCardBatch(
+        cards: List<ParallelCard>,
+        mode: CardBatchMode,
+        batchName: String,
+        sessionCount: Int,
+        resumeJournal: BatchJournalEntity?,
+        onSuccess: (List<UserManagerUser>) -> Unit,
         onError: (String, List<UserManagerUser>) -> Unit
     ) {
-        repositoryScope.launch {
-            val operationId = OperationTelemetry.newOperationId()
-            val startedAt = OperationTelemetry.elapsedRealtime()
-            // Per-card journal state. Only PROFILE_LINKED cards are returned as
-            // printable/sellable; created-but-unlinked and failed cards are
-            // reported by name with their reason and never reach paper.
-            val journalCards = users.map {
-                JournalCard(it.username, it.password, it.profile)
-            }.toMutableList()
-            val connection = _currentConnection.value
-            val host = connection?.host ?: ""
-            var journalWrites = 0
-            // Returns false only when a write was attempted and failed (or no
-            // DAO exists); a throttled skip is not a failure. The initial
-            // write-ahead call checks this and aborts before any router write.
+        fun deliverError(message: String) {
+            repositoryScope.launch(Dispatchers.Main) { onError(message, emptyList()) }
+        }
+        // Pre-write validation: a card with no profile would be created and
+        // orphaned unlinked, and a duplicated username would print twice
+        // for one router card. Reject the whole batch before any write
+        // (resume journals keep their recorded cards; the engine still
+        // reserves names defensively).
+        val validationError = when {
+            cards.isEmpty() -> "لم يتم إدخال عدد صالح للكروت"
+            cards.any { it.username.isBlank() } ->
+                "يوجد كرت بلا اسم مستخدم؛ لم يُنشأ أي كرت"
+            cards.any { it.profile.isBlank() } ->
+                "يوجد كرت بلا باقة مختارة؛ لم يُنشأ أي كرت"
+            resumeJournal == null &&
+                cards.distinctBy { it.username }.size != cards.size ->
+                "أسماء الكروت مكررة داخل الدفعة؛ لم يُنشأ أي كرت"
+            else -> null
+        }
+        if (validationError != null) {
+            deliverError(validationError)
+            return
+        }
+        if (!batchInFlight.compareAndSet(false, true)) {
+            deliverError("دفعة كروت جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
+            return
+        }
+        val session = captureSession()
+        val connection = _currentConnection.value
+        if (session == null || connection == null ||
+            !sessionGuard.isActive(session.first)
+        ) {
+            batchInFlight.set(false)
+            deliverError("غير متصل بالراوتر")
+            return
+        }
+        val (generation, mainApi) = session
+        if (resumeJournal != null &&
+            resumeJournal.routerKey != RouterIdentity.of(connection)
+        ) {
+            batchInFlight.set(false)
+            deliverError(
+                "سجل الدفعة ${resumeJournal.batchId} يخص راوتراً آخر؛ " +
+                    "اتصل بذلك الراوتر لاستئنافه حتى لا تُكتب كروته هنا"
+            )
+            return
+        }
+
+        val operationId = OperationTelemetry.newOperationId()
+        val startedAt = OperationTelemetry.elapsedRealtime()
+        _batchProgress.value = ParallelBatchProgress(
+            total = cards.size, linked = 0, failed = 0,
+            createdAwaitingProfile = 0, sessionsActive = 0,
+            phase = ParallelBatchPhase.ADDING
+        )
+
+        val job = repositoryScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            // Journal state mirrors engine outcomes; guarded by its own
+            // lock because workers report concurrently.
+            val priorByName = resumeJournal?.cards()
+                ?.associateBy { it.username } ?: emptyMap()
+            val journalCards = cards.map { card ->
+                val prior = priorByName[card.username]
+                JournalCard(
+                    username = card.username,
+                    password = card.password,
+                    profile = card.profile,
+                    status = prior?.status ?: JournalCardStatus.PENDING,
+                    error = prior?.error ?: ""
+                )
+            }.toTypedArray()
+            val journalLock = Any()
+            val journalMutex = Mutex()
+            val lastJournalWriteMs = AtomicLong(0)
+            val journalWriteFailed = AtomicBoolean(false)
+            val journalIntervalMs = if (cards.size > 1000) 1000L else 250L
+            val journalCreatedAt = resumeJournal?.createdAt ?: System.currentTimeMillis()
+
             suspend fun persistJournal(state: String, force: Boolean = false): Boolean {
                 val dao = batchJournalDao ?: return false
-                journalWrites++
-                // Persist on every card for normal batches; throttle very large
-                // ones (the JSON grows with the batch) to every 10 cards. Cards
-                // still marked PENDING after a kill are reconciled by username.
-                if (!force && users.size > 500 && journalWrites % 10 != 0) return true
-                return runCatching {
-                    dao.upsert(
-                        BatchJournalEntity(
-                            batchId = batchName,
-                            // No connection => no journal row under a fake
-                            // identity; legacy key only marks it unassigned
-                            // for reconciliation instead of merging it into
-                            // a real router. (Batch creation itself already
-                            // fails without an API session below.)
-                            routerKey = connection?.let { RouterIdentity.of(it) }
-                                ?: RouterIdentity.LEGACY_UNASSIGNED,
-                            routerHost = host,
-                            profileName = users.firstOrNull()?.profile ?: "",
-                            state = state,
-                            updatedAt = System.currentTimeMillis(),
-                            cardsJson = encodeJournalCards(journalCards)
+                val now = System.currentTimeMillis()
+                if (!force && now - lastJournalWriteMs.get() < journalIntervalMs) return true
+                return journalMutex.withLock {
+                    // Re-check under the lock: another worker may have just
+                    // written while this one waited.
+                    val lockedNow = System.currentTimeMillis()
+                    if (!force && lockedNow - lastJournalWriteMs.get() < journalIntervalMs) {
+                        return@withLock true
+                    }
+                    val snapshot = synchronized(journalLock) { journalCards.toList() }
+                    val ok = runCatching {
+                        dao.upsert(
+                            BatchJournalEntity(
+                                batchId = batchName,
+                                routerKey = RouterIdentity.of(connection),
+                                routerHost = connection.host,
+                                profileName = resumeJournal?.profileName
+                                    ?: cards.firstOrNull()?.profile ?: "",
+                                mode = mode.name,
+                                state = state,
+                                createdAt = journalCreatedAt,
+                                updatedAt = System.currentTimeMillis(),
+                                cardsJson = encodeJournalCards(snapshot)
+                            )
                         )
-                    )
-                }.isSuccess
-            }
-            fun printableUsers(): List<UserManagerUser> {
-                val ok = BatchCardFilter.printable(journalCards).map { it.username }.toSet()
-                return users.filter { it.username in ok }
-            }
-            try {
-                val api = nativeApi
-                // Pre-write validation: a card with no profile would be
-                // created on the router and then orphaned unlinked, and a
-                // duplicated username would be printed twice for one router
-                // card. Reject the whole batch before any router write.
-                val validationError = when {
-                    users.isEmpty() -> "لم يتم إدخال عدد صالح للكروت"
-                    users.any { it.username.isBlank() } -> "يوجد كرت بلا اسم مستخدم؛ لم يُنشأ أي كرت"
-                    users.any { it.profile.isBlank() } -> "يوجد كرت بلا باقة مختارة؛ لم يُنشأ أي كرت"
-                    users.distinctBy { it.username }.size != users.size ->
-                        "أسماء الكروت مكررة داخل الدفعة؛ لم يُنشأ أي كرت"
-                    else -> null
+                    }.isSuccess
+                    if (ok) lastJournalWriteMs.set(System.currentTimeMillis())
+                    else journalWriteFailed.set(true)
+                    ok
                 }
-                if (api == null || validationError != null) {
-                    val message = if (api == null) "غير متصل بالراوتر" else validationError!!
-                    OperationTelemetry.record(
-                        event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
-                        operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
-                        operationId = operationId,
-                        outcome = OperationTelemetry.Outcome.FAILURE,
-                        errorClass = if (api == null) OperationTelemetry.ErrorClass.NETWORK else OperationTelemetry.ErrorClass.VALIDATION,
-                        transport = OperationTelemetry.Transport.NATIVE_API,
-                        requestedCount = users.size,
-                        affectedCount = 0,
-                        routerOsMajor = rosMajor,
-                        durationMs = OperationTelemetry.elapsedRealtime() - startedAt
+            }
+
+            fun printableUsers(): List<UserManagerUser> {
+                val ok = synchronized(journalLock) {
+                    BatchCardFilter.printable(journalCards.toList())
+                        .map { it.username }.toSet()
+                }
+                return cards.filter { it.username in ok }.map { card ->
+                    UserManagerUser(
+                        username = card.username, password = card.password,
+                        profile = card.profile, active = true,
+                        uptimeUsed = "0s", downloadLimit = "unlimited"
                     )
-                    launch(Dispatchers.Main) { onError(message, emptyList()) }
+                }
+            }
+
+            fun recordTelemetry(outcome: OperationTelemetry.Outcome, affected: Int) {
+                OperationTelemetry.record(
+                    event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
+                    operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
+                    operationId = operationId,
+                    outcome = outcome,
+                    errorClass = if (outcome == OperationTelemetry.Outcome.SUCCESS) {
+                        null
+                    } else {
+                        OperationTelemetry.ErrorClass.ROUTER_REJECTED
+                    },
+                    transport = if (connection.useSsl) {
+                        OperationTelemetry.Transport.NATIVE_API_SSL
+                    } else {
+                        OperationTelemetry.Transport.NATIVE_API
+                    },
+                    requestedCount = cards.size,
+                    affectedCount = affected,
+                    routerOsMajor = rosMajor,
+                    durationMs = OperationTelemetry.elapsedRealtime() - startedAt
+                )
+            }
+
+            try {
+                // 1) One prefetch on the main session; no writes yet.
+                val prefetch = try {
+                    prefetchBatchState(mainApi, mode, cards.map { it.username }.toSet())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    recordTelemetry(OperationTelemetry.Outcome.FAILURE, 0)
+                    deliverIfCurrent(generation) {
+                        onError(
+                            "تعذر التحقق من حالة الراوتر قبل الإنشاء: " +
+                                "${e.message ?: "خطأ غير معروف"}؛ لم يُنشأ أي كرت",
+                            emptyList()
+                        )
+                    }
                     return@launch
                 }
-
-                // Write-ahead journal BEFORE the first router write. If it
-                // cannot be persisted (storage full, keystore failure) the
-                // batch must not proceed unrecorded.
-                if (!persistJournal("IN_PROGRESS", force = true)) {
-                    OperationTelemetry.record(
-                        event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
-                        operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
-                        operationId = operationId,
-                        outcome = OperationTelemetry.Outcome.FAILURE,
-                        errorClass = OperationTelemetry.ErrorClass.STORAGE,
-                        transport = OperationTelemetry.Transport.NATIVE_API,
-                        requestedCount = users.size,
-                        affectedCount = 0,
-                        routerOsMajor = rosMajor,
-                        durationMs = OperationTelemetry.elapsedRealtime() - startedAt
-                    )
-                    launch(Dispatchers.Main) {
+                val missingProfiles = cards.map { it.profile }.toSet() - prefetch.profiles
+                if (missingProfiles.isNotEmpty()) {
+                    recordTelemetry(OperationTelemetry.Outcome.FAILURE, 0)
+                    deliverIfCurrent(generation) {
                         onError(
-                            "تعذر حفظ سجل الدفعة محلياً؛ لم يُنشأ أي كرت على الراوتر. تحقق من مساحة التخزين ثم أعد المحاولة.",
+                            "الباقة غير موجودة على الراوتر: " +
+                                missingProfiles.joinToString("، ") +
+                                "؛ لم يُنشأ أي كرت",
                             emptyList()
                         )
                     }
                     return@launch
                 }
 
-                var firstErr: String? = null
-                val customer by lazy { umResolveCustomer(api) }
-                var flavor: UmFlavor? = UmFlavor.V6
-
-                users.forEachIndexed { index, user ->
-                    try {
-                        flavor = umAddUser(api, user.username, user.password, { customer })
-                        journalCards[index] = journalCards[index].copy(status = JournalCardStatus.CREATED)
-                    } catch (e: Exception) {
-                        if (firstErr == null) firstErr = e.message
-                        journalCards[index] = journalCards[index].copy(
-                            status = JournalCardStatus.FAILED,
-                            error = e.message ?: "فشل الإنشاء على الراوتر"
+                // 2) Write-ahead journal before the first router write.
+                if (!persistJournal("IN_PROGRESS", force = true)) {
+                    recordTelemetry(OperationTelemetry.Outcome.FAILURE, 0)
+                    deliverIfCurrent(generation) {
+                        onError(
+                            "تعذر حفظ سجل الدفعة محلياً؛ لم يُنشأ أي كرت على الراوتر. " +
+                                "تحقق من مساحة التخزين ثم أعد المحاولة.",
+                            emptyList()
                         )
                     }
-                    persistJournal("IN_PROGRESS")
+                    return@launch
                 }
 
-                // Attach the selected profile. v6 needs .id, so resolve all IDs in one read.
-                val createdIndexes = journalCards.indices.filter {
-                    journalCards[it].status == JournalCardStatus.CREATED
+                // 3) Pool sessions inherit the main transport exactly. The
+                // TLS confirmer refuses: the pin was confirmed once for the
+                // main session, so pool handshakes accept the pinned cert
+                // and fail closed on a changed one — never a prompt per
+                // session, never silent trust of a new certificate.
+                val sslFactory = if (connection.useSsl) {
+                    RouterOsTls.socketFactory(
+                        context, connection.host, connection.port,
+                        RouterOsTls.TlsPinConfirmer { false }
+                    )
+                } else {
+                    null
                 }
-                val detected = flavor
-                if (detected != null && createdIndexes.isNotEmpty()) {
-                    val needsProfile = createdIndexes.filter { journalCards[it].profile.isNotEmpty() }
-                    val idByUsername: Map<String, String> = if (detected == UmFlavor.V6 && needsProfile.isNotEmpty()) {
-                        runCatching { api.executeStrict("/tool/user-manager/user/print") }
-                            .getOrDefault(emptyList())
-                            .mapNotNull { record ->
-                                val username = record["name"] ?: record["username"]
-                                val id = record[".id"]
-                                if (username != null && id != null) username to id else null
-                            }.toMap()
-                    } else emptyMap()
-                    createdIndexes.forEach { index ->
-                        val card = journalCards[index]
-                        if (card.profile.isEmpty()) {
-                            journalCards[index] = card.copy(
-                                status = JournalCardStatus.FAILED,
-                                error = "أُنشئ دون باقة مختارة — لن يُطبع"
+                val progressLock = Any()
+                var lastProgressMs = 0L
+                var lastProgressPercent = -1
+                val result = ParallelVoucherEngine().run(
+                    cards = cards,
+                    config = ParallelBatchConfig(
+                        sessionCount = sessionCount,
+                        requiresProfileAssignment = mode == CardBatchMode.USER_MANAGER
+                    ),
+                    existingUsers = prefetch.existing,
+                    knownProfiles = prefetch.profiles,
+                    resumeExisting = resumeJournal != null,
+                    sessionFactory = {
+                        RouterOsVoucherSession(
+                            connection = connection,
+                            mode = mode,
+                            customer = prefetch.customer,
+                            sslSocketFactory = sslFactory
+                        )
+                    },
+                    onOutcome = { outcome ->
+                        synchronized(journalLock) {
+                            journalCards[outcome.index] = JournalCard(
+                                username = outcome.card.username,
+                                password = outcome.card.password,
+                                profile = outcome.card.profile,
+                                status = when (outcome.status) {
+                                    ParallelCardStatus.PENDING -> JournalCardStatus.PENDING
+                                    ParallelCardStatus.CREATED -> JournalCardStatus.CREATED
+                                    ParallelCardStatus.PROFILE_LINKED ->
+                                        JournalCardStatus.PROFILE_LINKED
+                                    ParallelCardStatus.FAILED -> JournalCardStatus.FAILED
+                                },
+                                error = outcome.error
                             )
-                            if (firstErr == null) firstErr = "كروت بلا باقة"
-                        } else {
-                            runCatching {
-                                umAssignProfile(api, detected, card.username, idByUsername[card.username], card.profile) { customer }
-                            }.onSuccess {
-                                journalCards[index] = card.copy(status = JournalCardStatus.PROFILE_LINKED)
-                            }.onFailure { e ->
-                                if (firstErr == null) firstErr = e.message
-                                journalCards[index] = card.copy(
-                                    status = JournalCardStatus.FAILED,
-                                    error = "أُنشئ لكن فشل ربط الباقة: ${e.message ?: "خطأ غير معروف"}"
-                                )
-                            }
                         }
                         persistJournal("IN_PROGRESS")
-                    }
-                }
-
-                val result = printableUsers()
-                val complete = result.size == users.size
-                persistJournal(if (complete) "COMPLETED" else "PARTIAL", force = true)
-
-                // Reflect router reality in the list (created cards exist even if
-                // unlinked), but only linked cards are returned for print/sale.
-                val onRouter = users.filter { user ->
-                    journalCards.any {
-                        it.username == user.username &&
-                            (it.status == JournalCardStatus.PROFILE_LINKED ||
-                                it.error.startsWith("أُنشئ"))
-                    }
-                }
-                if (onRouter.isNotEmpty()) {
-                    _userManagerUsers.value = onRouter + _userManagerUsers.value
-                }
-                insertActivityLog(
-                    "توليد دفعة كروت",
-                    "دفعة ($batchName): جاهز للطباعة ${result.size} من ${users.size} كرت",
-                    host
-                )
-                OperationTelemetry.record(
-                    event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
-                    operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
-                    operationId = operationId,
-                    outcome = when {
-                        complete -> OperationTelemetry.Outcome.SUCCESS
-                        result.isNotEmpty() -> OperationTelemetry.Outcome.PARTIAL
-                        else -> OperationTelemetry.Outcome.FAILURE
                     },
-                    errorClass = if (complete) null else OperationTelemetry.ErrorClass.ROUTER_REJECTED,
-                    transport = OperationTelemetry.Transport.NATIVE_API,
-                    requestedCount = users.size,
-                    affectedCount = result.size,
-                    routerOsMajor = rosMajor,
-                    durationMs = OperationTelemetry.elapsedRealtime() - startedAt
+                    onProgress = { progress ->
+                        val now = System.currentTimeMillis()
+                        val percent = (progress.fraction * 100).toInt()
+                        synchronized(progressLock) {
+                            if (progress.phase == ParallelBatchPhase.DONE ||
+                                now - lastProgressMs >= 250 ||
+                                percent != lastProgressPercent &&
+                                now - lastProgressMs >= 100
+                            ) {
+                                lastProgressMs = now
+                                lastProgressPercent = percent
+                                _batchProgress.value = progress
+                            }
+                        }
+                    }
                 )
-                launch(Dispatchers.Main) {
-                    if (complete) onSuccess(result)
-                    else onError(
-                        "جاهز للطباعة ${result.size} من ${users.size}. " +
-                            BatchCardFilter.failureSummary(journalCards),
-                        result
+
+                // 4) Finalise even when cancelled: journal + honest result.
+                withContext(NonCancellable) {
+                    val printable = printableUsers()
+                    val complete = result.complete
+                    val finalState = when {
+                        complete -> "COMPLETED"
+                        // Cancelled batches stay resumable from the journal.
+                        result.cancelled -> "IN_PROGRESS"
+                        else -> "PARTIAL"
+                    }
+                    val journalOk = persistJournal(finalState, force = true)
+                    if (sessionGuard.isActive(generation)) {
+                        reflectBatchInState(mode, cards, journalCards, connection)
+                    }
+                    insertActivityLog(
+                        if (resumeJournal != null) "استئناف دفعة كروت" else "توليد دفعة كروت",
+                        "دفعة ($batchName): جاهز للطباعة ${printable.size} من " +
+                            "${cards.size} كرت عبر ${result.sessionsOpened} جلسة" +
+                            if (result.cancelled) " (أُلغيت، قابلة للاستئناف)" else "",
+                        connection.host
                     )
+                    recordTelemetry(
+                        when {
+                            complete -> OperationTelemetry.Outcome.SUCCESS
+                            printable.isNotEmpty() -> OperationTelemetry.Outcome.PARTIAL
+                            else -> OperationTelemetry.Outcome.FAILURE
+                        },
+                        printable.size
+                    )
+                    val degradedNote = if (result.sessionOpenFailures.isNotEmpty()) {
+                        " تنبيه: تعذر فتح ${result.sessionOpenFailures.size} من " +
+                            "${result.sessionsRequested} جلسات إنشاء " +
+                            "(${result.sessionOpenFailures.first()}) فعملت الدفعة بجلسات أقل."
+                    } else {
+                        ""
+                    }
+                    val journalNote = if (!journalOk || journalWriteFailed.get()) {
+                        " تحذير: تعذر تحديث سجل الدفعة محلياً أثناء الإنشاء؛ " +
+                            "تحقق من الكروت على الراوتر قبل أي إعادة إنشاء."
+                    } else {
+                        ""
+                    }
+                    deliverIfCurrent(generation) {
+                        if (complete) {
+                            onSuccess(printable)
+                        } else {
+                            val headline = if (result.cancelled) {
+                                "أُلغيت الدفعة. جاهز للطباعة ${printable.size} من " +
+                                    "${cards.size}، وبقية الكروت قابلة للاستئناف من " +
+                                    "سجل الدفعات غير المكتملة دون تكرار. "
+                            } else {
+                                "جاهز للطباعة ${printable.size} من ${cards.size}. "
+                            }
+                            onError(
+                                headline + BatchCardFilter.failureSummary(
+                                    synchronized(journalLock) { journalCards.toList() }
+                                ) + degradedNote + journalNote,
+                                printable
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                // Cancellation before the engine started (prefetch/journal):
+                // no pool writes happened yet, but the journal — if already
+                // written — must stay IN_PROGRESS for resume. The engine
+                // itself returns cancelled results instead of throwing.
+                withContext(NonCancellable) {
+                    persistJournal("IN_PROGRESS", force = true)
+                    recordTelemetry(OperationTelemetry.Outcome.FAILURE, 0)
+                    deliverIfCurrent(generation) {
+                        onError(
+                            "أُلغيت الدفعة قبل اكتمالها؛ لم تُطبع كروت غير مؤكدة، " +
+                                "ويمكن استئنافها من سجل الدفعات غير المكتملة إن ظهرت فيه",
+                            printableUsers()
+                        )
+                    }
                 }
             } catch (e: Exception) {
-                val result = printableUsers()
-                persistJournal("PARTIAL", force = true)
-                val errorClass = OperationTelemetry.classify(e)
-                OperationTelemetry.record(
-                    event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
-                    operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
-                    operationId = operationId,
-                    outcome = if (result.isNotEmpty()) OperationTelemetry.Outcome.PARTIAL else if (errorClass == OperationTelemetry.ErrorClass.TIMEOUT) OperationTelemetry.Outcome.TIMEOUT else OperationTelemetry.Outcome.FAILURE,
-                    errorClass = errorClass,
-                    transport = OperationTelemetry.Transport.NATIVE_API,
-                    requestedCount = users.size,
-                    affectedCount = result.size,
-                    routerOsMajor = rosMajor,
-                    durationMs = OperationTelemetry.elapsedRealtime() - startedAt
-                )
-                launch(Dispatchers.Main) {
-                    onError(
-                        (e.message ?: "خطأ في إضافة الكروت") + " " +
-                            BatchCardFilter.failureSummary(journalCards),
-                        result
+                withContext(NonCancellable) {
+                    val printable = printableUsers()
+                    persistJournal("PARTIAL", force = true)
+                    recordTelemetry(
+                        if (printable.isNotEmpty()) {
+                            OperationTelemetry.Outcome.PARTIAL
+                        } else {
+                            OperationTelemetry.Outcome.FAILURE
+                        },
+                        printable.size
+                    )
+                    deliverIfCurrent(generation) {
+                        onError(
+                            (e.message ?: "خطأ في إضافة الكروت") + " " +
+                                BatchCardFilter.failureSummary(
+                                    synchronized(journalLock) { journalCards.toList() }
+                                ),
+                            printable
+                        )
+                    }
+                }
+            } finally {
+                batchInFlight.set(false)
+                if (batchJob === coroutineContext[Job]) batchJob = null
+            }
+        }
+        batchJob = job
+        job.start()
+    }
+
+    /** Reflects router reality (created cards exist even if unlinked). */
+    private suspend fun reflectBatchInState(
+        mode: CardBatchMode,
+        cards: List<ParallelCard>,
+        journalCards: Array<JournalCard>,
+        connection: RouterConnection
+    ) {
+        val onRouterNames = journalCards.filter {
+            it.status == JournalCardStatus.PROFILE_LINKED ||
+                it.status == JournalCardStatus.CREATED ||
+                it.error.startsWith("أُنشئ")
+        }.map { it.username }.toSet()
+        if (onRouterNames.isEmpty()) return
+        val onRouter = cards.filter { it.username in onRouterNames }
+        when (mode) {
+            CardBatchMode.USER_MANAGER -> {
+                val users = onRouter.map { card ->
+                    UserManagerUser(
+                        username = card.username, password = card.password,
+                        profile = card.profile, active = true,
+                        uptimeUsed = "0s", downloadLimit = "unlimited"
+                    )
+                }
+                _userManagerUsers.update { current ->
+                    users + current.filter { it.username !in onRouterNames }
+                }
+            }
+            CardBatchMode.HOTSPOT -> {
+                val users = onRouter.map { card ->
+                    HotspotUser(
+                        name = card.username, password = card.password,
+                        profile = card.profile, comment = "توليد تلقائي بالجملة"
+                    )
+                }
+                _hotspotUsers.update { current ->
+                    users + current.filter { it.name !in onRouterNames }
+                }
+                runCatching {
+                    cacheDao.insertHotspotUsers(
+                        users.map { toCachedHotspotUser(it, connection) }
                     )
                 }
             }
