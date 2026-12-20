@@ -139,6 +139,17 @@ interface CacheDao {
     @Query("DELETE FROM cached_usermanager_profiles WHERE routerKey = :routerKey")
     suspend fun clearUserManagerProfiles(routerKey: String)
 
+    /** Atomically replaces one router's cached UM profiles, so profiles
+     *  deleted on the router (including all of them) disappear from cache. */
+    @Transaction
+    suspend fun replaceUserManagerProfiles(
+        routerKey: String,
+        profiles: List<CachedUserManagerProfile>
+    ) {
+        clearUserManagerProfiles(routerKey)
+        if (profiles.isNotEmpty()) insertUserManagerProfiles(profiles)
+    }
+
     @Query("SELECT * FROM cached_hotspot_profiles WHERE routerKey = :routerKey")
     suspend fun getHotspotProfiles(routerKey: String): List<CachedHotspotProfile>
 
@@ -147,6 +158,16 @@ interface CacheDao {
 
     @Query("DELETE FROM cached_hotspot_profiles WHERE routerKey = :routerKey")
     suspend fun clearHotspotProfiles(routerKey: String)
+
+    /** Atomically replaces one router's cached hotspot profiles. */
+    @Transaction
+    suspend fun replaceHotspotProfiles(
+        routerKey: String,
+        profiles: List<CachedHotspotProfile>
+    ) {
+        clearHotspotProfiles(routerKey)
+        if (profiles.isNotEmpty()) insertHotspotProfiles(profiles)
+    }
 
     // --- Stats (one router) ---
     @Query("SELECT * FROM cached_router_stats WHERE routerKey = :routerKey LIMIT 1")

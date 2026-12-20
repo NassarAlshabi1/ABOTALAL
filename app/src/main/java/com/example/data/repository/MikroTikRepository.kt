@@ -1094,24 +1094,26 @@ class MikroTikRepository(
                 val board = res["board-name"] ?: "-"
 
                 // 2. Hotspot User Profiles
-                var hsProfList = api.execute("/ip/hotspot/user/profile/print")
-                if (hsProfList.isEmpty()) {
-                    hsProfList = api.execute("/ip/hotspot/profile/print")
+                var hsProfList = confirmedRows(api, "/ip/hotspot/user/profile/print")
+                if (hsProfList.isNullOrEmpty()) {
+                    val fallback = confirmedRows(api, "/ip/hotspot/profile/print")
+                    if (fallback != null) hsProfList = fallback
                 }
-                val hsProfiles = if (hsProfList.isNotEmpty()) {
-                    hsProfList.map {
-                        HotspotProfile(
-                            name = it["name"] ?: "default",
-                            sharedUsers = it["shared-users"] ?: "1",
-                            rateLimit = it["rate-limit"] ?: "unlimited",
-                            keepaliveTimeout = it["keepalive-timeout"] ?: "2m"
-                        )
-                    }
-                } else emptyList()
+                val hsProfiles = hsProfList?.map {
+                    HotspotProfile(
+                        name = it["name"] ?: "default",
+                        sharedUsers = it["shared-users"] ?: "1",
+                        rateLimit = it["rate-limit"] ?: "unlimited",
+                        keepaliveTimeout = it["keepalive-timeout"] ?: "2m"
+                    )
+                }
                 if (!sessionGuard.isActive(generation)) return@launch
-                if (hsProfiles.isNotEmpty()) {
+                if (hsProfiles != null) {
+                    // Confirmed result (possibly empty): replace state+cache.
                     _hotspotProfiles.value = hsProfiles
-                    cacheDao.insertHotspotProfiles(hsProfiles.map {
+                    cacheDao.replaceHotspotProfiles(
+                        RouterIdentity.of(connection),
+                        hsProfiles.map {
                         CachedHotspotProfile(
                             routerKey = RouterIdentity.of(connection),
                             name = it.name,
@@ -1120,20 +1122,22 @@ class MikroTikRepository(
                             rateLimit = it.rateLimit,
                             keepaliveTimeout = it.keepaliveTimeout
                         )
-                    })
+                        }
+                    )
                 }
 
                 // 3. Hotspot Users
-                val hsUsers = mapHotspotRows(api.execute("/ip/hotspot/user/print"))
+                val hsUsers = confirmedRows(api, "/ip/hotspot/user/print")
+                    ?.let { mapHotspotRows(it) }
                 if (!sessionGuard.isActive(generation)) return@launch
-                if (hsUsers.isNotEmpty()) {
+                if (hsUsers != null) {
                     _hotspotUsers.value = hsUsers
                     cacheHotspotSnapshot(connection, hsUsers)
                 }
 
                 // 4. Active Hotspot
-                val actList = api.execute("/ip/hotspot/active/print")
-                val activeHotspot = actList.map {
+                val actList = confirmedRows(api, "/ip/hotspot/active/print")
+                val activeHotspot = actList?.map {
                     HotspotActive(
                         id = it[".id"] ?: UUID.randomUUID().toString(),
                         user = it["user"] ?: "unknown",
@@ -1145,17 +1149,18 @@ class MikroTikRepository(
                     )
                 }
                 if (!sessionGuard.isActive(generation)) return@launch
-                _activeHotspot.value = activeHotspot
+                if (activeHotspot != null) _activeHotspot.value = activeHotspot
 
                 // 5. User Manager Profiles — always the v6 legacy menu.
-                val umProfList = api.execute("$umBase/profile/print")
-                if (umProfList.isEmpty()) {
+                val umProfList = confirmedRows(api, "$umBase/profile/print")
+                if (umProfList.isNullOrEmpty()) {
                     insertActivityLog("باقات اليوزرمانجر", api.lastError
                         ?: "الراوتر لم يرجع أي باقات — تأكد من وجود باقات في User Manager على الراوتر", connection.host)
                 }
-                val limitations = umReadProfileLimitations(api)
+                val limitations = if (umProfList.isNullOrEmpty()) emptyMap()
+                    else umReadProfileLimitations(api)
 
-                val umProfiles = umProfList.map { p ->
+                val umProfiles = umProfList?.map { p ->
                     val name = p["name"] ?: p["name-for-users"] ?: "default"
                     val lim = limitations[name] ?: emptyMap()
                     val validity = p["validity"] ?: p["starts-at"] ?: "30d"
@@ -1173,9 +1178,11 @@ class MikroTikRepository(
                     )
                 }
                 if (!sessionGuard.isActive(generation)) return@launch
-                if (umProfiles.isNotEmpty()) {
+                if (umProfiles != null) {
                     _userManagerProfiles.value = umProfiles
-                    cacheDao.insertUserManagerProfiles(umProfiles.map {
+                    cacheDao.replaceUserManagerProfiles(
+                        RouterIdentity.of(connection),
+                        umProfiles.map {
                         CachedUserManagerProfile(
                             routerKey = RouterIdentity.of(connection),
                             name = it.name,
@@ -1187,22 +1194,23 @@ class MikroTikRepository(
                             uptimeLimit = it.uptimeLimit,
                             templateName = it.templateName
                         )
-                    })
+                        }
+                    )
                 }
 
                 // 6. User Manager Users — same version-aware base selection
-                val umList = api.execute("$umBase/user/print")
-                val umUsers = applyRouterExpiry(api, mapUserManagerRows(umList))
+                val umList = confirmedRows(api, "$umBase/user/print")
+                val umUsers = umList?.let { applyRouterExpiry(api, mapUserManagerRows(it)) }
                 if (!sessionGuard.isActive(generation)) return@launch
-                if (umUsers.isNotEmpty()) {
+                if (umUsers != null) {
                     _userManagerUsers.value = umUsers
                     cacheUserManagerSnapshot(connection, umUsers)
                 }
 
                 // 7. Interfaces
                 if (!sessionGuard.isActive(generation)) return@launch
-                val ifList = api.execute("/interface/print")
-                if (ifList.isNotEmpty()) {
+                val ifList = confirmedRows(api, "/interface/print")
+                if (ifList != null) {
                     _interfaces.value = ifList.map {
                         val rx = it["rx-byte"]?.toLongOrNull() ?: 0L
                         val tx = it["tx-byte"]?.toLongOrNull() ?: 0L
@@ -1228,8 +1236,8 @@ class MikroTikRepository(
                     boardName = board,
                     version = version,
                     uptime = uptime,
-                    activeHotspotUsers = activeHotspot.size,
-                    activeUserManagerUsers = if (umUsers.isNotEmpty()) umUsers.size else _userManagerUsers.value.size,
+                    activeHotspotUsers = activeHotspot?.size ?: _activeHotspot.value.size,
+                    activeUserManagerUsers = umUsers?.size ?: _userManagerUsers.value.size,
                     totalInterfaces = _interfaces.value.size.coerceAtLeast(1)
                 )
 
@@ -1244,8 +1252,8 @@ class MikroTikRepository(
                         boardName = board,
                         version = version,
                         uptime = uptime,
-                        activeHotspotUsers = activeHotspot.size,
-                        activeUserManagerUsers = if (umUsers.isNotEmpty()) umUsers.size else _userManagerUsers.value.size,
+                        activeHotspotUsers = activeHotspot?.size ?: _activeHotspot.value.size,
+                        activeUserManagerUsers = umUsers?.size ?: _userManagerUsers.value.size,
                         totalInterfaces = _interfaces.value.size.coerceAtLeast(1),
                         lastSyncTime = System.currentTimeMillis()
                     )
@@ -1278,6 +1286,22 @@ class MikroTikRepository(
     // rows that are new or actually changed, and removes rows deleted on the
     // router, instead of rewriting the whole table every time.
     // ==========================================
+
+    /**
+     * Executes a read and distinguishes a confirmed empty result from a
+     * failed read: returns the rows (possibly empty) only when the router
+     * answered without error, and null on !trap/timeout/socket failure.
+     * Callers must publish/cache a confirmed empty list (clearing stale
+     * cards/profiles) but keep the old snapshot on null.
+     */
+    private fun confirmedRows(
+        api: MikroTikNativeApi,
+        command: String,
+        vararg params: String
+    ): List<Map<String, String>>? {
+        val rows = api.execute(command, *params)
+        return if (api.lastError == null) rows else null
+    }
 
     private fun mapUserManagerRows(rows: List<Map<String, String>>): List<UserManagerUser> =
         rows.map { mapUserManagerRow(it) }
@@ -1346,8 +1370,12 @@ class MikroTikRepository(
         connection: RouterConnection,
         users: List<UserManagerUser>
     ) {
-        if (users.isEmpty()) return
         val routerKey = RouterIdentity.of(connection)
+        if (users.isEmpty()) {
+            // Confirmed empty on the router: stale cached cards must go.
+            cacheDao.clearUserManagerUsers(routerKey)
+            return
+        }
         // A CardSecretCryptoException here (undecryptable cached row) must
         // propagate to the caller's error path: treating it as an empty
         // cache would re-insert everything and silently lose the failure.
@@ -1366,8 +1394,11 @@ class MikroTikRepository(
         connection: RouterConnection,
         users: List<HotspotUser>
     ) {
-        if (users.isEmpty()) return
         val routerKey = RouterIdentity.of(connection)
+        if (users.isEmpty()) {
+            cacheDao.clearHotspotUsers(routerKey)
+            return
+        }
         val cached = cacheDao.getHotspotUsers(routerKey)
         val existing = cached.associateBy { it.id }
         val rows = users.map { toCachedHotspotUser(it, connection) }
@@ -1446,20 +1477,20 @@ class MikroTikRepository(
             }
             try {
                 if (useUserManager) {
-                    val rows = api.execute("$umBase/user/print")
+                    val rows = confirmedRows(api, "$umBase/user/print")
+                        ?: throw IOException(api.lastError ?: "تعذرت قراءة كروت User Manager من الراوتر")
                     val users = mapUserManagerRows(rows)
-                    if (users.isNotEmpty()) {
-                        requireCurrent(generation)
-                        _userManagerUsers.value = users
-                        cacheUserManagerSnapshot(connection, users)
-                    }
+                    requireCurrent(generation)
+                    // Confirmed empty clears stale cards from state and cache.
+                    _userManagerUsers.value = users
+                    cacheUserManagerSnapshot(connection, users)
                 } else {
-                    val users = mapHotspotRows(api.execute("/ip/hotspot/user/print"))
-                    if (users.isNotEmpty()) {
-                        requireCurrent(generation)
-                        _hotspotUsers.value = users
-                        cacheHotspotSnapshot(connection, users)
-                    }
+                    val rows = confirmedRows(api, "/ip/hotspot/user/print")
+                        ?: throw IOException(api.lastError ?: "تعذرت قراءة كروت الهوتسبوت من الراوتر")
+                    val users = mapHotspotRows(rows)
+                    requireCurrent(generation)
+                    _hotspotUsers.value = users
+                    cacheHotspotSnapshot(connection, users)
                 }
                 deliverIfCurrent(generation) { onComplete() }
             } catch (e: Exception) {
@@ -1500,15 +1531,16 @@ class MikroTikRepository(
 
                 if (api != null && _isConnected.value) {
                     // Fetch Profiles — v6 legacy menu only.
-                    val umProfList = api.execute("$umBase/profile/print")
-                    if (umProfList.isEmpty()) {
+                    val umProfList = confirmedRows(api, "$umBase/profile/print")
+                    if (umProfList.isNullOrEmpty()) {
                         insertActivityLog("باقات اليوزرمانجر", api.lastError
                             ?: "الراوتر لم يرجع أي باقات — تأكد من وجود باقات في User Manager على الراوتر",
                             capturedConnection?.host ?: "")
                     }
-                    val limitations = umReadProfileLimitations(api)
+                    val limitations = if (umProfList.isNullOrEmpty()) emptyMap()
+                        else umReadProfileLimitations(api)
 
-                    if (umProfList.isNotEmpty()) {
+                    if (umProfList != null) {
                         val umProfiles = umProfList.map { p ->
                             val name = p["name"] ?: p["name-for-users"] ?: "default"
                             val lim = limitations[name] ?: emptyMap()
@@ -1524,7 +1556,9 @@ class MikroTikRepository(
                         }
                         requireCurrent(generation)
                         _userManagerProfiles.value = umProfiles
-                        cacheDao.insertUserManagerProfiles(umProfiles.map {
+                        cacheDao.replaceUserManagerProfiles(
+                            RouterIdentity.of(conn),
+                            umProfiles.map {
                             CachedUserManagerProfile(
                                 routerKey = RouterIdentity.of(conn),
                                 name = it.name,
@@ -1536,12 +1570,13 @@ class MikroTikRepository(
                                 uptimeLimit = it.uptimeLimit,
                                 templateName = it.templateName
                             )
-                        })
+                            }
+                        )
                     }
 
                     // Fetch Users / Cards — version-aware base
-                    val umList = api.execute("$umBase/user/print")
-                    if (umList.isNotEmpty()) {
+                    val umList = confirmedRows(api, "$umBase/user/print")
+                    if (umList != null) {
                         val umUsers = applyRouterExpiry(api, mapUserManagerRows(umList))
                         requireCurrent(generation)
                         _userManagerUsers.value = umUsers
@@ -1553,11 +1588,12 @@ class MikroTikRepository(
                 deliverIfCurrent(generation) { onProgress(1, 4, "جاري مزامنة باقات وكروت ومستخدمي الهوتسبوت...") }
 
                 if (api != null && _isConnected.value) {
-                    var hsProfList = api.execute("/ip/hotspot/user/profile/print")
-                    if (hsProfList.isEmpty()) {
-                        hsProfList = api.execute("/ip/hotspot/profile/print")
+                    var hsProfList = confirmedRows(api, "/ip/hotspot/user/profile/print")
+                    if (hsProfList.isNullOrEmpty()) {
+                        val fallback = confirmedRows(api, "/ip/hotspot/profile/print")
+                        if (fallback != null) hsProfList = fallback
                     }
-                    if (hsProfList.isNotEmpty()) {
+                    if (hsProfList != null) {
                         val hsProfiles = hsProfList.map {
                             HotspotProfile(
                                 name = it["name"] ?: "default",
@@ -1568,7 +1604,9 @@ class MikroTikRepository(
                         }
                         requireCurrent(generation)
                         _hotspotProfiles.value = hsProfiles
-                        cacheDao.insertHotspotProfiles(hsProfiles.map {
+                        cacheDao.replaceHotspotProfiles(
+                            RouterIdentity.of(conn),
+                            hsProfiles.map {
                             CachedHotspotProfile(
                                 routerKey = RouterIdentity.of(conn),
                                 name = it.name,
@@ -1577,18 +1615,20 @@ class MikroTikRepository(
                                 rateLimit = it.rateLimit,
                                 keepaliveTimeout = it.keepaliveTimeout
                             )
-                        })
+                            }
+                        )
                     }
 
-                    val hsUsers = mapHotspotRows(api.execute("/ip/hotspot/user/print"))
-                    if (hsUsers.isNotEmpty()) {
+                    val hsRows = confirmedRows(api, "/ip/hotspot/user/print")
+                    if (hsRows != null) {
+                        val hsUsers = mapHotspotRows(hsRows)
                         requireCurrent(generation)
                         _hotspotUsers.value = hsUsers
                         cacheHotspotSnapshot(conn, hsUsers)
                     }
 
-                    val actList = api.execute("/ip/hotspot/active/print")
-                    if (actList.isNotEmpty()) {
+                    val actList = confirmedRows(api, "/ip/hotspot/active/print")
+                    if (actList != null) {
                         requireCurrent(generation)
                         _activeHotspot.value = actList.map {
                             HotspotActive(
@@ -1608,8 +1648,8 @@ class MikroTikRepository(
                 deliverIfCurrent(generation) { onProgress(2, 4, "جاري مزامنة موارد النظام والواجهات...") }
 
                 if (api != null && _isConnected.value) {
-                    val ifList = api.execute("/interface/print")
-                    if (ifList.isNotEmpty()) {
+                    val ifList = confirmedRows(api, "/interface/print")
+                    if (ifList != null) {
                         requireCurrent(generation)
                         _interfaces.value = ifList.map {
                             val rx = it["rx-byte"]?.toLongOrNull() ?: 0L
@@ -2714,15 +2754,16 @@ class MikroTikRepository(
 
             if (api != null && _isConnected.value) {
                 try {
-                    val umProfList = api.execute("$umBase/profile/print")
-                    if (umProfList.isEmpty()) {
+                    val umProfList = confirmedRows(api, "$umBase/profile/print")
+                    if (umProfList.isNullOrEmpty()) {
                         insertActivityLog("باقات اليوزرمانجر", api.lastError
                             ?: "الراوتر لم يرجع أي باقات — تأكد من وجود باقات في User Manager على الراوتر",
                             capturedConnection?.host ?: "")
                     }
-                    val limitations = umReadProfileLimitations(api)
+                    val limitations = if (umProfList.isNullOrEmpty()) emptyMap()
+                        else umReadProfileLimitations(api)
 
-                    if (umProfList.isNotEmpty()) {
+                    if (umProfList != null) {
                         val fetchedProfiles = umProfList.map { p ->
                             val name = p["name"] ?: p["name-for-users"] ?: "default"
                             val lim = limitations[name] ?: emptyMap()
@@ -2738,7 +2779,9 @@ class MikroTikRepository(
                         }
                         requireCurrent(generation)
                         _userManagerProfiles.value = fetchedProfiles
-                        if (conn != null) cacheDao.insertUserManagerProfiles(fetchedProfiles.map {
+                        if (conn != null) cacheDao.replaceUserManagerProfiles(
+                            RouterIdentity.of(conn),
+                            fetchedProfiles.map {
                             CachedUserManagerProfile(
                                 routerKey = RouterIdentity.of(conn),
                                 name = it.name,
@@ -2750,7 +2793,8 @@ class MikroTikRepository(
                                 uptimeLimit = it.uptimeLimit,
                                 templateName = it.templateName
                             )
-                        })
+                            }
+                        )
                         insertActivityLog("استيراد باقات", "تم استيراد ${fetchedProfiles.size} باقة يوزرمانجر من الراوتر مباشرة", host)
                         deliverIfCurrent(generation) { onSuccess(fetchedProfiles.size) }
                         return@launchSessionBound
@@ -4474,8 +4518,10 @@ class MikroTikRepository(
                 delay(20_000)
             }
             try {
-                val umProfList = api.execute("$umBase/profile/print")
-                val limitations = umReadProfileLimitations(api)
+                val umProfList = confirmedRows(api, "$umBase/profile/print")
+                    ?: throw IOException(api.lastError ?: "تعذرت قراءة باقات User Manager من الراوتر")
+                val limitations = if (umProfList.isEmpty()) emptyMap()
+                    else umReadProfileLimitations(api)
                 val umProfiles = umProfList.map { p ->
                     val name = p["name"] ?: p["name-for-users"] ?: "default"
                     val lim = limitations[name] ?: emptyMap()
@@ -4489,28 +4535,26 @@ class MikroTikRepository(
                         sharedUsers = p["override-shared-users"]?.toIntOrNull() ?: 1
                     )
                 }
-                if (umProfiles.isNotEmpty()) {
-                    requireCurrent(generation)
-                    _userManagerProfiles.value = umProfiles
-                    cacheDao.insertUserManagerProfiles(umProfiles.map {
+                requireCurrent(generation)
+                _userManagerProfiles.value = umProfiles
+                cacheDao.replaceUserManagerProfiles(
+                    RouterIdentity.of(conn),
+                    umProfiles.map {
                         CachedUserManagerProfile(
                             routerKey = RouterIdentity.of(conn),
                             name = it.name, routerHost = conn.host, validity = it.validity, price = it.price,
                             sharedUsers = it.sharedUsers, downloadLimit = it.downloadLimit,
                             uptimeLimit = it.uptimeLimit, templateName = it.templateName
                         )
-                    })
-                }
+                    }
+                )
 
-                val umList = api.execute("$umBase/user/print")
+                val umList = confirmedRows(api, "$umBase/user/print")
+                    ?: throw IOException(api.lastError ?: "تعذرت قراءة كروت User Manager من الراوتر")
                 val umUsers = applyRouterExpiry(api, umList.map { mapUserManagerRow(it) })
                 requireCurrent(generation)
                 _userManagerUsers.value = umUsers
-                if (umUsers.isNotEmpty()) {
-                    cacheDao.insertUserManagerUsers(
-                        umUsers.map { toCachedUserManagerUser(it, conn) }
-                    )
-                }
+                cacheUserManagerSnapshot(conn, umUsers)
 
                 insertActivityLog("صيانة الكروت", "تمت إعادة بناء قاعدة بيانات User Manager المحلية من الراوتر (${umUsers.size} مستخدم، ${umProfiles.size} باقة)$rebuildNote", conn.host)
                 deliverIfCurrent(generation) { onSuccess() }
