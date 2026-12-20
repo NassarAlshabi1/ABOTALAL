@@ -231,6 +231,9 @@ class MikroTikNativeApi(
 
     fun ensureConnected(): Boolean {
         synchronized(socketLock) {
+            // An aborted instance is terminal: never resurrect it with saved
+            // credentials after logout/cancellation.
+            if (aborted) return false
             if (isConnected()) return true
             if (savedUsername.isBlank()) return false
             closeInternal()

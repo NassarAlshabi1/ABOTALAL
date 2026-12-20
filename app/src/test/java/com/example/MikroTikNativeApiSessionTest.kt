@@ -87,6 +87,33 @@ class MikroTikNativeApiSessionTest {
     }
 
     @Test
+    fun `aborted session never reconnects or executes a queued command`() {
+        // Regression (re-audit B01): logout aborts the active instance; an
+        // operation queued before logout and holding this instance must fail
+        // instead of resurrecting the session with saved credentials.
+        val output = ByteArrayOutputStream()
+        val api = MikroTikNativeApi(sentences(listOf("!done")), output)
+        assertTrue(api.login("admin", "1234").first)
+        val bytesAfterLogin = output.size()
+
+        api.abort()
+
+        assertFalse(api.isConnected())
+        assertFalse(api.ensureConnected())
+        assertFalse(api.connect())
+        try {
+            api.executeStrict("/user-manager/user/remove", "=numbers=victim")
+            fail("aborted session must not execute queued commands")
+        } catch (expected: IOException) {
+            assertNotNull(expected.message)
+        }
+        assertEquals(
+            "no command bytes may be written after abort",
+            bytesAfterLogin, output.size()
+        )
+    }
+
+    @Test
     fun `normal login and command succeed`() {
         val api = apiWith(
             listOf("!done"),
