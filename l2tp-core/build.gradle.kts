@@ -1,7 +1,10 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    // Version is declared once in the root build file (apply false). Requesting it
+    // again here fails because the Kotlin plugin is already on the build classpath
+    // via the Compose plugin with an unknown version.
+    id("org.jetbrains.kotlin.jvm")
 }
 
 java {
