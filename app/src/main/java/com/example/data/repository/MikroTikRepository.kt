@@ -34,13 +34,10 @@ class MikroTikRepository(
 ) {
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // Ports that unambiguously belong to web/REST services. RouterOS v6 has no
-    // REST API, so a saved connection pointing at one of them is redirected to
-    // the native Binary API port 8728 without SSL.
-    private val webPorts = setOf(80, 443, 8080, 8081)
-
-    private fun nativeConnection(connection: RouterConnection): RouterConnection =
-        if (connection.port in webPorts) connection.copy(port = 8728, useSsl = false) else connection
+    // The saved port/SSL choice is used exactly as entered. We never silently
+    // rewrite a web port to plain 8728: that would downgrade encryption
+    // without the user knowing. A wrong port fails visibly instead.
+    private fun nativeConnection(connection: RouterConnection): RouterConnection = connection
 
     // Current State Flow
     private val _isConnected = MutableStateFlow(false)
@@ -334,8 +331,8 @@ class MikroTikRepository(
         onResult: (Boolean, String) -> Unit
     ) {
         repositoryScope.launch {
-            val apiPort = if (port in webPorts) 8728 else port
-            val apiUseSsl = if (port in webPorts) false else useSsl
+            val apiPort = port
+            val apiUseSsl = useSsl
             val socketResult = MikroTikNativeApi.testSocket(host, apiPort)
             if (!socketResult.first) {
                 launch(Dispatchers.Main) { onResult(false, socketResult.second) }

@@ -11,6 +11,6 @@ data class RouterConnection(
     val port: Int,
     val username: String,
     val password: String,
-    val useSsl: Boolean = false,
+    val useSsl: Boolean = true,
     val lastConnected: Long = System.currentTimeMillis()
 )

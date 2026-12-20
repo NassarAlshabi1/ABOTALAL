@@ -90,7 +90,9 @@ fun LoginScreen(
     var routerHost by rememberSaveable { mutableStateOf(detectedGateway) }
     var routerCloudDns by rememberSaveable { mutableStateOf("") }
     var routerDomain by rememberSaveable { mutableStateOf("") }
-    var routerPort by rememberSaveable { mutableStateOf("8728") }
+    // API-SSL 8729 is the default for new connections; plain 8728 requires an
+    // explicit blocking warning before any password is sent.
+    var routerPort by rememberSaveable { mutableStateOf("8729") }
     var vpnServerLink by rememberSaveable { mutableStateOf("") }
     // The L2TP client runs inside this app. These are the VPN account details,
     // not the RouterOS API credentials used further below.
@@ -118,7 +120,7 @@ fun LoginScreen(
     var routerCustomName by rememberSaveable { mutableStateOf("") }
     var radiusHost by rememberSaveable { mutableStateOf("") }
     var timeoutSeconds by rememberSaveable { mutableStateOf("10") }
-    var useSsl by rememberSaveable { mutableStateOf(false) }
+    var useSsl by rememberSaveable { mutableStateOf(true) }
 
     // Selected router from saved list (default first or null)
     var selectedSavedRouterId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -163,6 +165,12 @@ fun LoginScreen(
     }
     var isTestingConnection by remember { mutableStateOf(false) }
     var showAddRouterDialog by remember { mutableStateOf(false) }
+    // Blocking plain-API warning: holds the pending connect/test action until
+    // the user explicitly accepts sending the password unencrypted.
+    var pendingPlainAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun guardedPlain(ssl: Boolean, action: () -> Unit) {
+        if (ssl) action() else pendingPlainAction = action
+    }
     var deleteConfirmRouter by remember { mutableStateOf<RouterConnection?>(null) }
     var showBackupRestoreDialog by remember { mutableStateOf(false) }
 
@@ -309,7 +317,7 @@ fun LoginScreen(
         val portField = if (connectionMode == 3) vpnPort else routerPort
         // The L2TP client runs in this app. Login still speaks RouterOS API
         // through the active tunnel; the target is normally the tunnel peer.
-        val defaultPort = 8728
+        val defaultPort = 8729
         // An explicit port in the entered URL wins for every mode. If no
         // port is embedded, use the selected field.
         val resolvedPort = parsedPort ?: (portField.toIntOrNull() ?: defaultPort)
@@ -1200,7 +1208,8 @@ fun LoginScreen(
                                                 loginErrorDialog = "أدخل عنوان الراوتر داخل النفق في قسم «بعد نجاح النفق» أولًا."
                                                 return@OutlinedButton
                                             }
-                                            isTestingConnection = true
+                                            guardedPlain(if (connectionMode == 3) p == 8729 else useSsl) {
+                                                isTestingConnection = true
                                             viewModel.testConnection(
                                                 cleanHostStr,
                                                 p,
@@ -1210,6 +1219,7 @@ fun LoginScreen(
                                             ) { ok, msg ->
                                                 isTestingConnection = false
                                                 testResultDialog = Pair(ok, msg)
+                                            }
                                             }
                                         },
                                         modifier = Modifier.weight(1.1f),
@@ -1233,7 +1243,8 @@ fun LoginScreen(
                                                 return@Button
                                             }
                                             val name = connectionDisplayName(cleanHostStr)
-                                            viewModel.connectManualRouter(
+                                            guardedPlain(if (connectionMode == 3) p == 8729 else useSsl) {
+                                                viewModel.connectManualRouter(
                                                 name = name,
                                                 host = cleanHostStr,
                                                 port = p,
@@ -1241,7 +1252,8 @@ fun LoginScreen(
                                                 password = routerPassword,
                                                 useSsl = if (connectionMode == 3) p == 8729 else useSsl,
                                                 onSuccess = { onLoginSuccess() }
-                                            )
+                                                )
+                                            }
                                         },
                                         modifier = Modifier.weight(1.2f),
                                         shape = RoundedCornerShape(12.dp),
@@ -1696,8 +1708,10 @@ fun LoginScreen(
                                                 // route them through the L2TP/Cloud/Domain fields.
                                                 selectedSavedRouterId = conn.id
                                                 syncFormFromSavedRouter = true
-                                                viewModel.connectRouter(conn, conn.host, conn.port) {
-                                                    onLoginSuccess()
+                                                guardedPlain(conn.useSsl) {
+                                                    viewModel.connectRouter(conn, conn.host, conn.port) {
+                                                        onLoginSuccess()
+                                                    }
                                                 }
                                             },
                                             modifier = Modifier.size(32.dp)
@@ -1732,8 +1746,10 @@ fun LoginScreen(
                                     // overriding a manually entered L2TP/Cloud/Domain form.
                                     val saved = savedConnections.firstOrNull { it.id == selectedSavedRouterId }
                                     if (selectedTab == 1 && saved != null) {
-                                        viewModel.connectRouter(saved, saved.host, saved.port) {
-                                            onLoginSuccess()
+                                        guardedPlain(saved.useSsl) {
+                                            viewModel.connectRouter(saved, saved.host, saved.port) {
+                                                onLoginSuccess()
+                                            }
                                         }
                                     } else {
                                         if (!ensureL2tpReady()) return@Button
@@ -1743,7 +1759,8 @@ fun LoginScreen(
                                             return@Button
                                         }
                                         val name = connectionDisplayName(cleanHostStr)
-                                        viewModel.connectManualRouter(
+                                        guardedPlain(if (connectionMode == 3) p == 8729 else useSsl) {
+                                            viewModel.connectManualRouter(
                                             name = name,
                                             host = cleanHostStr,
                                             port = p,
@@ -1751,7 +1768,8 @@ fun LoginScreen(
                                             password = routerPassword,
                                             useSsl = if (connectionMode == 3) p == 8729 else useSsl,
                                             onSuccess = { onLoginSuccess() }
-                                        )
+                                            )
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -1914,11 +1932,37 @@ fun LoginScreen(
         )
     }
 
+
+    // Blocking warning before any plain (unencrypted) API connection.
+    pendingPlainAction?.let { action ->
+        AlertDialog(
+            onDismissRequest = { pendingPlainAction = null },
+            title = { Text("⚠️ اتصال غير مشفّر", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "أنت على وشك الاتصال عبر API دون تشفير (المنفذ 8728 أو منفذ plain آخر). " +
+                    "ستُرسل كلمة مرور مدير الراوتر مكشوفة على الشبكة، وأي شخص يتنصت على الاتصال " +
+                    "يمكنه التقاطها والتحكم الكامل بالراوتر.\n\n" +
+                    "الأكثر أماناً: فعّل خدمة api-ssl في الراوتر (IP ← Services) واستخدم المنفذ 8729 مع SSL."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { pendingPlainAction = null; action() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                ) { Text("أفهم الخطر، متابعة دون تشفير") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPlainAction = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
     // Dialog 3: إضافة راوتر جديد
     if (showAddRouterDialog) {
         var newName by remember { mutableStateOf("") }
         var newHost by remember { mutableStateOf(detectedGateway) }
-        var newPort by remember { mutableStateOf("8728") }
+        var newPort by remember { mutableStateOf("8729") }
         var newUser by remember { mutableStateOf("") }
         var newPass by remember { mutableStateOf("") }
 
@@ -1959,14 +2003,15 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val p = newPort.toIntOrNull() ?: 8728
+                        val p = newPort.toIntOrNull() ?: 8729
                         viewModel.saveRouterConnection(
                             RouterConnection(
                                 name = newName.ifBlank { "راوتر $newHost" },
                                 host = newHost.trim(),
                                 port = p,
                                 username = newUser.trim(),
-                                password = newPass
+                                password = newPass,
+                                useSsl = p == 8729
                             )
                         )
                         showAddRouterDialog = false
