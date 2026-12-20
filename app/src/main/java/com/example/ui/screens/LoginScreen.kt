@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.local.RouterConnection
 import com.example.l2tp.L2tpClientConfig
 import com.example.l2tp.L2tpPhase
@@ -118,14 +119,10 @@ fun LoginScreen(
 
     // Login Options Checkboxes
     var rememberPassword by rememberSaveable { mutableStateOf(true) }
-    var syncOnLogin by rememberSaveable { mutableStateOf(true) }
-    var backupUserManager by rememberSaveable { mutableStateOf(false) }
     var isAdvancedOpen by rememberSaveable { mutableStateOf(false) }
 
     // Advanced fields
     var routerCustomName by rememberSaveable { mutableStateOf("") }
-    var radiusHost by rememberSaveable { mutableStateOf("") }
-    var timeoutSeconds by rememberSaveable { mutableStateOf("10") }
     var useSsl by rememberSaveable { mutableStateOf(true) }
 
     // Selected router from saved list (default first or null)
@@ -157,6 +154,7 @@ fun LoginScreen(
         routerUser = conn.username
         routerPassword = conn.password
         useSsl = conn.useSsl
+        rememberPassword = conn.password.isNotEmpty()
     }
 
     // Dialogs & Feedback
@@ -176,6 +174,19 @@ fun LoginScreen(
     var pendingPlainAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun guardedPlain(ssl: Boolean, action: () -> Unit) {
         if (ssl) action() else pendingPlainAction = action
+    }
+
+    // The SSL switch and the standard ports move together; a custom port is
+    // left as typed and only its encryption changes.
+    fun applyUseSsl(enabled: Boolean) {
+        useSsl = enabled
+        if (connectionMode == 3) {
+            if (enabled && vpnPort == "8728") vpnPort = "8729"
+            if (!enabled && vpnPort == "8729") vpnPort = "8728"
+        } else {
+            if (enabled && routerPort == "8728") routerPort = "8729"
+            if (!enabled && routerPort == "8729") routerPort = "8728"
+        }
     }
     var deleteConfirmRouter by remember { mutableStateOf<RouterConnection?>(null) }
     var showBackupRestoreDialog by remember { mutableStateOf(false) }
@@ -393,27 +404,14 @@ fun LoginScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                // Globe / Language Icon
-                                IconButton(
-                                    onClick = { /* Language selector */ },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Language,
-                                        contentDescription = "Language",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-
                                 // Dark / Light Mode Toggle Button (Default is Light)
                                 IconButton(
                                     onClick = { viewModel.toggleDarkMode() },
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (isDarkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                                        contentDescription = "Toggle Theme",
+                                        contentDescription = if (isDarkMode) "الوضع النهاري" else "الوضع الليلي",
                                         tint = if (isDarkMode) Color(0xFFFBBF24) else Color.White,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -425,7 +423,7 @@ fun LoginScreen(
                                     color = Color.White.copy(alpha = 0.2f)
                                 ) {
                                     Text(
-                                        text = "v1.0.1",
+                                        text = "v${BuildConfig.VERSION_NAME}",
                                         color = Color.White,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -696,7 +694,10 @@ fun LoginScreen(
                                                 // Port Input (بورت)
                                                 OutlinedTextField(
                                                     value = routerPort,
-                                                    onValueChange = { routerPort = it },
+                                                    onValueChange = { value ->
+                                                        routerPort = value.filter { it.isDigit() }.take(5)
+                                                        useSsl = sslForTypedPort(routerPort, useSsl)
+                                                    },
                                                     label = { Text("بورت") },
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                                     modifier = Modifier.width(82.dp),
@@ -724,7 +725,10 @@ fun LoginScreen(
                                                 // Port Input (بورت)
                                                 OutlinedTextField(
                                                     value = routerPort,
-                                                    onValueChange = { routerPort = it },
+                                                    onValueChange = { value ->
+                                                        routerPort = value.filter { it.isDigit() }.take(5)
+                                                        useSsl = sslForTypedPort(routerPort, useSsl)
+                                                    },
                                                     label = { Text("بورت") },
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                                     modifier = Modifier.width(82.dp),
@@ -794,7 +798,10 @@ fun LoginScreen(
                                                 // Port Input (بورت)
                                                 OutlinedTextField(
                                                     value = routerPort,
-                                                    onValueChange = { routerPort = it },
+                                                    onValueChange = { value ->
+                                                        routerPort = value.filter { it.isDigit() }.take(5)
+                                                        useSsl = sslForTypedPort(routerPort, useSsl)
+                                                    },
                                                     label = { Text("بورت") },
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                                     modifier = Modifier.width(82.dp),
@@ -1054,8 +1061,7 @@ fun LoginScreen(
                                                     value = vpnPort,
                                                     onValueChange = { value ->
                                                         vpnPort = value.filter { it.isDigit() }.take(5)
-                                                        if (vpnPort == "8729") useSsl = true
-                                                        if (vpnPort == "8728") useSsl = false
+                                                        useSsl = sslForTypedPort(vpnPort, useSsl)
                                                     },
                                                     label = { Text("منفذ API") },
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1214,14 +1220,15 @@ fun LoginScreen(
                                                 loginErrorDialog = "أدخل عنوان الراوتر داخل النفق في قسم «بعد نجاح النفق» أولًا."
                                                 return@OutlinedButton
                                             }
-                                            guardedPlain(if (connectionMode == 3) p == 8729 else useSsl) {
+                                            val effectiveSsl = sslForTypedPort(p.toString(), useSsl)
+                                            guardedPlain(effectiveSsl) {
                                                 isTestingConnection = true
                                             viewModel.testConnection(
                                                 cleanHostStr,
                                                 p,
                                                 routerUser.trim(),
                                                 routerPassword,
-                                                if (connectionMode == 3) p == 8729 else useSsl
+                                                effectiveSsl
                                             ) { ok, msg ->
                                                 isTestingConnection = false
                                                 testResultDialog = Pair(ok, msg)
@@ -1249,14 +1256,16 @@ fun LoginScreen(
                                                 return@Button
                                             }
                                             val name = connectionDisplayName(cleanHostStr)
-                                            guardedPlain(if (connectionMode == 3) p == 8729 else useSsl) {
+                                            val effectiveSsl = sslForTypedPort(p.toString(), useSsl)
+                                            guardedPlain(effectiveSsl) {
                                                 viewModel.connectManualRouter(
                                                 name = name,
                                                 host = cleanHostStr,
                                                 port = p,
                                                 username = routerUser.trim(),
                                                 password = routerPassword,
-                                                useSsl = if (connectionMode == 3) p == 8729 else useSsl,
+                                                useSsl = effectiveSsl,
+                                                rememberPassword = rememberPassword,
                                                 onSuccess = { onLoginSuccess() }
                                                 )
                                             }
@@ -1329,53 +1338,22 @@ fun LoginScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "تذكر كلمة المرور (سيتم حفظها كنص)",
+                                        text = "تذكّر كلمة المرور (تُحفظ مشفّرة على هذا الجهاز)",
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
 
-                                // Checkbox: دخول بعمل مزامنه لقاعدة البيانات
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { syncOnLogin = !syncOnLogin }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = syncOnLogin,
-                                        onCheckedChange = { syncOnLogin = it },
-                                        colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0C5A60))
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "دخول بعمل مزامنه لقاعدة البيانات",
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-
-                                // Checkbox: حفظ نسخة احتياطية لليوزرمانجر
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { backupUserManager = !backupUserManager }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = backupUserManager,
-                                        onCheckedChange = { backupUserManager = it },
-                                        colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0C5A60))
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "حفظ نسخة احتياطية لليوزرمانجر",
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
+                                Text(
+                                    text = if (rememberPassword) {
+                                        "عند الدخول الناجح ستُحفظ كلمة المرور مشفّرة (AES-GCM بمفتاح Android Keystore)، لا كنص مكشوف."
+                                    } else {
+                                        "لن تُحفظ كلمة المرور، وستُحذف أي كلمة مرور محفوظة لهذا الراوتر بعد دخول ناجح."
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 48.dp, bottom = 4.dp)
+                                )
 
                                 // Switch: متقدم
                                 Row(
@@ -1386,7 +1364,7 @@ fun LoginScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "خيارات متقدمة (SSL، اسم الراوتر، مهلة الاتصال)",
+                                        text = "خيارات متقدمة (SSL، اسم الراوتر)",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -1415,56 +1393,24 @@ fun LoginScreen(
 
                                         Spacer(modifier = Modifier.height(8.dp))
 
-                                        OutlinedTextField(
-                                            value = radiusHost,
-                                            onValueChange = { radiusHost = it },
-                                            label = { Text("عنوان RADIUS (اختياري)") },
-                                            placeholder = { Text("127.0.0.1") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp)
-                                        )
-
-                                        Spacer(modifier = Modifier.height(8.dp))
-
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { applyUseSsl(!useSsl) }
                                         ) {
-                                            OutlinedTextField(
-                                                value = timeoutSeconds,
-                                                onValueChange = { timeoutSeconds = it },
-                                                label = { Text("مهلة الاتصال (ثواني)") },
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(10.dp)
+                                            Checkbox(
+                                                checked = useSsl,
+                                                onCheckedChange = { enabled -> applyUseSsl(enabled) },
+                                                colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0C5A60))
                                             )
-
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(top = 6.dp)
-                                            ) {
-                                                Checkbox(
-                                                    checked = if (connectionMode == 3) vpnPort == "8729" else useSsl,
-                                                    onCheckedChange = { enabled ->
-                                                        useSsl = enabled
-                                                        // API-SSL (8729) and plain API (8728) are not
-                                                        // interchangeable; keep the port in sync.
-                                                        if (connectionMode == 3) {
-                                                            if (enabled && vpnPort == "8728") vpnPort = "8729"
-                                                            if (!enabled && vpnPort == "8729") vpnPort = "8728"
-                                                        } else {
-                                                            if (enabled && routerPort == "8728") routerPort = "8729"
-                                                            if (!enabled && routerPort == "8729") routerPort = "8728"
-                                                        }
-                                                    },
-                                                    colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0C5A60))
-                                                )
-                                                Text("تشفير SSL", fontSize = 12.sp)
-                                            }
+                                            Text(
+                                                "تشفير SSL (كتابة 8729 تفعّله و8728 تطفئه؛ المنفذ المخصص يحترم هذا المفتاح)",
+                                                fontSize = 12.sp
+                                            )
                                         }
 
-                                        if (useSsl || (connectionMode == 3 && vpnPort == "8729")) {
+                                        if (useSsl) {
                                             TextButton(
                                                 onClick = {
                                                     val (sslHost, sslPort) = resolveTarget()
@@ -1515,36 +1461,19 @@ fun LoginScreen(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(48.dp)
                                         .clickable { showAddRouterDialog = true }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Filled.Add,
-                                            contentDescription = "Add Router",
+                                            contentDescription = "إضافة راوتر",
                                             tint = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
 
-                                // Refresh button
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clickable { /* Refresh */ }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Refresh,
-                                            contentDescription = "Refresh",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
                             }
                         }
 
@@ -1717,7 +1646,7 @@ fun LoginScreen(
                                                 selectedSavedRouterId = conn.id
                                                 syncFormFromSavedRouter = true
                                                 guardedPlain(conn.useSsl) {
-                                                    viewModel.connectRouter(conn, conn.host, conn.port) {
+                                                    viewModel.connectRouter(conn, conn.host, conn.port, rememberPassword) {
                                                         onLoginSuccess()
                                                     }
                                                 }
@@ -1755,7 +1684,7 @@ fun LoginScreen(
                                     val saved = savedConnections.firstOrNull { it.id == selectedSavedRouterId }
                                     if (selectedTab == 1 && saved != null) {
                                         guardedPlain(saved.useSsl) {
-                                            viewModel.connectRouter(saved, saved.host, saved.port) {
+                                            viewModel.connectRouter(saved, saved.host, saved.port, rememberPassword) {
                                                 onLoginSuccess()
                                             }
                                         }
@@ -1767,14 +1696,16 @@ fun LoginScreen(
                                             return@Button
                                         }
                                         val name = connectionDisplayName(cleanHostStr)
-                                        guardedPlain(if (connectionMode == 3) p == 8729 else useSsl) {
+                                        val effectiveSsl = sslForTypedPort(p.toString(), useSsl)
+                                        guardedPlain(effectiveSsl) {
                                             viewModel.connectManualRouter(
                                             name = name,
                                             host = cleanHostStr,
                                             port = p,
                                             username = routerUser.trim(),
                                             password = routerPassword,
-                                            useSsl = if (connectionMode == 3) p == 8729 else useSsl,
+                                            useSsl = effectiveSsl,
+                                                rememberPassword = rememberPassword,
                                             onSuccess = { onLoginSuccess() }
                                             )
                                         }
@@ -1869,7 +1800,7 @@ fun LoginScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "هاتف التواصل: 773114243 | NetCraft v1.0.0",
+                                text = "هاتف التواصل: 773114243 | NetCraft v${BuildConfig.VERSION_NAME}",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                             )
@@ -1966,7 +1897,14 @@ fun LoginScreen(
         var newPort by remember { mutableStateOf("8729") }
         var newUser by remember { mutableStateOf("") }
         var newPass by remember { mutableStateOf("") }
+        var newUseSsl by remember { mutableStateOf(true) }
+        var newRememberPassword by remember { mutableStateOf(true) }
         var addRouterError by remember { mutableStateOf<String?>(null) }
+        fun applyNewUseSsl(enabled: Boolean) {
+            newUseSsl = enabled
+            if (enabled && newPort == "8728") newPort = "8729"
+            if (!enabled && newPort == "8729") newPort = "8728"
+        }
 
         AlertDialog(
             onDismissRequest = { showAddRouterDialog = false },
@@ -1986,8 +1924,12 @@ fun LoginScreen(
                     )
                     OutlinedTextField(
                         value = newPort,
-                        onValueChange = { newPort = it },
-                        label = { Text("المنفذ (Port)") }
+                        onValueChange = { value ->
+                            newPort = value.filter { it.isDigit() }.take(5)
+                            newUseSsl = sslForTypedPort(newPort, newUseSsl)
+                        },
+                        label = { Text("المنفذ (Port)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     OutlinedTextField(
                         value = newUser,
@@ -2000,6 +1942,33 @@ fun LoginScreen(
                         label = { Text("كلمة المرور") },
                         visualTransformation = PasswordVisualTransformation()
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { applyNewUseSsl(!newUseSsl) }
+                    ) {
+                        Checkbox(
+                            checked = newUseSsl,
+                            onCheckedChange = { enabled -> applyNewUseSsl(enabled) }
+                        )
+                        Text("تشفير SSL (8729 يفعّله و8728 يطفئه؛ المنفذ المخصص يحترم هذا المفتاح)", fontSize = 12.sp)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { newRememberPassword = !newRememberPassword }
+                    ) {
+                        Checkbox(
+                            checked = newRememberPassword,
+                            onCheckedChange = { newRememberPassword = it }
+                        )
+                        Text("حفظ كلمة المرور مشفّرة على هذا الجهاز", fontSize = 12.sp)
+                    }
+                    if (!newUseSsl) {
+                        Text(
+                            "تنبيه: دون SSL ستُرسل كلمة المرور مكشوفة عند الاتصال بهذا الراوتر.",
+                            color = Color(0xFFB45309),
+                            fontSize = 12.sp
+                        )
+                    }
                     addRouterError?.let { error ->
                         Text(error, color = Color(0xFFEF4444), fontSize = 12.sp)
                     }
@@ -2019,8 +1988,8 @@ fun LoginScreen(
                                 host = newHost.trim(),
                                 port = p,
                                 username = newUser.trim(),
-                                password = newPass,
-                                useSsl = p == 8729
+                                password = if (newRememberPassword) newPass else "",
+                                useSsl = newUseSsl
                             )
                         )
                         showAddRouterDialog = false
@@ -2418,3 +2387,16 @@ private fun L2tpStatusCard(status: L2tpStatus) {
         }
     }
 }
+
+/**
+ * SSL state implied by a typed RouterOS API port: the standard plain port
+ * (8728) turns SSL off and the standard API-SSL port (8729) turns it on.
+ * Any other (custom) port keeps the user's explicit SSL switch state —
+ * encryption is never inferred from a custom port number.
+ */
+internal fun sslForTypedPort(portText: String, currentUseSsl: Boolean): Boolean =
+    when (portText.trim()) {
+        "8728" -> false
+        "8729" -> true
+        else -> currentUseSsl
+    }

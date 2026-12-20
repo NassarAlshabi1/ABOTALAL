@@ -11,6 +11,7 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -98,7 +101,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     val hotspotProfiles by viewModel.hotspotProfiles.collectAsStateWithLifecycle()
 
     var showSplash by rememberSaveable { mutableStateOf(true) }
-    // 0 = الرئيسية, 1 = الهوتسبوت, 2 = السجل, 3 = الشبكة, 4 = اليوزرمانجر,
+    // 0 = الرئيسية, 1 = الهوتسبوت, 2 = السجل, 3 = الشبكة, 4 = يوزر مانجر,
     // 5 = التصاميم, 6 = الأدوات, 7 = الكلاود
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -138,7 +141,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     }
 
     if (!welcomeOptedOut && !welcomeDismissedThisSession) {
-        DeveloperWelcomeDialog(onDismiss = { welcomeDismissedThisSession = true })
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            DeveloperWelcomeDialog(onDismiss = { welcomeDismissedThisSession = true })
+        }
     }
 
     // Enforce Arabic RTL direction by default
@@ -186,7 +191,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -224,6 +229,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         Column {
                                             Text(
                                                 text = conn?.username?.takeIf { it.isNotBlank() } ?: "المدير",
+                                                maxLines = 1,
                                                 fontFamily = CairoFontFamily,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 fontSize = 15.sp,
@@ -271,16 +277,16 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     // Left Side: 4 Luxury Action Icons
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         // 1. Red Power Button (Reboot / Shutdown)
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(48.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .clickable { showPowerDialog = true }
+                                                .clickable(role = Role.Button) { showPowerDialog = true }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
@@ -297,9 +303,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                             shape = RoundedCornerShape(10.dp),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(48.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .clickable { showExitDialog = true }
+                                                .clickable(role = Role.Button) { showExitDialog = true }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
@@ -316,9 +322,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                             shape = RoundedCornerShape(10.dp),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(48.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .clickable { viewModel.toggleDarkMode() }
+                                                .clickable(role = Role.Button) { viewModel.toggleDarkMode() }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
@@ -335,9 +341,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                             shape = RoundedCornerShape(10.dp),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                                                 modifier = Modifier
-                                                    .size(34.dp)
+                                                    .size(48.dp)
                                                     .clip(RoundedCornerShape(10.dp))
-                                                    .clickable(enabled = !isSyncing) {
+                                                    .clickable(enabled = !isSyncing, role = Role.Button) {
                                                     // Honest refresh: spinner runs until the
                                                     // repository reports a result; success is
                                                     // only announced from that callback.
@@ -397,9 +403,15 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 // 1. الرئيسية
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .clickable { currentTab = 0 }
+                                        .semantics(mergeDescendants = true) {}
+                                        .selectable(
+                                            selected = currentTab == 0,
+                                            role = Role.Tab
+                                        ) { currentTab = 0 }
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Surface(
@@ -438,9 +450,15 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 // 2. الهوتسبوت
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .clickable { currentTab = 1 }
+                                        .semantics(mergeDescendants = true) {}
+                                        .selectable(
+                                            selected = currentTab == 1,
+                                            role = Role.Tab
+                                        ) { currentTab = 1 }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -461,9 +479,15 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 // 3. السجل (LogScreen — tab 2)
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .clickable { currentTab = 2 }
+                                        .semantics(mergeDescendants = true) {}
+                                        .selectable(
+                                            selected = currentTab == 2,
+                                            role = Role.Tab
+                                        ) { currentTab = 2 }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -484,9 +508,15 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 // 4. الأدوات
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .clickable { currentTab = 6 }
+                                        .semantics(mergeDescendants = true) {}
+                                        .selectable(
+                                            selected = currentTab == 6,
+                                            role = Role.Tab
+                                        ) { currentTab = 6 }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -507,9 +537,15 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 // 5. الشبكة
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .clickable { currentTab = 3 }
+                                        .semantics(mergeDescendants = true) {}
+                                        .selectable(
+                                            selected = currentTab == 3,
+                                            role = Role.Tab
+                                        ) { currentTab = 3 }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -530,9 +566,15 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 // 6. السحابة (CloudScreen — tab 7، المسار العلوي)
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .clickable { currentTab = 7 }
+                                        .semantics(mergeDescendants = true) {}
+                                        .selectable(
+                                            selected = currentTab == 7,
+                                            role = Role.Tab
+                                        ) { currentTab = 7 }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -611,175 +653,179 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
         }
     }
 
-    // Power Dialog: Reboot or Shutdown Router.
-    // Two-step: choosing an action only arms it; execution needs the
-    // explicit confirmation button, and while the command is in flight
-    // the dialog cannot be dismissed or re-triggered (no double reboot).
-    if (showPowerDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                if (!isPowerActionRunning) {
-                    showPowerDialog = false
-                    pendingPowerAction = null
-                }
-            },
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.PowerSettingsNew,
-                    contentDescription = null,
-                    tint = Color(0xFFEF4444),
-                    modifier = Modifier.size(36.dp)
-                )
-            },
-            title = {
-                Text("التحكم بطاقة الراوتر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (pendingPowerAction == null) {
-                        Text(
-                            "اختر الإجراء الذي ترغب بتنفيذه على الراوتر المتصل (${conn?.host ?: "-"}):",
-                            fontFamily = CairoFontFamily
-                        )
-                        Button(
-                            onClick = { pendingPowerAction = "reboot" },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(imageVector = Icons.Filled.RestartAlt, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("إعادة تشغيل الراوتر (Reboot)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
-                        }
-                        Button(
-                            onClick = { pendingPowerAction = "shutdown" },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(imageVector = Icons.Filled.PowerSettingsNew, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("إيقاف تشغيل الراوتر (Shutdown)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        Text(
-                            if (pendingPowerAction == "reboot") {
-                                "تأكيد: ستُعاد تشغيل الراوتر (${conn?.host ?: "-"}) وسينقطع اتصال جميع المستخدمين حتى يكتمل الإقلاع."
-                            } else {
-                                "تأكيد: سيُوقف تشغيل الراوتر (${conn?.host ?: "-"}) نهائياً ولن يعود للعمل إلا بتشغيله يدوياً من موقعه."
-                            },
-                            fontFamily = CairoFontFamily
-                        )
-                        if (isPowerActionRunning) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Text("جارٍ إرسال الأمر إلى الراوتر…", fontFamily = CairoFontFamily)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                if (pendingPowerAction != null) {
-                    Button(
-                        onClick = {
-                            if (isPowerActionRunning) return@Button
-                            isPowerActionRunning = true
-                            val onDone = { msg: String ->
-                                isPowerActionRunning = false
-                                showPowerDialog = false
-                                pendingPowerAction = null
-                                actionMessage = msg
-                            }
-                            if (pendingPowerAction == "reboot") {
-                                viewModel.rebootSystem(onSuccess = onDone, onError = onDone)
-                            } else {
-                                viewModel.shutdownSystem(onSuccess = onDone, onError = onDone)
-                            }
-                        },
-                        enabled = !isPowerActionRunning,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
-                    ) {
-                        Text(
-                            if (pendingPowerAction == "reboot") "نعم، أعد التشغيل" else "نعم، أوقف التشغيل",
-                            fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
+    // Header dialogs live inside the same forced Arabic RTL as the screens
+    // below them, instead of following the system locale direction.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        // Power Dialog: Reboot or Shutdown Router.
+        // Two-step: choosing an action only arms it; execution needs the
+        // explicit confirmation button, and while the command is in flight
+        // the dialog cannot be dismissed or re-triggered (no double reboot).
+        if (showPowerDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isPowerActionRunning) {
                         showPowerDialog = false
                         pendingPowerAction = null
-                    },
-                    enabled = !isPowerActionRunning
-                ) {
-                    Text("إلغاء", fontFamily = CairoFontFamily)
+                    }
+                },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.PowerSettingsNew,
+                        contentDescription = null,
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(36.dp)
+                    )
+                },
+                title = {
+                    Text("التحكم بطاقة الراوتر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (pendingPowerAction == null) {
+                            Text(
+                                "اختر الإجراء الذي ترغب بتنفيذه على الراوتر المتصل (${conn?.host ?: "-"}):",
+                                fontFamily = CairoFontFamily
+                            )
+                            Button(
+                                onClick = { pendingPowerAction = "reboot" },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(imageVector = Icons.Filled.RestartAlt, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("إعادة تشغيل الراوتر (Reboot)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = { pendingPowerAction = "shutdown" },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(imageVector = Icons.Filled.PowerSettingsNew, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("إيقاف تشغيل الراوتر (Shutdown)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Text(
+                                if (pendingPowerAction == "reboot") {
+                                    "تأكيد: ستُعاد تشغيل الراوتر (${conn?.host ?: "-"}) وسينقطع اتصال جميع المستخدمين حتى يكتمل الإقلاع."
+                                } else {
+                                    "تأكيد: سيُوقف تشغيل الراوتر (${conn?.host ?: "-"}) نهائياً ولن يعود للعمل إلا بتشغيله يدوياً من موقعه."
+                                },
+                                fontFamily = CairoFontFamily
+                            )
+                            if (isPowerActionRunning) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text("جارٍ إرسال الأمر إلى الراوتر…", fontFamily = CairoFontFamily)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    if (pendingPowerAction != null) {
+                        Button(
+                            onClick = {
+                                if (isPowerActionRunning) return@Button
+                                isPowerActionRunning = true
+                                val onDone = { msg: String ->
+                                    isPowerActionRunning = false
+                                    showPowerDialog = false
+                                    pendingPowerAction = null
+                                    actionMessage = msg
+                                }
+                                if (pendingPowerAction == "reboot") {
+                                    viewModel.rebootSystem(onSuccess = onDone, onError = onDone)
+                                } else {
+                                    viewModel.shutdownSystem(onSuccess = onDone, onError = onDone)
+                                }
+                            },
+                            enabled = !isPowerActionRunning,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                        ) {
+                            Text(
+                                if (pendingPowerAction == "reboot") "نعم، أعد التشغيل" else "نعم، أوقف التشغيل",
+                                fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showPowerDialog = false
+                            pendingPowerAction = null
+                        },
+                        enabled = !isPowerActionRunning
+                    ) {
+                        Text("إلغاء", fontFamily = CairoFontFamily)
+                    }
                 }
-            }
-        )
-    }
+            )
+        }
 
-    // Exit Dialog: Disconnect and return to Login
-    if (showExitDialog) {
-        AlertDialog(
-            onDismissRequest = { showExitDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                    contentDescription = null,
-                    tint = Color(0xFF0C5A60),
-                    modifier = Modifier.size(36.dp)
-                )
-            },
-            title = { Text("تسجيل الخروج", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
-            text = {
-                Text("هل تريد قطع الاتصال بالراوتر والعودة إلى شاشة تسجيل الدخول؟", fontFamily = CairoFontFamily)
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (isLoggingOut) return@Button
-                        isLoggingOut = true
-                        showExitDialog = false
-                        viewModel.logout()
-                    },
-                    enabled = !isLoggingOut,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
-                ) {
-                    Text("تسجيل الخروج", fontFamily = CairoFontFamily)
+        // Exit Dialog: Disconnect and return to Login
+        if (showExitDialog) {
+            AlertDialog(
+                onDismissRequest = { showExitDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                        contentDescription = null,
+                        tint = Color(0xFF0C5A60),
+                        modifier = Modifier.size(36.dp)
+                    )
+                },
+                title = { Text("تسجيل الخروج", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+                text = {
+                    Text("هل تريد قطع الاتصال بالراوتر والعودة إلى شاشة تسجيل الدخول؟", fontFamily = CairoFontFamily)
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (isLoggingOut) return@Button
+                            isLoggingOut = true
+                            showExitDialog = false
+                            viewModel.logout()
+                        },
+                        enabled = !isLoggingOut,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    ) {
+                        Text("تسجيل الخروج", fontFamily = CairoFontFamily)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showExitDialog = false }) {
+                        Text("إلغاء", fontFamily = CairoFontFamily)
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showExitDialog = false }) {
-                    Text("إلغاء", fontFamily = CairoFontFamily)
-                }
-            }
-        )
-    }
+            )
+        }
 
-    // App Exit Confirmation Dialog
-    if (showExitAppDialog) {
-        AppExitConfirmationDialog(
-            onDismiss = { showExitAppDialog = false }
-        )
-    }
+        // App Exit Confirmation Dialog
+        if (showExitAppDialog) {
+            AppExitConfirmationDialog(
+                onDismiss = { showExitAppDialog = false }
+            )
+        }
 
-    // Result Notification Dialog
-    actionMessage?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { actionMessage = null },
-            title = { Text("تنبيه النظام", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
-            text = { Text(msg, fontFamily = CairoFontFamily) },
-            confirmButton = {
-                Button(
-                    onClick = { actionMessage = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
-                ) {
-                    Text("حسناً", fontFamily = CairoFontFamily)
+        // Result Notification Dialog
+        actionMessage?.let { msg ->
+            AlertDialog(
+                onDismissRequest = { actionMessage = null },
+                title = { Text("تنبيه النظام", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+                text = { Text(msg, fontFamily = CairoFontFamily) },
+                confirmButton = {
+                    Button(
+                        onClick = { actionMessage = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    ) {
+                        Text("حسناً", fontFamily = CairoFontFamily)
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }

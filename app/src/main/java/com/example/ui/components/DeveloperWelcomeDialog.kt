@@ -27,12 +27,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.BuildConfig
 import com.example.ui.theme.CairoFontFamily
 
 @Composable
@@ -71,6 +74,9 @@ fun DeveloperWelcomeDialog(
         },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+      // The dialog window must follow the app's forced Arabic RTL, not the
+      // system locale direction.
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
@@ -148,7 +154,7 @@ fun DeveloperWelcomeDialog(
                             border = BorderStroke(1.dp, Color(0xFFF59E0B))
                         ) {
                             Text(
-                                text = "الإصدار: v1.0.0 (قيد التطوير والتحديث المستمر)",
+                                text = "الإصدار: v${BuildConfig.VERSION_NAME} (قيد التطوير والتحديث المستمر)",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -333,6 +339,7 @@ fun DeveloperWelcomeDialog(
                 }
             }
         }
+      }
     }
 }
 

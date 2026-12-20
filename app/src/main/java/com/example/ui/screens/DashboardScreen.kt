@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 
 
 import androidx.compose.animation.*
@@ -37,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.model.RouterBackupFile
 import com.example.R
 import com.example.ui.components.LiveLineChart
@@ -78,7 +78,6 @@ fun DashboardScreen(
     val textSecondary = appColors.textSecondary
 
     // Dialog states for services
-    var showExpensesDialog by remember { mutableStateOf(false) }
     var showCardsDesignDialog by remember { mutableStateOf(false) }
     var showActiveUsersDialog by remember { mutableStateOf(false) }
     var showFinancialReportDialog by remember { mutableStateOf(false) }
@@ -530,16 +529,16 @@ fun DashboardScreen(
         }
 
         // 6. شبكة أزرار الخدمات
-        // الصف الأول من الخدمات: نظام اليوزرمانجر | نظام الهوتسبوت | المصروفات
+        // الصف الأول من الخدمات: نظام يوزر مانجر | نظام الهوتسبوت
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // نظام اليوزرمانجر (يمين - أزرق فاتح)
+                // نظام يوزر مانجر (يمين - أزرق فاتح)
                 ServiceCard(
                     modifier = Modifier.weight(1f),
-                    title = "نظام اليوزرمانجر",
+                    title = "نظام يوزر مانجر",
                     icon = Icons.Filled.People,
                     backgroundColor = Color(0xFFBAE6FD),
                     contentColor = Color(0xFF0284C7),
@@ -556,15 +555,6 @@ fun DashboardScreen(
                     onClick = { navigateToTab(1) }
                 )
 
-                // المصروفات (يسار - وردي فاتح)
-                ServiceCard(
-                    modifier = Modifier.weight(1f),
-                    title = "المصروفات",
-                    icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                    backgroundColor = Color(0xFFFECDD3),
-                    contentColor = Color(0xFFE11D48),
-                    onClick = { showExpensesDialog = true }
-                )
             }
         }
 
@@ -812,7 +802,7 @@ fun DashboardScreen(
             title = { Text("نظام الطباعة NetCraft", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "يتيح نظام الطباعة NetCraft تصميم وطباعة كروت الهوتسبوت واليوزرمانجر بتنسيقات متعددة وقوالب جاهزة للطباعة الحرارية ومقاس A4.",
+                    "يتيح نظام الطباعة NetCraft تصميم وطباعة كروت الهوتسبوت ويوزر مانجر بتنسيقات متعددة وقوالب جاهزة لمقاس A4، مع تصدير PDF. لا توجد طباعة حرارية مباشرة في التطبيق.",
                     fontFamily = CairoFontFamily
                 )
             },
@@ -822,24 +812,6 @@ fun DashboardScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
-                }
-            }
-        )
-    }
-
-    if (showExpensesDialog) {
-        AlertDialog(
-            onDismissRequest = { showExpensesDialog = false },
-            title = { Text("سجل المصروفات", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
-            text = {
-                Text("لا توجد حركات مصروفات مسجلة حالياً.", fontFamily = CairoFontFamily)
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showExpensesDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
-                ) {
-                    Text("إغلاق", fontFamily = CairoFontFamily)
                 }
             }
         )
@@ -911,7 +883,8 @@ fun DashboardScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("المستخدم: ${conn?.username ?: "-"}", fontFamily = CairoFontFamily)
                     Text("الراوتر: ${conn?.name ?: "-"}", fontFamily = CairoFontFamily)
-                    Text("الصلاحية: مدير النظام (Full Admin)", fontFamily = CairoFontFamily)
+                    Text("العنوان: ${conn?.let { "${it.host}:${it.port}" } ?: "-"}", fontFamily = CairoFontFamily)
+                    Text("الصلاحية يحددها حسابك على الراوتر نفسه؛ التطبيق لا يعرض صلاحية غير مقروءة منه.", fontFamily = CairoFontFamily, fontSize = 11.sp)
                 }
             },
             confirmButton = {
@@ -1203,7 +1176,7 @@ fun DashboardScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("نظام NetCraft", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
-                    Text("الإصدار: v1.0.1", fontFamily = CairoFontFamily)
+                    Text("الإصدار: v${BuildConfig.VERSION_NAME}", fontFamily = CairoFontFamily)
                     Text("تطوير: شركة الهيثم للبرمجيات (773114243)", fontFamily = CairoFontFamily)
                 }
             },

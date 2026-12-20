@@ -100,9 +100,17 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     fun cancelCardBatch(): Boolean = repository.cancelCardBatch()
 
     // Local saved router list (observed reactively) — passwords are stored encrypted
-    // in Room and decrypted transparently for the UI.
+    // in Room and decrypted transparently for the UI. A password that cannot
+    // be decrypted is an explicit corrupt state (passwordDecryptFailed),
+    // never a silent blank indistinguishable from "no password saved".
     val savedConnections: StateFlow<List<RouterConnection>> = routerDao.getAllConnections()
-        .map { list -> list.map { it.copy(password = CryptoManager.decrypt(it.password)) } }
+        .map { list ->
+            list.map { stored ->
+                val decrypted = CryptoManager.decryptStrict(stored.password)
+                stored.copy(password = decrypted.getOrDefault(""))
+                    .also { it.passwordDecryptFailed = decrypted.isFailure }
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Persisted batch history (real Room table, survives restarts), scoped
@@ -253,20 +261,21 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
 
     // Connect to real saved router
     fun connectRouter(connection: RouterConnection, onSuccess: () -> Unit) {
-        connectRouter(connection, connection.host, connection.port, onSuccess)
+        connectRouter(connection, connection.host, connection.port, true, onSuccess)
     }
 
     // Connect to a temporary target (such as the active VPN endpoint) while
     // preserving the saved router's original host and port in Room.
-    fun connectRouter(connection: RouterConnection, targetHost: String, targetPort: Int, onSuccess: () -> Unit) {
+    fun connectRouter(connection: RouterConnection, targetHost: String, targetPort: Int, rememberPassword: Boolean = true, onSuccess: () -> Unit) {
         val attempt = beginConnectAttempt() ?: return
         repository.connectToRouter(
             connection = connection.copy(host = targetHost.trim(), port = targetPort),
             onSuccess = {
                 if (!isCurrentConnectAttempt(attempt)) return@connectToRouter
                 finishConnectAttempt(attempt)
-                // Save/update connection timestamp in DB
-                persistEncryptedConnection(connection)
+                // Save/update connection timestamp in DB; with remember off
+                // this overwrites any stored password with an empty one.
+                persistEncryptedConnection(connection, rememberPassword)
                 onSuccess()
             },
             onError = { errorMsg ->
@@ -280,7 +289,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Connect with manually input Router details
-    fun connectManualRouter(name: String, host: String, port: Int, username: String, password: String, useSsl: Boolean, onSuccess: () -> Unit) {
+    fun connectManualRouter(name: String, host: String, port: Int, username: String, password: String, useSsl: Boolean, rememberPassword: Boolean = true, onSuccess: () -> Unit) {
         val attempt = beginConnectAttempt() ?: return
         val conn = RouterConnection(
             name = name.ifBlank { "راوتر جديد" },
@@ -296,8 +305,10 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
             onSuccess = {
                 if (!isCurrentConnectAttempt(attempt)) return@connectToRouter
                 finishConnectAttempt(attempt)
-                // Persist to local contacts list in SQLite
-                persistEncryptedConnection(conn)
+                // Persist to local contacts list in SQLite; with remember
+                // off the password is not stored and any previously stored
+                // password for this router/user is cleared.
+                persistEncryptedConnection(conn, rememberPassword)
                 onSuccess()
             },
             onError = { error ->
@@ -599,9 +610,13 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         persistEncryptedConnection(connection)
     }
 
-    private fun persistEncryptedConnection(connection: RouterConnection) {
+    private fun persistEncryptedConnection(
+        connection: RouterConnection,
+        rememberPassword: Boolean = true
+    ) {
         viewModelScope.launch {
-            val encryptedPassword = CryptoManager.encrypt(connection.password)
+            val encryptedPassword =
+                CryptoManager.encrypt(passwordToPersist(rememberPassword, connection.password))
             if (encryptedPassword == null) {
                 OperationTelemetry.record(
                     event = OperationTelemetry.Event.CRYPTO_RESULT,
@@ -617,6 +632,20 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
                 port = connection.port,
                 username = connection.username.trim()
             )
+            // Corrupt saved password guard: if the stored password cannot
+            // be decrypted, the blank derived from that failure must not
+            // erase it. Only an explicitly typed new password replaces it
+            // (rememberPassword=false is an explicit clear and is allowed).
+            if (rememberPassword && existing != null &&
+                com.example.util.CorruptSecretGuard.refuseBlankOverwrite(
+                    storedDecryptFailed = CryptoManager.decryptStrict(existing.password).isFailure,
+                    incomingPlain = connection.password
+                )
+            ) {
+                _connectionError.value =
+                    "كلمة المرور المحفوظة لهذا الراوتر تالفة ولا يمكن فك تشفيرها؛ لم تُمحَ. أدخل كلمة مرور جديدة صراحةً لاستبدالها أو احذف الراوتر المحفوظ."
+                return@launch
+            }
             // Reuse the saved row instead of appending a duplicate on every login.
             // Keep a previously customized name when the caller only supplied the
             // generated "راوتر <host>" label.
@@ -758,3 +787,12 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         }
     }
 }
+
+/**
+ * The password value allowed into Room for a login: the real password only
+ * when the user asked to remember it (it is then stored encrypted by
+ * [CryptoManager]); otherwise empty, which also clears any password stored
+ * for that router/user by an earlier remembered login.
+ */
+internal fun passwordToPersist(rememberPassword: Boolean, password: String): String =
+    if (rememberPassword) password else ""
