@@ -19,20 +19,10 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    // No provider API key is embedded in the APK. Each user enters their own
-    // key in AI Doctor; it is stored encrypted on-device only. These fields
-    // exist only so debug App Check can take a token from the build
-    // environment; both default to empty and are properly quoted here
-    // (the Secrets plugin inlined empty .env values verbatim, producing
-    // uncompilable BuildConfig).
-    fun envField(name: String): String =
-        "\"" + (System.getenv(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-    buildConfigField("String", "GEMINI_API_KEY", envField("GEMINI_API_KEY"))
-    buildConfigField(
-        "String",
-        "FIREBASE_APP_CHECK_DEBUG_TOKEN",
-        envField("FIREBASE_APP_CHECK_DEBUG_TOKEN")
-    )
+    // No provider API key is embedded in the APK (B30): each user enters
+    // their own key in AI Doctor, stored encrypted on-device only. The
+    // former GEMINI_API_KEY BuildConfig field had no consumer and is gone;
+    // the App Check debug token exists in the debug build type only.
   }
 
   signingConfigs {
@@ -61,6 +51,10 @@ android {
     }
     debug {
       signingConfig = signingConfigs.getByName("debugConfig")
+      // Debug-only: never generated into a release APK.
+      val appCheckToken = (System.getenv("FIREBASE_APP_CHECK_DEBUG_TOKEN") ?: "")
+          .replace("\\", "\\\\").replace("\"", "\\\"")
+      buildConfigField("String", "FIREBASE_APP_CHECK_DEBUG_TOKEN", "\"$appCheckToken\"")
     }
   }
   compileOptions {

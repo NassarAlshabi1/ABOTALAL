@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Network security policy for NetCraft:
-  - Cleartext HTTP is permitted because MikroTik routers commonly expose the REST
-    API over plain http:// on port 80 (no TLS on small routers).
-  - HTTPS and REST use ONLY system trust anchors — the app does not ship a
-    trust-all manager.
-  - RouterOS API-SSL (8729) presents a router-generated self-signed certificate.
-    The native API client pins that certificate on first use (RouterOsTls), and
-    the advanced options can clear the pin when the router certificate changes.
+  Network security policy (B30):
+  - Cleartext HTTP is denied by default. The app has no RouterOS REST path;
+    router traffic is the native Binary API socket (8728 plain only after an
+    explicit user warning, 8729 API-SSL with TOFU pinning in RouterOsTls).
+  - The only cleartext exception is loopback, for a user-configured local AI
+    endpoint on the same device. LAN AI endpoints must use HTTPS; the AI
+    client additionally refuses to send keys over plain HTTP at all.
+  - HTTPS uses ONLY system trust anchors.
 -->
-<network-security-config xmlns:tools="http://schemas.android.com/tools">
-    <!-- MikroTik REST may be HTTP-only; this broad policy is a documented product requirement. -->
-    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
 </network-security-config>

@@ -1200,7 +1200,12 @@ object CardPrintAndExportHelper {
             return uri
         } else {
             @Suppress("DEPRECATION")
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            // App subfolder only: FileProvider exposes Download/NetCraft/,
+            // never the whole shared Downloads directory (B30).
+            val downloadsDir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "NetCraft"
+            )
             if (!downloadsDir.exists() && !downloadsDir.mkdirs()) {
                 throw java.io.IOException("تعذر إنشاء مجلد التنزيلات")
             }
