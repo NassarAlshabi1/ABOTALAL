@@ -18,9 +18,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CachedHotspotProfile::class,
         CachedRouterStats::class,
         GeneratedBatchEntity::class,
-        ExpiredCardArchiveEntry::class
+        ExpiredCardArchiveEntry::class,
+        BatchJournalEntity::class,
+        MaintenanceStateEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +31,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun cacheDao(): CacheDao
     abstract fun generatedBatchDao(): GeneratedBatchDao
     abstract fun expiredCardArchiveDao(): ExpiredCardArchiveDao
+    abstract fun batchJournalDao(): BatchJournalDao
+    abstract fun maintenanceStateDao(): MaintenanceStateDao
 
     companion object {
         private const val DB_NAME = "netcraft_db"
@@ -189,6 +193,45 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v7 → v8: batch write-ahead journal + maintenance-wizard state.
+         *  Purely additive; no existing table is touched. */
+        internal val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `batch_journal` (
+                        `batchId` TEXT NOT NULL,
+                        `routerHost` TEXT NOT NULL DEFAULT '',
+                        `profileName` TEXT NOT NULL DEFAULT '',
+                        `state` TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `cardsJson` TEXT NOT NULL DEFAULT '[]',
+                        PRIMARY KEY(`batchId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `maintenance_state` (
+                        `id` INTEGER NOT NULL,
+                        `routerHost` TEXT NOT NULL DEFAULT '',
+                        `statusesCsv` TEXT NOT NULL DEFAULT '',
+                        `disabledHotspotIdsCsv` TEXT NOT NULL DEFAULT '',
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                OperationTelemetry.record(
+                    event = OperationTelemetry.Event.STORAGE_MIGRATION,
+                    operation = OperationTelemetry.Operation.DATABASE_MIGRATION,
+                    outcome = OperationTelemetry.Outcome.SUCCESS,
+                    storageVersion = 8
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -199,7 +242,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations going forward. v1/v2 databases predate schema
                     // tracking (they were always rebuilt destructively), so only
                     // those two legacy versions keep the destructive fallback.
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigrationFrom(false, 1, 2)
                     .build()
                 INSTANCE = instance

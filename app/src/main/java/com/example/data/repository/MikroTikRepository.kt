@@ -30,7 +30,8 @@ import java.util.UUID
 class MikroTikRepository(
     private val context: Context,
     private val activityLogDao: ActivityLogDao,
-    private val cacheDao: com.example.data.local.CacheDao
+    private val cacheDao: com.example.data.local.CacheDao,
+    private val batchJournalDao: BatchJournalDao? = null
 ) {
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -1881,61 +1882,87 @@ class MikroTikRepository(
         repositoryScope.launch {
             val operationId = OperationTelemetry.newOperationId()
             val startedAt = OperationTelemetry.elapsedRealtime()
-            val added = mutableListOf<UserManagerUser>()
+            // Per-card journal state. Only PROFILE_LINKED cards are returned as
+            // printable/sellable; created-but-unlinked and failed cards are
+            // reported by name with their reason and never reach paper.
+            val journalCards = users.map {
+                JournalCard(it.username, it.password, it.profile)
+            }.toMutableList()
+            val host = _currentConnection.value?.host ?: ""
+            var journalWrites = 0
+            suspend fun persistJournal(state: String, force: Boolean = false) {
+                val dao = batchJournalDao ?: return
+                journalWrites++
+                // Persist on every card for normal batches; throttle very large
+                // ones (the JSON grows with the batch) to every 10 cards. Cards
+                // still marked PENDING after a kill are reconciled by username.
+                if (!force && users.size > 500 && journalWrites % 10 != 0) return
+                runCatching {
+                    dao.upsert(
+                        BatchJournalEntity(
+                            batchId = batchName,
+                            routerHost = host,
+                            profileName = users.firstOrNull()?.profile ?: "",
+                            state = state,
+                            updatedAt = System.currentTimeMillis(),
+                            cardsJson = encodeJournalCards(journalCards)
+                        )
+                    )
+                }
+            }
+            fun printableUsers(): List<UserManagerUser> {
+                val ok = BatchCardFilter.printable(journalCards).map { it.username }.toSet()
+                return users.filter { it.username in ok }
+            }
             try {
                 val api = nativeApi
-                if (api == null) {
+                if (api == null || users.isEmpty()) {
+                    val message = if (api == null) "غير متصل بالراوتر" else "لم يتم إدخال عدد صالح للكروت"
                     OperationTelemetry.record(
                         event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
                         operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
                         operationId = operationId,
                         outcome = OperationTelemetry.Outcome.FAILURE,
-                        errorClass = OperationTelemetry.ErrorClass.NETWORK,
+                        errorClass = if (api == null) OperationTelemetry.ErrorClass.NETWORK else OperationTelemetry.ErrorClass.VALIDATION,
                         transport = OperationTelemetry.Transport.NATIVE_API,
                         requestedCount = users.size,
                         affectedCount = 0,
                         routerOsMajor = rosMajor,
                         durationMs = OperationTelemetry.elapsedRealtime() - startedAt
                     )
-                    launch(Dispatchers.Main) { onError("غير متصل بالراوتر", emptyList()) }
+                    launch(Dispatchers.Main) { onError(message, emptyList()) }
                     return@launch
                 }
-                if (users.isEmpty()) {
-                    OperationTelemetry.record(
-                        event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
-                        operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
-                        operationId = operationId,
-                        outcome = OperationTelemetry.Outcome.FAILURE,
-                        errorClass = OperationTelemetry.ErrorClass.VALIDATION,
-                        transport = OperationTelemetry.Transport.NATIVE_API,
-                        requestedCount = 0,
-                        affectedCount = 0,
-                        routerOsMajor = rosMajor,
-                        durationMs = OperationTelemetry.elapsedRealtime() - startedAt
-                    )
-                    launch(Dispatchers.Main) { onError("لم يتم إدخال عدد صالح للكروت", emptyList()) }
-                    return@launch
-                }
+
+                // Write-ahead journal BEFORE the first router write.
+                persistJournal("IN_PROGRESS", force = true)
+
                 var firstErr: String? = null
                 val customer by lazy { umResolveCustomer(api) }
-                // Detected from the first accepted row so the remaining rows go
-                // straight to the right menu (no double round-trip per card).
                 var flavor: UmFlavor? = UmFlavor.V6
 
-                users.forEach { user ->
+                users.forEachIndexed { index, user ->
                     try {
                         flavor = umAddUser(api, user.username, user.password, { customer })
-                        added.add(user)
+                        journalCards[index] = journalCards[index].copy(status = JournalCardStatus.CREATED)
                     } catch (e: Exception) {
                         if (firstErr == null) firstErr = e.message
+                        journalCards[index] = journalCards[index].copy(
+                            status = JournalCardStatus.FAILED,
+                            error = e.message ?: "فشل الإنشاء على الراوتر"
+                        )
                     }
+                    persistJournal("IN_PROGRESS")
                 }
 
                 // Attach the selected profile. v6 needs .id, so resolve all IDs in one read.
+                val createdIndexes = journalCards.indices.filter {
+                    journalCards[it].status == JournalCardStatus.CREATED
+                }
                 val detected = flavor
-                val withProfile = added.filter { it.profile.isNotEmpty() }
-                if (detected != null && withProfile.isNotEmpty()) {
-                    val idByUsername: Map<String, String> = if (detected == UmFlavor.V6) {
+                if (detected != null && createdIndexes.isNotEmpty()) {
+                    val needsProfile = createdIndexes.filter { journalCards[it].profile.isNotEmpty() }
+                    val idByUsername: Map<String, String> = if (detected == UmFlavor.V6 && needsProfile.isNotEmpty()) {
                         runCatching { api.executeStrict("/tool/user-manager/user/print") }
                             .getOrDefault(emptyList())
                             .mapNotNull { record ->
@@ -1944,22 +1971,52 @@ class MikroTikRepository(
                                 if (username != null && id != null) username to id else null
                             }.toMap()
                     } else emptyMap()
-                    withProfile.forEach { user ->
-                        runCatching {
-                            umAssignProfile(api, detected, user.username, idByUsername[user.username], user.profile) { customer }
-                        }.onFailure { e ->
-                            if (firstErr == null) firstErr = e.message
+                    createdIndexes.forEach { index ->
+                        val card = journalCards[index]
+                        if (card.profile.isEmpty()) {
+                            journalCards[index] = card.copy(
+                                status = JournalCardStatus.FAILED,
+                                error = "أُنشئ دون باقة مختارة — لن يُطبع"
+                            )
+                            if (firstErr == null) firstErr = "كروت بلا باقة"
+                        } else {
+                            runCatching {
+                                umAssignProfile(api, detected, card.username, idByUsername[card.username], card.profile) { customer }
+                            }.onSuccess {
+                                journalCards[index] = card.copy(status = JournalCardStatus.PROFILE_LINKED)
+                            }.onFailure { e ->
+                                if (firstErr == null) firstErr = e.message
+                                journalCards[index] = card.copy(
+                                    status = JournalCardStatus.FAILED,
+                                    error = "أُنشئ لكن فشل ربط الباقة: ${e.message ?: "خطأ غير معروف"}"
+                                )
+                            }
                         }
+                        persistJournal("IN_PROGRESS")
                     }
                 }
 
-                if (added.isNotEmpty()) {
-                    // Prepend so new cards appear instantly at top
-                    _userManagerUsers.value = added + _userManagerUsers.value
+                val result = printableUsers()
+                val complete = result.size == users.size
+                persistJournal(if (complete) "COMPLETED" else "PARTIAL", force = true)
+
+                // Reflect router reality in the list (created cards exist even if
+                // unlinked), but only linked cards are returned for print/sale.
+                val onRouter = users.filter { user ->
+                    journalCards.any {
+                        it.username == user.username &&
+                            (it.status == JournalCardStatus.PROFILE_LINKED ||
+                                it.error.startsWith("أُنشئ"))
+                    }
                 }
-                insertActivityLog("توليد دفعة كروت", "تم توليد دفعة كروت ($batchName): نجح ${added.size} من ${users.size} كرت في اليوزر مانجر", _currentConnection.value?.host ?: "")
-                val result = added.toList()
-                val complete = result.size == users.size && firstErr == null
+                if (onRouter.isNotEmpty()) {
+                    _userManagerUsers.value = onRouter + _userManagerUsers.value
+                }
+                insertActivityLog(
+                    "توليد دفعة كروت",
+                    "دفعة ($batchName): جاهز للطباعة ${result.size} من ${users.size} كرت",
+                    host
+                )
                 OperationTelemetry.record(
                     event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
                     operation = OperationTelemetry.Operation.USER_MANAGER_BATCH,
@@ -1978,10 +2035,15 @@ class MikroTikRepository(
                 )
                 launch(Dispatchers.Main) {
                     if (complete) onSuccess(result)
-                    else onError("نجح ${result.size} من ${users.size}. خطأ: ${firstErr ?: "غير معروف"}", result)
+                    else onError(
+                        "جاهز للطباعة ${result.size} من ${users.size}. " +
+                            BatchCardFilter.failureSummary(journalCards),
+                        result
+                    )
                 }
             } catch (e: Exception) {
-                val result = added.toList()
+                val result = printableUsers()
+                persistJournal("PARTIAL", force = true)
                 val errorClass = OperationTelemetry.classify(e)
                 OperationTelemetry.record(
                     event = OperationTelemetry.Event.USER_MANAGER_BATCH_RESULT,
@@ -1995,7 +2057,13 @@ class MikroTikRepository(
                     routerOsMajor = rosMajor,
                     durationMs = OperationTelemetry.elapsedRealtime() - startedAt
                 )
-                launch(Dispatchers.Main) { onError(e.message ?: "خطأ في إضافة الكروت", result) }
+                launch(Dispatchers.Main) {
+                    onError(
+                        (e.message ?: "خطأ في إضافة الكروت") + " " +
+                            BatchCardFilter.failureSummary(journalCards),
+                        result
+                    )
+                }
             }
         }
     }

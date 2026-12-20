@@ -119,6 +119,7 @@ fun UserManagerScreen(
     // exact created cards survive app restarts. The dialog keeps its list-based
     // contract; changes are diffed into Room below.
     val batchHistory by viewModel.batchHistory.collectAsState()
+    val incompleteJournals by viewModel.incompleteBatchJournals.collectAsState()
     val batchRecords = remember(batchHistory) {
         batchHistory.map { e ->
             GeneratedBatchRecord(
@@ -431,6 +432,52 @@ fun UserManagerScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (incompleteJournals.isNotEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFFFFF7ED),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFED7AA)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "⚠️ دفعات كروت غير مكتملة (${incompleteJournals.size})",
+                                    fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp, color = Color(0xFF9A3412)
+                                )
+                                Text(
+                                    "توقف إنشاء هذه الدفعات قبل اكتماله (إغلاق التطبيق أو انقطاع). " +
+                                    "الكروت المذكورة قد تكون موجودة على الراوتر؛ تحقق منها في قائمة الكروت " +
+                                    "قبل إعادة إنشائها حتى لا تتكرر. لا تُطبع كروت لم تُربط بباقة.",
+                                    fontFamily = CairoFontFamily, fontSize = 12.sp, color = Color(0xFF7C2D12)
+                                )
+                                incompleteJournals.forEach { journal ->
+                                    val cards = journal.cards()
+                                    val linked = cards.count { it.printable }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "${journal.batchId} — باقة ${journal.profileName}: " +
+                                                "مربوط $linked من ${cards.size}",
+                                            fontFamily = CairoFontFamily, fontSize = 12.sp,
+                                            color = Color(0xFF7C2D12), modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(onClick = { viewModel.dismissBatchJournal(journal.batchId) }) {
+                                            Text("تمت المصالحة، إخفاء", fontFamily = CairoFontFamily, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     Spacer(modifier = Modifier.height(6.dp))
                     // Header Section: نظام اليوزرمانجر / إجراءات سريعة

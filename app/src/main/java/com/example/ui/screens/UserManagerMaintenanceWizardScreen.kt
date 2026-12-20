@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.MaintenanceStateEntity
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 
@@ -111,6 +112,51 @@ fun UserManagerMaintenanceWizardScreen(
     // Expired-card removal, v6 session/log purge, and reboot require explicit
     // confirmation because they are destructive or interrupt service.
     var pendingConfirmIndex by remember { mutableStateOf<Int?>(null) }
+    // Persisted wizard state: restored on entry so leaving/killing the app
+    // after disabling Hotspot still shows exactly where recovery stands.
+    var restoredFromDisk by remember { mutableStateOf(false) }
+    var restoreChecked by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val saved = runCatching { viewModel.loadMaintenanceState() }.getOrNull()
+        if (saved != null) {
+            saved.statusesCsv.split(",").forEachIndexed { i, name ->
+                if (i < statuses.size) {
+                    statuses[i] = runCatching { WizardStepStatus.valueOf(name) }
+                        .getOrDefault(WizardStepStatus.PENDING)
+                    // A step that was RUNNING when the app died did not finish.
+                    if (statuses[i] == WizardStepStatus.RUNNING) {
+                        statuses[i] = WizardStepStatus.FAILED
+                        messages[i] = "توقفت الخطوة بسبب إغلاق التطبيق؛ تحقق من حالة الراوتر ثم أعدها"
+                    }
+                }
+            }
+            disabledHotspotIds = saved.disabledHotspotIdsCsv.split(",").filter { it.isNotBlank() }
+            restoredFromDisk = statuses.any { it != WizardStepStatus.PENDING } ||
+                disabledHotspotIds.isNotEmpty()
+        }
+        restoreChecked = true
+    }
+
+    // Save on every status/ids change (after the initial restore check, so we
+    // never overwrite the saved state with the initial PENDING snapshot).
+    LaunchedEffect(statuses.toList(), disabledHotspotIds, restoreChecked) {
+        if (!restoreChecked) return@LaunchedEffect
+        if (statuses.all { it == WizardStepStatus.PENDING } && disabledHotspotIds.isEmpty()) {
+            viewModel.clearMaintenanceState()
+        } else if (statuses[8] == WizardStepStatus.DONE) {
+            viewModel.clearMaintenanceState()
+        } else {
+            viewModel.saveMaintenanceState(
+                MaintenanceStateEntity(
+                    routerHost = viewModel.currentConnection.value?.host ?: "",
+                    statusesCsv = statuses.joinToString(",") { it.name },
+                    disabledHotspotIdsCsv = disabledHotspotIds.joinToString(","),
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
 
     fun setStatus(index: Int, status: WizardStepStatus, message: String? = null) {
         statuses[index] = status
@@ -314,6 +360,22 @@ fun UserManagerMaintenanceWizardScreen(
                                     "يُنصح بعدم حذف الكروت المنتهية في أوقات الذروة، لأن الهوتسبوت قد يتوقف مؤقتاً وقد يتم إعادة تشغيل الراوتر.",
                                     fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFFFBBF24)
                                 )
+                            }
+                        }
+                        if (restoredFromDisk) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF3A2E12), modifier = Modifier.fillMaxWidth()) {
+                                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
+                                    Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        if (disabledHotspotIds.isNotEmpty())
+                                            "تمت استعادة حالة صيانة سابقة: توجد ${disabledHotspotIds.size} خوادم Hotspot عطّلها المعالج ولم تُستعد بعد. أكمل الخطوات أو نفّذ خطوة «تفعيل الهوتسبوت» للاستعادة."
+                                        else
+                                            "تمت استعادة حالة صيانة سابقة من آخر جلسة؛ أكمل من الخطوة التالية غير المكتملة.",
+                                        fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFFFBBF24)
+                                    )
+                                }
                             }
                         }
                     }

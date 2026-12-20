@@ -9,7 +9,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
+import com.example.data.local.BatchJournalEntity
 import com.example.data.local.GeneratedBatchEntity
+import com.example.data.local.MaintenanceStateEntity
 import com.example.data.local.RouterConnection
 import com.example.data.model.HotspotProfile
 import com.example.data.model.HotspotUser
@@ -37,7 +39,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     private val routerDao = database.routerDao()
     private val logDao = database.activityLogDao()
     
-    val repository = MikroTikRepository(application, logDao, database.cacheDao())
+    val repository = MikroTikRepository(application, logDao, database.cacheDao(), database.batchJournalDao())
 
     private val uiPreferences =
         application.getSharedPreferences("netcraft_ui_preferences", Context.MODE_PRIVATE)
@@ -63,6 +65,32 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     // Persisted batch history (real Room table, survives restarts)
     val batchHistory: StateFlow<List<GeneratedBatchEntity>> = database.generatedBatchDao().getAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Batches interrupted mid-creation (journal still IN_PROGRESS): surfaced
+    // after relaunch so orphan router cards can be reconciled, not duplicated.
+    val incompleteBatchJournals: StateFlow<List<BatchJournalEntity>> =
+        database.batchJournalDao().incomplete()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun dismissBatchJournal(batchId: String) {
+        viewModelScope.launch { database.batchJournalDao().deleteById(batchId) }
+    }
+
+    /** Write-ahead journal helpers for the voucher-printer creation path. */
+    suspend fun upsertBatchJournal(journal: BatchJournalEntity) {
+        database.batchJournalDao().upsert(journal)
+    }
+
+    suspend fun loadMaintenanceState(): MaintenanceStateEntity? =
+        database.maintenanceStateDao().get()
+
+    fun saveMaintenanceState(state: MaintenanceStateEntity) {
+        viewModelScope.launch { database.maintenanceStateDao().upsert(state) }
+    }
+
+    fun clearMaintenanceState() {
+        viewModelScope.launch { database.maintenanceStateDao().clear() }
+    }
 
     // All logs
     val activityLogs = logDao.getAllLogs()

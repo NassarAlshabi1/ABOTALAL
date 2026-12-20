@@ -1,0 +1,147 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import com.example.data.model.UserManagerUser
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Per-card state inside a batch journal. Only [PROFILE_LINKED] cards may be
+ *  printed/sold: a card that was created but never linked to a profile, or
+ *  that failed creation, must never reach paper. */
+enum class JournalCardStatus { PENDING, CREATED, PROFILE_LINKED, FAILED }
+
+data class JournalCard(
+    val username: String,
+    val password: String,
+    val profile: String,
+    val status: JournalCardStatus = JournalCardStatus.PENDING,
+    val error: String = ""
+) {
+    val printable: Boolean get() = status == JournalCardStatus.PROFILE_LINKED && profile.isNotBlank()
+    fun toUser(): UserManagerUser = UserManagerUser(
+        username = username, password = password, profile = profile,
+        active = true, uptimeUsed = "0s", downloadLimit = "unlimited"
+    )
+}
+
+/** Pure filtering logic (unit-tested): printable = created AND profile-linked. */
+object BatchCardFilter {
+    fun printable(cards: List<JournalCard>): List<JournalCard> = cards.filter { it.printable }
+    fun failed(cards: List<JournalCard>): List<JournalCard> = cards.filter { !it.printable }
+
+    /** Arabic failure summary naming each failed card and its reason (capped). */
+    fun failureSummary(cards: List<JournalCard>, cap: Int = 20): String {
+        val bad = failed(cards)
+        if (bad.isEmpty()) return ""
+        val listed = bad.take(cap).joinToString("؛ ") { card ->
+            val reason = card.error.ifBlank {
+                when (card.status) {
+                    JournalCardStatus.CREATED -> "أُنشئ دون ربط باقة"
+                    JournalCardStatus.PENDING -> "لم يكتمل إنشاؤه"
+                    else -> "فشل الإنشاء"
+                }
+            }
+            "${card.username}: $reason"
+        }
+        val more = if (bad.size > cap) "؛ و${bad.size - cap} كرتاً آخر" else ""
+        return "الكروت الفاشلة (${bad.size}) لن تُطبع: $listed$more"
+    }
+}
+
+fun encodeJournalCards(cards: List<JournalCard>): String {
+    val arr = JSONArray()
+    cards.forEach { c ->
+        arr.put(JSONObject().apply {
+            put("username", c.username)
+            put("password", c.password)
+            put("profile", c.profile)
+            put("status", c.status.name)
+            put("error", c.error)
+        })
+    }
+    return arr.toString()
+}
+
+fun decodeJournalCards(json: String): List<JournalCard> = try {
+    val arr = JSONArray(json)
+    (0 until arr.length()).map { i ->
+        val o = arr.getJSONObject(i)
+        JournalCard(
+            username = o.optString("username"),
+            password = o.optString("password"),
+            profile = o.optString("profile"),
+            status = runCatching {
+                JournalCardStatus.valueOf(o.optString("status", "PENDING"))
+            }.getOrDefault(JournalCardStatus.PENDING),
+            error = o.optString("error")
+        )
+    }
+} catch (_: Exception) {
+    emptyList()
+}
+
+/**
+ * Write-ahead journal for one card batch: inserted BEFORE the first router
+ * write and updated as each card progresses, so killing the app mid-batch
+ * leaves a reconcilable record instead of orphan cards on the router.
+ * state: IN_PROGRESS while running; COMPLETED/PARTIAL when finished.
+ * Incomplete (IN_PROGRESS) rows are surfaced on next launch.
+ */
+@Entity(tableName = "batch_journal")
+data class BatchJournalEntity(
+    @PrimaryKey val batchId: String,
+    val routerHost: String = "",
+    val profileName: String = "",
+    val state: String = "IN_PROGRESS",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val cardsJson: String = "[]"
+) {
+    fun cards(): List<JournalCard> = decodeJournalCards(cardsJson)
+    val isIncomplete: Boolean get() = state == "IN_PROGRESS"
+}
+
+@Dao
+interface BatchJournalDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(journal: BatchJournalEntity)
+
+    @Query("SELECT * FROM batch_journal WHERE state = 'IN_PROGRESS' ORDER BY createdAt DESC")
+    fun incomplete(): kotlinx.coroutines.flow.Flow<List<BatchJournalEntity>>
+
+    @Query("SELECT * FROM batch_journal WHERE batchId = :batchId")
+    suspend fun byId(batchId: String): BatchJournalEntity?
+
+    @Query("DELETE FROM batch_journal WHERE batchId = :batchId")
+    suspend fun deleteById(batchId: String)
+}
+
+/** Persisted maintenance-wizard state (single row, id=1) so leaving/killing
+ *  the app after disabling Hotspot still shows the recovery path. */
+@Entity(tableName = "maintenance_state")
+data class MaintenanceStateEntity(
+    @PrimaryKey val id: Int = 1,
+    val routerHost: String = "",
+    /** Comma-separated WizardStepStatus names, index-aligned with the 9 steps. */
+    val statusesCsv: String = "",
+    /** Comma-separated Hotspot server .ids the wizard disabled. */
+    val disabledHotspotIdsCsv: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Dao
+interface MaintenanceStateDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(state: MaintenanceStateEntity)
+
+    @Query("SELECT * FROM maintenance_state WHERE id = 1")
+    suspend fun get(): MaintenanceStateEntity?
+
+    @Query("DELETE FROM maintenance_state WHERE id = 1")
+    suspend fun clear()
+}
