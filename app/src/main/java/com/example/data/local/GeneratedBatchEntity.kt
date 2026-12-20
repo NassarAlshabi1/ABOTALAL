@@ -41,7 +41,11 @@ data class GeneratedBatchEntity(
     val prefix: String,
     val routerHost: String = "",
     /** JSON array of [{username,password,profile,comment}] — exact cards created. */
-    val cardsJson: StoredCardsJson = StoredCardsJson.EMPTY
+    val cardsJson: StoredCardsJson = StoredCardsJson.EMPTY,
+    /** When this batch was first printed (epoch ms); 0 = never printed.
+     *  Reprinting a printed batch requires explicit confirmation (B24):
+     *  its cards may already be sold. */
+    val printedAtEpochMs: Long = 0L
 ) {
     companion object
 }
@@ -56,6 +60,9 @@ interface GeneratedBatchDao {
 
     @Update
     suspend fun update(batch: GeneratedBatchEntity)
+
+    @Query("UPDATE generated_batches SET printedAtEpochMs = :atMs WHERE batchId = :batchId AND printedAtEpochMs = 0")
+    suspend fun markPrinted(batchId: String, atMs: Long): Int
 
     /** One router's batches, newest first (real chronological order). */
     @Query(
