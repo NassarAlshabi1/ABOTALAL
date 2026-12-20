@@ -118,4 +118,27 @@ class AiFixGuardTest {
         val fixes = AiFixGuard.parseFixes(response("""{"fixes":[$items]}"""))
         assertEquals(AiFixGuard.MAX_FIXES, fixes.size)
     }
+
+    @Test
+    fun `dangerous values on allowed paths are rejected`() {
+        val dangerous = listOf(
+            "/ip/service/set numbers=winbox address=0.0.0.0/0",
+            "/interface/set numbers=ether1 disabled=yes",
+            "/ip/dns/set allow-remote-requests=yes",
+            "/ip/firewall/filter/add chain=input action=accept",
+            "/ip/hotspot/profile/set name=p html-directory=evil",
+            "/snmp/set community=public"
+        )
+        for (command in dangerous) {
+            try {
+                AiFixGuard.buildSafePlan(listOf(AiFix("x", "high", "", listOf(command))))
+                org.junit.Assert.fail("must reject: $command")
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        // A scoped, safe command still passes.
+        val plan = AiFixGuard.buildSafePlan(
+            listOf(AiFix("x", "low", "", listOf("/ip/firewall/filter/add chain=input action=accept src-address=192.168.1.0/24"))))
+        assertEquals(1, plan.size)
+    }
 }

@@ -5074,8 +5074,14 @@ class MikroTikRepository(
                             extra = map["comment"] ?: "",
                             isEnabled = !disabled,
                             // Never surface credential fields in generic lists/details.
-                            rawProperties = map.filterKeys {
-                                it.lowercase() !in setOf("secret", "password", "psk", "key")
+                            // Any key hinting at a secret is dropped, not
+                            // only exact matches (passphrase, community,
+                            // token, private-key, auth-password, ...).
+                            rawProperties = map.filterKeys { key ->
+                                val k = key.lowercase()
+                                listOf("secret", "password", "passphrase", "psk",
+                                    "private", "community", "token", "auth", "key")
+                                    .none { k.contains(it) }
                             }
                         )
                     }

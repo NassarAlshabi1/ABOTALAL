@@ -53,7 +53,7 @@ internal object AiFixGuard {
     private val commandPathPattern = Regex("^/[a-z0-9][a-z0-9/_-]*$")
     private val paramKeyPattern = Regex("^[a-z][a-z0-9-]*$")
     private val fencePattern = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
-    private val forbiddenKeyFragments = listOf("password", "passphrase", "secret", "private", "source", "policy", "script")
+    private val forbiddenKeyFragments = listOf("password", "passphrase", "secret", "private", "source", "policy", "script", "community", "token", "auth", "html-directory")
 
     fun parseFixes(raw: String): List<AiFix> {
         val jsonText = extractJson(raw) ?: return emptyList()
@@ -164,6 +164,31 @@ internal object AiFixGuard {
                 params["src-address"] == null && params["in-interface"] == null
             ) {
                 throw IllegalArgumentException("قاعدة drop عامة على input قد تقطع إدارة الراوتر؛ مرفوضة.")
+            }
+        }
+        // B26 value-level guards: an allowed path must not become a way to
+        // open management to the world or cut the router off.
+        val anyValue = params.values.map { it.lowercase() }
+        require(anyValue.none { it == "0.0.0.0/0" || it == "::/0" || it == "0.0.0.0" && path == "/ip/service/set" }) {
+            "قيمة نطاق شاملة (0.0.0.0/0) مرفوضة في إصلاحات AI."
+        }
+        if (path == "/interface/set") {
+            require(!params["disabled"].equals("yes", ignoreCase = true)) {
+                "تعطيل واجهة عبر إصلاح AI مرفوض؛ قد يقطع WAN أو الإدارة."
+            }
+        }
+        if (path == "/ip/dns/set") {
+            require(!params["allow-remote-requests"].equals("yes", ignoreCase = true)) {
+                "فتح DNS لطلبات بعيدة عبر إصلاح AI مرفوض."
+            }
+        }
+        if (path.endsWith("/firewall/filter/add") || path.endsWith("/firewall/filter/set")) {
+            if (params["action"].equals("accept", ignoreCase = true) &&
+                params["chain"].equals("input", ignoreCase = true) &&
+                params["src-address"] == null && params["src-address-list"] == null &&
+                params["in-interface"] == null && params["protocol"] == null
+            ) {
+                throw IllegalArgumentException("قاعدة accept عامة على input بلا تقييد مصدر مرفوضة.")
             }
         }
         return SafeAiCommand(path, params)
