@@ -3049,17 +3049,18 @@ class MikroTikRepository(
         // Pre-write validation: a card with no profile would be created and
         // orphaned unlinked, and a duplicated username would print twice
         // for one router card. Reject the whole batch before any write
-        // (resume journals keep their recorded cards; the engine still
-        // reserves names defensively).
+        // Resume journals are held to the same rule: a duplicated name
+        // could otherwise print one router card twice.
         val validationError = when {
             cards.isEmpty() -> "لم يتم إدخال عدد صالح للكروت"
             cards.any { it.username.isBlank() } ->
                 "يوجد كرت بلا اسم مستخدم؛ لم يُنشأ أي كرت"
             cards.any { it.profile.isBlank() } ->
                 "يوجد كرت بلا باقة مختارة؛ لم يُنشأ أي كرت"
-            resumeJournal == null &&
-                cards.distinctBy { it.username }.size != cards.size ->
-                "أسماء الكروت مكررة داخل الدفعة؛ لم يُنشأ أي كرت"
+            cards.any { it.password.isBlank() } ->
+                "يوجد كرت بلا كلمة مرور معروفة؛ لن يُنشأ أو يُطبع باعتماد مخترع"
+            cards.distinctBy { it.username }.size != cards.size ->
+                "أسماء الكروت مكررة داخل الدفعة أو سجلها؛ لم يُنشأ أي كرت ولن يُطبع اعتماد مرتين"
             else -> null
         }
         if (validationError != null) {
@@ -3156,11 +3157,14 @@ class MikroTikRepository(
             }
 
             fun printableUsers(): List<UserManagerUser> {
-                val ok = synchronized(journalLock) {
-                    BatchCardFilter.printable(journalCards.toList())
-                        .map { it.username }.toSet()
+                // By index, never by name set: journalCards[i] is the outcome
+                // of cards[i], so a duplicated name can never pull a failed
+                // twin into the printable list.
+                val okIndices = synchronized(journalLock) {
+                    journalCards.indices.filter { journalCards[it].printable }
                 }
-                return cards.filter { it.username in ok }.map { card ->
+                return okIndices.map { index ->
+                    val card = cards[index]
                     UserManagerUser(
                         username = card.username, password = card.password,
                         profile = card.profile, active = true,
@@ -3193,9 +3197,34 @@ class MikroTikRepository(
             }
 
             try {
+                // 0) Resume safety: re-read the journal after the batch guard
+                // and session capture. If it completed, changed, or vanished
+                // since the caller read it, refuse instead of acting on a
+                // stale snapshot.
+                if (resumeJournal != null) {
+                    val fresh = batchJournalDao?.let {
+                        runCatching { it.byId(resumeJournal.batchId) }.getOrNull()
+                    }
+                    if (fresh == null || fresh.state != "IN_PROGRESS" ||
+                        fresh.updatedAt != resumeJournal.updatedAt ||
+                        fresh.routerKey != resumeJournal.routerKey ||
+                        fresh.cards() != resumeJournal.cards()
+                    ) {
+                        recordTelemetry(OperationTelemetry.Outcome.FAILURE, 0)
+                        deliverIfCurrent(generation) {
+                            onError(
+                                "تغيّرت حالة سجل الدفعة ${resumeJournal.batchId} منذ قراءته " +
+                                    "(اكتمل أو عُدّل أو حُذف)؛ لم يُستأنف ولم يُكتب أي كرت. " +
+                                    "حدّث قائمة الدفعات غير المكتملة ثم حاول مجدداً",
+                                emptyList()
+                            )
+                        }
+                        return@launch
+                    }
+                }
                 // 1) One prefetch on the main session; no writes yet.
                 val prefetch = try {
-                    prefetchBatchState(mainApi, mode, cards.map { it.username }.toSet())
+                    prefetchBatchState(mainApi, mode, cards.map { it.username }.toSet(), connection)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
