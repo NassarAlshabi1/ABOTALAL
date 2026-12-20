@@ -130,6 +130,17 @@ object CryptoManager {
         base64 = AndroidBase64Codec
     )
 
+    /**
+     * Test-only key injection. Android Keystore does not exist under
+     * Robolectric, so integration tests that exercise Room card-secret
+     * converters install a plain JVM AES key here instead of weakening the
+     * fail-closed production path. Production code never calls this; on a
+     * real device the key always comes from Android Keystore above.
+     */
+    internal fun installKeyForTests(key: SecretKey?) {
+        synchronized(this) { cachedKey = key }
+    }
+
     private fun getOrCreateKey(): SecretKey? {
         cachedKey?.let { return it }
         // Synchronized creation: two threads racing first use must not each

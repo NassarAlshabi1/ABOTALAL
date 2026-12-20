@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,6 +31,9 @@ import kotlin.concurrent.thread
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NativeApiIntegrationTest {
+
+    @Before
+    fun installCryptoKey() = installTestCryptoKey()
 
     private class MockMikroTikServer {
         private val server = ServerSocket(0)
@@ -203,7 +207,7 @@ class NativeApiIntegrationTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
             databaseForCleanup = db
-            val repo = MikroTikRepository(context, db.activityLogDao(), db.cacheDao())
+            val repo = MikroTikRepository(context, db.activityLogDao(), db.cacheDao(), db.batchJournalDao(), db.generatedBatchDao())
             repositoryForCleanup = repo
 
             var success = false
@@ -214,7 +218,9 @@ class NativeApiIntegrationTest {
                     host = "127.0.0.1",
                     port = server.port,
                     username = "admin",
-                    password = "1234"
+                    password = "1234",
+                    // Mock server speaks plain API; production default is API-SSL (useSsl=true).
+                    useSsl = false
                 ),
                 onSuccess = { success = true },
                 onError = { error = it }
@@ -256,12 +262,12 @@ class NativeApiIntegrationTest {
     private fun connectRepoToMock(server: MockMikroTikServer): RepositoryFixture {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-        val repo = MikroTikRepository(context, db.activityLogDao(), db.cacheDao())
+        val repo = MikroTikRepository(context, db.activityLogDao(), db.cacheDao(), db.batchJournalDao(), db.generatedBatchDao())
         try {
             var success = false
             var error: String? = null
             repo.connectToRouter(
-                RouterConnection(name = "test", host = "127.0.0.1", port = server.port, username = "admin", password = "1234"),
+                RouterConnection(name = "test", host = "127.0.0.1", port = server.port, username = "admin", password = "1234", useSsl = false),
                 onSuccess = { success = true },
                 onError = { error = it }
             )

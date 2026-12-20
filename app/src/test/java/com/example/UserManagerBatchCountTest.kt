@@ -32,6 +32,10 @@ class UserManagerBatchCountTest {
                 val cmd = words.firstOrNull() ?: ""
                 when {
                     cmd.startsWith("/user-manager/") -> listOf(listOf("!trap", "=message=no such command"))
+                    // Parallel batch prefetch verifies the profile exists on
+                    // the router before writing; answer like a real v6 box.
+                    cmd == "/tool/user-manager/profile/print" ->
+                        listOf(listOf("!re", "=.id=*1", "=name=p1"), listOf("!done"))
                     else -> listOf(listOf("!done"))
                 }
             }
@@ -55,9 +59,14 @@ class UserManagerBatchCountTest {
         val server = ScriptableMockServer()
         try {
             server.handler = { words ->
-                if (words.firstOrNull() == "/tool/user-manager/user/add" && words.any { it == "=username=c2" })
-                    listOf(listOf("!trap", "=message=already have user with this name"))
-                else listOf(listOf("!done"))
+                when {
+                    // Prefetch must see profile p1 on the router (see above).
+                    words.firstOrNull() == "/tool/user-manager/profile/print" ->
+                        listOf(listOf("!re", "=.id=*1", "=name=p1"), listOf("!done"))
+                    words.firstOrNull() == "/tool/user-manager/user/add" && words.any { it == "=username=c2" } ->
+                        listOf(listOf("!trap", "=message=already have user with this name"))
+                    else -> listOf(listOf("!done"))
+                }
             }
             val repo = connectRepoToMockRouter(server)
             var partial: List<UserManagerUser>? = null

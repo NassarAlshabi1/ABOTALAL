@@ -167,7 +167,7 @@ class V6WriteOperationsTest {
             val repo = MikroTikRepository(context, db.activityLogDao(), db.cacheDao())
             var success = false; var error: String? = null
             repo.connectToRouter(
-                RouterConnection(name = "t", host = "127.0.0.1", port = server.port, username = "admin", password = "wrong"),
+                RouterConnection(name = "t", host = "127.0.0.1", port = server.port, username = "admin", password = "wrong", useSsl = false),
                 onSuccess = { success = true },
                 onError = { error = it }
             )

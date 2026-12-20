@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.local.RouterConnection
 import com.example.data.repository.MikroTikRepository
+import com.example.util.CryptoManager
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.ServerSocket
@@ -126,10 +127,26 @@ internal class ScriptableMockServer {
 }
 
 
+/**
+ * Android Keystore is unavailable under Robolectric, and card-secret Room
+ * converters fail closed without a key. Install a plain JVM AES key so the
+ * real AES-GCM converters run in integration tests. Test-only injection;
+ * production always uses the Keystore key.
+ */
+internal fun installTestCryptoKey() {
+    val generator = javax.crypto.KeyGenerator.getInstance("AES")
+    generator.init(256)
+    CryptoManager.installKeyForTests(generator.generateKey())
+}
+
 internal fun connectRepoToMockRouter(server: ScriptableMockServer): MikroTikRepository {
+    installTestCryptoKey()
     val context = ApplicationProvider.getApplicationContext<Context>()
     val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-    val repo = MikroTikRepository(context, db.activityLogDao(), db.cacheDao())
+    val repo = MikroTikRepository(
+        context, db.activityLogDao(), db.cacheDao(),
+        db.batchJournalDao(), db.generatedBatchDao()
+    )
     var success = false
     var error: String? = null
     val originalHandler = server.handler
@@ -148,8 +165,10 @@ internal fun connectRepoToMockRouter(server: ScriptableMockServer): MikroTikRepo
             originalHandler(words)
         }
     }
+    // The mock speaks plain binary API on loopback, so opt out of the
+    // production API-SSL default (RouterConnection.useSsl = true) explicitly.
     repo.connectToRouter(
-        RouterConnection(name = "t", host = "127.0.0.1", port = server.port, username = "admin", password = "1234"),
+        RouterConnection(name = "t", host = "127.0.0.1", port = server.port, username = "admin", password = "1234", useSsl = false),
         onSuccess = { success = true },
         onError = { error = it }
     )

@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.local.RouterConnection
 import com.example.util.RouterOsTlsPolicy
 import com.example.util.RouterOsTlsPolicy.ConfirmationReason
 import com.example.util.RouterOsTlsPolicy.Decision
@@ -11,6 +12,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RouterOsTlsPolicyTest {
+
+    @Test
+    fun `new router connections default to API-SSL`() {
+        // P0 security default: plain API is an explicit opt-out (the mock
+        // router tests set useSsl=false for their loopback plain server).
+        val connection = RouterConnection(
+            name = "t", host = "192.168.88.1", port = 8729,
+            username = "admin", password = "secret"
+        )
+        assertTrue(connection.useSsl)
+    }
 
     private fun decide(
         pin: PinState,
