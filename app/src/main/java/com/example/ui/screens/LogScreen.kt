@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,7 +12,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,17 +28,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.BuildConfig
 import com.example.data.local.ActivityLog
+import com.example.data.local.JournalCardStatus
 import com.example.data.model.RouterLogEntry
+import com.example.ui.components.AppFeedback
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.util.CardPrintAndExportHelper
+import com.example.util.DiagnosticBatchLine
+import com.example.util.DiagnosticJournalLine
+import com.example.util.DiagnosticLogLine
+import com.example.util.DiagnosticReportBuilder
+import com.example.util.DiagnosticReportInput
+import com.example.util.DiagnosticTemplateLine
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -55,6 +76,114 @@ fun LogScreen(
         (routerLogs ?: emptyList()).map { it.topics }.filter { it.isNotBlank() }.distinct().take(12)
     }
     val isConnected by viewModel.isConnected.collectAsState()
+
+    // --- Diagnostic report sharing (user-reviewed preview only) ---
+    // The report is built on tap from current state, shown in full for
+    // review, and leaves the device ONLY via the standard Android share
+    // sheet or the clipboard, exactly as previewed. Host/username/password
+    // and card credentials are never passed to the builder (counts only),
+    // and DiagnosticReportSanitizer scrubs/masks the assembled text.
+    val context = LocalContext.current
+    val currentConnection by viewModel.currentConnection.collectAsState()
+    val routerStats by viewModel.routerStats.collectAsState()
+    val isConnecting by viewModel.isConnecting.collectAsState()
+    val connectionError by viewModel.connectionError.collectAsState()
+    val operationStatus by viewModel.operationStatus.collectAsState()
+    val incompleteJournals by viewModel.incompleteBatchJournals.collectAsState()
+    val batchHistory by viewModel.batchHistory.collectAsState()
+    val legacyBatchHistory by viewModel.legacyBatchHistory.collectAsState()
+    val parallelSessions by viewModel.parallelVoucherSessions.collectAsState()
+    var diagnosticReport by remember { mutableStateOf<String?>(null) }
+
+    fun openDiagnosticPreview() {
+        val sdf = SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.getDefault())
+        fun fmt(timestamp: Long) = sdf.format(Date(timestamp))
+        val templates = runCatching {
+            CardPrintAndExportHelper.getTemplatesList(context).map { name ->
+                val config = CardPrintAndExportHelper.loadTemplateConfig(context, name)
+                DiagnosticTemplateLine(
+                    name = name,
+                    columns = config.columns,
+                    rows = config.rows,
+                    cardWidthMm = config.cardWidthMm,
+                    cardHeightMm = config.cardHeightMm,
+                    orientation = config.pageOrientation,
+                    autoFitA4 = config.autoFitA4,
+                    backgroundEnabled = config.backgroundEnabled,
+                    borderEnabled = config.borderEnabled
+                )
+            }
+        }.getOrDefault(emptyList())
+        diagnosticReport = DiagnosticReportBuilder.build(
+            DiagnosticReportInput(
+                generatedAtText = fmt(System.currentTimeMillis()),
+                appVersionName = BuildConfig.VERSION_NAME,
+                appVersionCode = BuildConfig.VERSION_CODE.toLong(),
+                androidRelease = Build.VERSION.RELEASE ?: "غير معروف",
+                androidSdk = Build.VERSION.SDK_INT,
+                deviceText = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+                connected = isConnected,
+                connecting = isConnecting,
+                connectionTypeText = if (isConnected || isConnecting) {
+                    currentConnection?.let { connection ->
+                        if (connection.useSsl) {
+                            "RouterOS API عبر TLS (المنفذ ${connection.port})"
+                        } else {
+                            "RouterOS API دون TLS (المنفذ ${connection.port})"
+                        }
+                    }
+                } else {
+                    null
+                },
+                routerOsVersion = routerStats?.version,
+                boardName = routerStats?.boardName,
+                routerUptime = routerStats?.uptime,
+                cpuUsagePercent = routerStats?.cpuUsage,
+                freeMemoryBytes = routerStats?.freeMemoryBytes,
+                totalMemoryBytes = routerStats?.totalMemoryBytes,
+                lastOperationStatus = operationStatus,
+                lastConnectionError = connectionError,
+                recentOperations = logs.map { log ->
+                    DiagnosticLogLine(fmt(log.timestamp), log.action, log.details)
+                },
+                incompleteJournals = incompleteJournals.map { journal ->
+                    // Counts only — card usernames/passwords never enter
+                    // the report input.
+                    val cards = runCatching { journal.cards() }
+                        .getOrDefault(emptyList())
+                    DiagnosticJournalLine(
+                        state = journal.state,
+                        mode = journal.mode,
+                        profileName = journal.profileName,
+                        createdAtText = fmt(journal.createdAt),
+                        total = cards.size,
+                        pending = cards.count {
+                            it.status == JournalCardStatus.PENDING
+                        },
+                        created = cards.count {
+                            it.status == JournalCardStatus.CREATED
+                        },
+                        profileLinked = cards.count {
+                            it.status == JournalCardStatus.PROFILE_LINKED
+                        },
+                        failed = cards.count {
+                            it.status == JournalCardStatus.FAILED
+                        },
+                        failureReasons = cards.map { it.error }
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                            .take(3)
+                    )
+                },
+                recentBatches = batchHistory.map { batch ->
+                    DiagnosticBatchLine(batch.date, batch.profileName, batch.count)
+                },
+                legacyBatchCount = legacyBatchHistory.size,
+                parallelVoucherSessions = parallelSessions,
+                templates = templates
+            )
+        )
+    }
 
     // Pull-to-refresh state: refreshes whatever tab is active.
     var isPullRefreshing by remember { mutableStateOf(false) }
@@ -225,6 +354,29 @@ fun LogScreen(
                     }
                 }
 
+                // Diagnostic report: opens a full preview for review first;
+                // sharing/copying happens only from that preview.
+                OutlinedButton(
+                    onClick = { openDiagnosticPreview() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        "مشاركة التشخيص",
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+
                 // Search Bar
                 OutlinedTextField(
                     value = searchQuery,
@@ -387,6 +539,157 @@ fun LogScreen(
                             LogItemCard(log)
                         }
                         item { Spacer(modifier = Modifier.height(100.dp)) }
+                    }
+                }
+            }
+
+            // Diagnostic report preview: the EXACT text below is what
+            // «مشاركة» sends to the Android share sheet and «نسخ» copies.
+            // Nothing is sent automatically.
+            diagnosticReport?.let { report ->
+                Dialog(
+                    onDismissRequest = { diagnosticReport = null },
+                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides LayoutDirection.Rtl
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .statusBarsPadding()
+                                    .navigationBarsPadding()
+                                    .padding(20.dp)
+                            ) {
+                                Text(
+                                    text = "معاينة تقرير التشخيص",
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "راجع النص كاملاً قبل أي مشاركة. " +
+                                        "أُخفيت الأسرار وقُنّعت العناوين تلقائياً، " +
+                                        "ولن يُرسل شيء إلا باختيارك «مشاركة» أو «نسخ».",
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                        .copy(alpha = 0.65f)
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = CardDefaults.outlinedCardBorder(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                ) {
+                                    SelectionContainer {
+                                        Text(
+                                            text = report,
+                                            fontSize = 13.sp,
+                                            lineHeight = 20.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(14.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            try {
+                                                val shareIntent =
+                                                    Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(
+                                                            Intent.EXTRA_SUBJECT,
+                                                            "تقرير تشخيص ABOTALAL"
+                                                        )
+                                                        putExtra(
+                                                            Intent.EXTRA_TEXT,
+                                                            report
+                                                        )
+                                                    }
+                                                context.startActivity(
+                                                    Intent.createChooser(
+                                                        shareIntent,
+                                                        "مشاركة تقرير التشخيص"
+                                                    )
+                                                )
+                                            } catch (e: Exception) {
+                                                AppFeedback.error(
+                                                    "تعذر فتح قائمة المشاركة على هذا الجهاز"
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Share,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            "مشاركة",
+                                            fontFamily = CairoFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val clipboard = context.getSystemService(
+                                                Context.CLIPBOARD_SERVICE
+                                            ) as ClipboardManager
+                                            clipboard.setPrimaryClip(
+                                                ClipData.newPlainText(
+                                                    "تقرير تشخيص ABOTALAL",
+                                                    report
+                                                )
+                                            )
+                                            AppFeedback.success("تم نسخ تقرير التشخيص")
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.ContentCopy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            "نسخ",
+                                            fontFamily = CairoFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { diagnosticReport = null }
+                                    ) {
+                                        Text(
+                                            "إغلاق",
+                                            fontFamily = CairoFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
