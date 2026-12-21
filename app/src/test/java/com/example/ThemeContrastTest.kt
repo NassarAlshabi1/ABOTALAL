@@ -62,4 +62,28 @@ class ThemeContrastTest {
             assertTrue("contrast ${ratio(fg, bg)} for $fg on $bg", ratio(fg, bg) >= 4.5)
         }
     }
+
+    @Test
+    fun `step number and voucher step headings meet WCAG AA in both themes`() {
+        // CardStepHeader circle: primary background, onPrimary number.
+        // Light: white on Primary; dark: BackgroundDark on PrimaryDarkTheme
+        // (the old fixed white on dark lavender was ~1.99:1).
+        // VoucherPrinter step headings: onSurface text on surface/background
+        // (the old fixed 0xFF001E2F vanished on dark surfaces).
+        val white = 0xFFFFFFFFL
+        val pairs = listOf(
+            white to BrandPalette.Primary,
+            BrandPalette.BackgroundDark to BrandPalette.PrimaryDarkTheme,
+            BrandPalette.TextPrimary to BrandPalette.Surface,
+            BrandPalette.TextPrimary to BrandPalette.Background,
+            BrandPalette.TextPrimaryDark to BrandPalette.SurfaceDark,
+            BrandPalette.TextPrimaryDark to BrandPalette.BackgroundDark,
+        )
+        for ((fg, bg) in pairs) {
+            assertTrue("contrast ${ratio(fg, bg)} for $fg on $bg", ratio(fg, bg) >= 4.5)
+        }
+        // Lock the regression itself: white on the dark primary must stay
+        // known-bad, so nobody "simplifies" the step number back to white.
+        assertTrue(ratio(white, BrandPalette.PrimaryDarkTheme) < 4.5)
+    }
 }

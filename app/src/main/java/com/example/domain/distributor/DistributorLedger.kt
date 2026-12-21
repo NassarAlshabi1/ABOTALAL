@@ -3,62 +3,161 @@ package com.example.domain.distributor
 import com.example.data.local.LedgerEntryEntity
 
 /**
- * Pure balance rules for the local distributor ledger.
+ * Pure money rules for the local distributor ledger.
  *
- * Owed-by-distributor = OPENING + CUSTODY − COLLECTION − EXPENSE − INCENTIVE
+ * Currency: the same (unnamed) currency unit the app already uses for
+ * profile/batch pricing — the app has no currency-code setting, so the
+ * ledger must not invent one. Amounts are stored as [Long] MINOR units,
+ * [MINOR_PER_UNIT] per whole unit (10.50 is stored as 1050), so fractional
+ * amounts are exact and sums cannot wrap the way the old whole-unit Int
+ * amounts could. Parsing never distorts silently: anything that is not a
+ * plain non-negative decimal (Western, Arabic-Indic ٠-٩, or Eastern Arabic
+ * ۰-۹ digits) is rejected with an Arabic explanation.
+ *
+ * Owed-by-distributor =
+ *   OPENING − OPENING_CREDIT + CUSTODY − COLLECTION − EXPENSE − INCENTIVE
  *  - OPENING: debt carried in when the distributor was created.
+ *  - OPENING_CREDIT: credit carried in (the owner already owes them).
  *  - CUSTODY: value of cards handed to the distributor (increases debt).
  *  - COLLECTION: cash received from the distributor.
  *  - EXPENSE: approved expense the distributor paid on the owner's behalf.
  *  - INCENTIVE: bonus earned, credited against what they owe.
  * A negative result means the owner owes the distributor (credit balance);
  * it is shown as such, never clamped to zero.
+ *
+ * Correction is append-only: a wrong entry is cancelled by a reversal entry
+ * (stored type `REVERSAL_<ORIGINAL>`, idempotency key `reversal:<entryId>`)
+ * and, for a correction, a fresh entry of the original type. History is
+ * never edited or deleted, and an entry can be reversed at most once
+ * because the reversal key is unique in the database.
  */
 object DistributorLedger {
 
+    /** Minor units per whole currency unit; two fraction digits. */
+    const val MINOR_PER_UNIT: Long = 100L
+
+    /**
+     * Largest single entry accepted, in minor units (just under
+     * 10^12 whole units). Far above any real card-custody value, and low
+     * enough that even thousands of maximal entries cannot overflow Long
+     * sums; [summarize] still uses exact arithmetic and throws rather than
+     * wrapping if corrupt data ever exceeds it.
+     */
+    const val MAX_ENTRY_MINOR: Long = 99_999_999_999_999L
+
+    /** Largest card count accepted on one custody entry. */
+    const val MAX_CARD_COUNT: Long = 1_000_000L
+
+    private const val REVERSAL_PREFIX = "REVERSAL_"
+    private const val REVERSAL_KEY_PREFIX = "reversal:"
+
     enum class EntryType(val labelAr: String, val sign: Int) {
-        OPENING("رصيد افتتاحي", +1),
+        OPENING("رصيد افتتاحي عليه", +1),
+        OPENING_CREDIT("رصيد افتتاحي له", -1),
         CUSTODY("عهدة كروت", +1),
         COLLECTION("تحصيل نقدي", -1),
         EXPENSE("مصروف معتمد", -1),
         INCENTIVE("حافز مستحق", -1),
     }
 
+    /** All amounts in minor units; [custodyCards] is a card count. */
     data class Summary(
-        val opening: Int,
-        val custodyAmount: Int,
-        val custodyCards: Int,
-        val collected: Int,
-        val expenses: Int,
-        val incentives: Int,
-        val owed: Int,
+        val opening: Long,
+        val openingCredit: Long,
+        val custodyAmount: Long,
+        val custodyCards: Long,
+        val collected: Long,
+        val expenses: Long,
+        val incentives: Long,
+        val owed: Long,
+        /** Entries whose stored type is not recognised; excluded from
+         *  [owed] but counted so the UI can warn instead of hiding money. */
+        val unknownEntries: Int,
     )
 
+    /** Cross-distributor totals; debtors and creditors are never netted. */
+    data class Totals(
+        /** Sum of positive balances only (what distributors owe). */
+        val owedByDistributors: Long,
+        /** Sum of credit balances as a positive number (what they are owed). */
+        val owedToDistributors: Long,
+        val unknownEntries: Int,
+    ) {
+        val net: Long get() = Math.subtractExact(owedByDistributors, owedToDistributors)
+    }
+
+    fun totals(summaries: List<Summary>): Totals {
+        var owedBy = 0L
+        var owedTo = 0L
+        var unknown = 0
+        for (summary in summaries) {
+            if (summary.owed > 0) owedBy = Math.addExact(owedBy, summary.owed)
+            if (summary.owed < 0) owedTo = Math.addExact(owedTo, Math.negateExact(summary.owed))
+            unknown += summary.unknownEntries
+        }
+        return Totals(owedBy, owedTo, unknown)
+    }
+
+    /**
+     * Exact-arithmetic summary. Reversal entries subtract from the bucket of
+     * the entry they cancel (including its card count), so a corrected
+     * custody does not inflate collections. Throws [ArithmeticException]
+     * instead of silently wrapping on corrupt/huge data.
+     */
     fun summarize(entries: List<LedgerEntryEntity>): Summary {
-        fun sum(type: EntryType) =
-            entries.filter { it.type == type.name }.sumOf { it.amount }
-        val opening = sum(EntryType.OPENING)
-        val custody = sum(EntryType.CUSTODY)
-        val collected = sum(EntryType.COLLECTION)
-        val expenses = sum(EntryType.EXPENSE)
-        val incentives = sum(EntryType.INCENTIVE)
+        val buckets = mutableMapOf<EntryType, Long>()
+        var custodyCards = 0L
+        var unknown = 0
+        for (entry in entries) {
+            val base = baseTypeOf(entry.type)
+            if (base == null) {
+                unknown++
+                continue
+            }
+            val factor = if (isReversalType(entry.type)) -1L else 1L
+            buckets[base] = Math.addExact(
+                buckets[base] ?: 0L,
+                Math.multiplyExact(factor, entry.amount),
+            )
+            if (base == EntryType.CUSTODY) {
+                custodyCards = Math.addExact(
+                    custodyCards,
+                    Math.multiplyExact(factor, entry.cardCount),
+                )
+            }
+        }
+        fun bucket(type: EntryType) = buckets[type] ?: 0L
+        val owed = Math.subtractExact(
+            Math.addExact(bucket(EntryType.OPENING), bucket(EntryType.CUSTODY)),
+            Math.addExact(
+                Math.addExact(bucket(EntryType.OPENING_CREDIT), bucket(EntryType.COLLECTION)),
+                Math.addExact(bucket(EntryType.EXPENSE), bucket(EntryType.INCENTIVE)),
+            ),
+        )
         return Summary(
-            opening = opening,
-            custodyAmount = custody,
-            custodyCards = entries
-                .filter { it.type == EntryType.CUSTODY.name }.sumOf { it.cardCount },
-            collected = collected,
-            expenses = expenses,
-            incentives = incentives,
-            owed = opening + custody - collected - expenses - incentives,
+            opening = bucket(EntryType.OPENING),
+            openingCredit = bucket(EntryType.OPENING_CREDIT),
+            custodyAmount = bucket(EntryType.CUSTODY),
+            custodyCards = custodyCards,
+            collected = bucket(EntryType.COLLECTION),
+            expenses = bucket(EntryType.EXPENSE),
+            incentives = bucket(EntryType.INCENTIVE),
+            owed = owed,
+            unknownEntries = unknown,
         )
     }
 
-    /** Validation shared by UI and any future import; null means valid. */
-    fun validateEntry(type: EntryType, amount: Int, cardCount: Int): String? = when {
-        amount < 0 -> "المبلغ لا يكون سالباً؛ الاتجاه من نوع القيد"
-        amount == 0 && type != EntryType.OPENING -> "أدخل مبلغاً أكبر من صفر"
+    /** Validation shared by UI and ViewModel; null means valid. */
+    fun validateEntry(type: EntryType, amountMinor: Long, cardCount: Long): String? = when {
+        amountMinor < 0 ->
+            "المبلغ لا يكون سالباً؛ الاتجاه من نوع القيد"
+        amountMinor > MAX_ENTRY_MINOR ->
+            "المبلغ أكبر من الحد المسموح لقيد واحد (${formatMinor(MAX_ENTRY_MINOR)})"
+        amountMinor == 0L &&
+            type != EntryType.OPENING && type != EntryType.OPENING_CREDIT ->
+            "أدخل مبلغاً أكبر من صفر"
         cardCount < 0 -> "عدد الكروت لا يكون سالباً"
+        cardCount > MAX_CARD_COUNT -> "عدد الكروت أكبر من الحد المسموح ($MAX_CARD_COUNT)"
         cardCount > 0 && type != EntryType.CUSTODY ->
             "عدد الكروت يُسجَّل مع عهدة الكروت فقط"
         else -> null
@@ -66,4 +165,189 @@ object DistributorLedger {
 
     fun typeOf(name: String): EntryType? =
         EntryType.entries.firstOrNull { it.name == name }
+
+    /** The entry type a stored type refers to, reversal or not. */
+    fun baseTypeOf(storedType: String): EntryType? =
+        typeOf(storedType.removePrefix(REVERSAL_PREFIX))
+
+    fun isReversalType(storedType: String): Boolean =
+        storedType.startsWith(REVERSAL_PREFIX) && baseTypeOf(storedType) != null
+
+    fun reversalTypeName(original: EntryType): String = REVERSAL_PREFIX + original.name
+
+    /** Unique key that makes a second reversal of the same entry impossible. */
+    fun reversalKey(entryId: String): String = REVERSAL_KEY_PREFIX + entryId
+
+    fun isReversalKey(idempotencyKey: String): Boolean =
+        idempotencyKey.startsWith(REVERSAL_KEY_PREFIX)
+
+    /** Arabic label for a stored type, including reversals. */
+    fun labelAr(storedType: String): String {
+        val base = baseTypeOf(storedType) ?: return storedType
+        return if (isReversalType(storedType)) "عكس: ${base.labelAr}" else base.labelAr
+    }
+
+    /** Ids of entries already cancelled by a reversal in [entries]. */
+    fun reversedEntryIds(entries: List<LedgerEntryEntity>): Set<String> =
+        entries.mapNotNull { entry ->
+            entry.idempotencyKey
+                .takeIf { isReversalKey(it) }
+                ?.removePrefix(REVERSAL_KEY_PREFIX)
+        }.toSet()
+
+    /** Why [entry] cannot be reversed, or null when it can. */
+    fun reversalError(entry: LedgerEntryEntity, entries: List<LedgerEntryEntity>): String? = when {
+        isReversalType(entry.type) -> "قيد العكس نفسه لا يُعكس؛ صحّح القيد الأصلي"
+        baseTypeOf(entry.type) == null -> "نوع قيد غير معروف، لا يمكن عكسه بأمان"
+        entry.amount <= 0L -> "قيد بمبلغ صفر لا يحتاج عكساً"
+        entry.id in reversedEntryIds(entries) -> "هذا القيد معكوس أصلاً"
+        else -> null
+    }
+
+    /** Builds the compensating entry that cancels [original] exactly. */
+    fun reversalEntryFor(
+        original: LedgerEntryEntity,
+        newId: String,
+        createdAtEpochMs: Long,
+        note: String,
+    ): LedgerEntryEntity {
+        val base = baseTypeOf(original.type)
+            ?: throw IllegalArgumentException("نوع قيد غير معروف: ${original.type}")
+        require(!isReversalType(original.type)) { "قيد العكس لا يُعكس" }
+        return LedgerEntryEntity(
+            id = newId,
+            distributorId = original.distributorId,
+            type = reversalTypeName(base),
+            amount = original.amount,
+            cardCount = original.cardCount,
+            note = note,
+            idempotencyKey = reversalKey(original.id),
+            createdAtEpochMs = createdAtEpochMs,
+        )
+    }
+
+    /** Parse outcome: exactly one of [minorUnits] / [errorAr] is non-null. */
+    data class ParsedAmount(val minorUnits: Long?, val errorAr: String?)
+
+    /**
+     * Parses a typed amount into minor units, or explains the rejection.
+     * Accepts Western (0-9), Arabic-Indic (٠-٩) and Eastern Arabic (۰-۹)
+     * digits; '.' ',' or '٫' as the decimal separator with at most two
+     * fraction digits; '٬' or a space between digit groups as a thousands
+     * separator. Signs, letters, repeated separators, a trailing separator,
+     * more than two fraction digits (e.g. "1,000" — ambiguous, use "1000"
+     * or "1.00"), and values above [MAX_ENTRY_MINOR] are rejected, never
+     * silently rewritten the way digit-stripping used to turn 10.5 into 105
+     * and -500 into 500.
+     */
+    fun parseAmountMinor(raw: String): ParsedAmount {
+        val text = raw.trim()
+        if (text.isEmpty()) return ParsedAmount(null, "أدخل المبلغ")
+        if (text.startsWith("-") || text.startsWith("+") || text.startsWith("−")) {
+            return ParsedAmount(null, "لا تكتب إشارة سالب أو موجب؛ الاتجاه من نوع القيد")
+        }
+        val normalized = StringBuilder()
+        var decimalSeen = false
+        var digitSeen = false
+        for ((index, ch) in text.withIndex()) {
+            val digit = digitValue(ch)
+            when {
+                digit != null -> {
+                    normalized.append('0' + digit)
+                    digitSeen = true
+                }
+                ch == '.' || ch == ',' || ch == '٫' -> {
+                    if (decimalSeen) {
+                        return ParsedAmount(null, "المبلغ فيه أكثر من فاصلة عشرية")
+                    }
+                    decimalSeen = true
+                    normalized.append('.')
+                }
+                ch == '٬' || ch == ' ' || ch == '\u00A0' -> {
+                    // Thousands separator: only between digits, never after
+                    // the decimal point, so it cannot hide a fraction.
+                    val prevIsDigit = index > 0 && digitValue(text[index - 1]) != null
+                    val nextIsDigit = index + 1 < text.length &&
+                        digitValue(text[index + 1]) != null
+                    if (decimalSeen || !prevIsDigit || !nextIsDigit) {
+                        return ParsedAmount(null, "فاصل الآلاف في غير موضعه")
+                    }
+                }
+                else -> return ParsedAmount(
+                    null,
+                    "المبلغ يحتوي رمزاً غير مفهوم: «$ch» — أرقام وفاصلة عشرية فقط",
+                )
+            }
+        }
+        if (!digitSeen) return ParsedAmount(null, "أدخل المبلغ بالأرقام")
+        val parts = normalized.toString().split('.')
+        val whole = parts[0]
+        val fraction = if (parts.size == 2) parts[1] else ""
+        if (parts.size == 2 && fraction.isEmpty()) {
+            return ParsedAmount(null, "اكتب أرقاماً بعد الفاصلة العشرية أو احذفها")
+        }
+        if (fraction.length > 2) {
+            return ParsedAmount(
+                null,
+                "الكسور بمنزلتين كحد أقصى (مثل 10.50)؛ إن قصدت آلافاً اكتب الرقم كاملاً",
+            )
+        }
+        // 13 whole digits is already above the per-entry cap; reject before
+        // any multiplication so huge inputs cannot overflow.
+        if (whole.trimStart('0').length > 13) {
+            return ParsedAmount(null, "المبلغ أكبر من الحد المسموح لقيد واحد")
+        }
+        val wholeValue = whole.ifEmpty { "0" }.toLongOrNull()
+            ?: return ParsedAmount(null, "المبلغ أكبر من الحد المسموح لقيد واحد")
+        val fractionValue = fraction.padEnd(2, '0').ifEmpty { "00" }.toLong()
+        val minor = try {
+            Math.addExact(Math.multiplyExact(wholeValue, MINOR_PER_UNIT), fractionValue)
+        } catch (e: ArithmeticException) {
+            return ParsedAmount(null, "المبلغ أكبر من الحد المسموح لقيد واحد")
+        }
+        if (minor > MAX_ENTRY_MINOR) {
+            return ParsedAmount(
+                null,
+                "المبلغ أكبر من الحد المسموح لقيد واحد (${formatMinor(MAX_ENTRY_MINOR)})",
+            )
+        }
+        return ParsedAmount(minor, null)
+    }
+
+    /** Parses a card count (any supported digit set); null on any junk. */
+    fun parseCardCount(raw: String): Long? {
+        val text = raw.trim()
+        if (text.isEmpty()) return 0L
+        val digits = StringBuilder()
+        for (ch in text) {
+            val digit = digitValue(ch) ?: return null
+            digits.append('0' + digit)
+        }
+        if (digits.toString().trimStart('0').length > 7) return null
+        return digits.toString().toLongOrNull()?.takeIf { it <= MAX_CARD_COUNT }
+    }
+
+    private fun digitValue(ch: Char): Int? = when (ch) {
+        in '0'..'9' -> ch - '0'
+        in '٠'..'٩' -> ch - '٠'
+        in '۰'..'۹' -> ch - '۰'
+        else -> null
+    }
+
+    /**
+     * Formats minor units for display: 1050 -> "10.5", 1000 -> "10",
+     * 5 -> "0.05", -5000 -> "-50". Western digits with '.' so amounts read
+     * the same in RTL text and match what [parseAmountMinor] accepts back.
+     */
+    fun formatMinor(minor: Long): String {
+        val sign = if (minor < 0) "-" else ""
+        val abs = kotlin.math.abs(minor)
+        val whole = abs / MINOR_PER_UNIT
+        val fraction = (abs % MINOR_PER_UNIT).toInt()
+        return when {
+            fraction == 0 -> "$sign$whole"
+            fraction % 10 == 0 -> "$sign$whole.${fraction / 10}"
+            else -> "$sign$whole.${fraction.toString().padStart(2, '0')}"
+        }
+    }
 }

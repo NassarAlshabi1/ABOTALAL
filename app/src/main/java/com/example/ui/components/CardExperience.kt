@@ -66,7 +66,9 @@ fun CardStepHeader(
         ) {
             Text(
                 text = step.toString(),
-                color = colors.textOnPrimary,
+                // onPrimary, not a fixed white: in the dark theme primary is
+                // light lavender, where white text is ~2:1 contrast.
+                color = MaterialTheme.colorScheme.onPrimary,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
             )

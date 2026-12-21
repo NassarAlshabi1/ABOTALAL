@@ -7,6 +7,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
+import com.example.domain.distributor.DistributorLedger
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -16,10 +18,20 @@ import kotlinx.coroutines.flow.Flow
  * those need a product decision and a backend, and inventing a protocol
  * would strand real money records in a format nothing else can read.
  *
- * Amounts are whole currency units (Int), matching profile/batch pricing.
- * Every entry carries a unique [LedgerEntryEntity.idempotencyKey]: a double
- * tap, a retried save, or a re-imported movement inserts once (IGNORE),
- * never twice.
+ * Amounts are [Long] MINOR units (100 per whole currency unit — see
+ * [DistributorLedger]); the column stays SQLite INTEGER, so the v13 table
+ * shape is unchanged. Every entry carries a unique
+ * [LedgerEntryEntity.idempotencyKey]: a double tap, a retried save, or a
+ * re-imported movement inserts once (IGNORE), never twice.
+ *
+ * There is deliberately no foreign key / CHECK constraint yet: adding one
+ * changes the table definition and needs a v14 migration plus the matching
+ * MIGRATION_12_13 rewrite in AppDatabase, otherwise Room's schema
+ * validation fails on databases migrated from v12. Until that migration is
+ * done as one change, referential safety is enforced here instead:
+ * [DistributorDao.addEntry] inserts through a guarded INSERT … SELECT that
+ * only writes when the distributor exists and is not archived, and every
+ * multi-row write runs in a single [Transaction].
  */
 @Entity(tableName = "distributors")
 data class DistributorEntity(
@@ -41,38 +53,228 @@ data class DistributorEntity(
 data class LedgerEntryEntity(
     @PrimaryKey val id: String,
     val distributorId: String,
-    /** OPENING, CUSTODY, COLLECTION, EXPENSE, INCENTIVE — see DistributorLedger. */
+    /**
+     * OPENING, OPENING_CREDIT, CUSTODY, COLLECTION, EXPENSE, INCENTIVE, or
+     * REVERSAL_<one of those> — see DistributorLedger.
+     */
     val type: String,
-    /** Whole currency units, always positive; direction comes from [type]. */
-    val amount: Int,
+    /** Minor units (100 = 1.00), always positive; direction from [type]. */
+    val amount: Long,
     /** Cards handed over (CUSTODY) when known; 0 otherwise. */
-    val cardCount: Int = 0,
+    val cardCount: Long = 0,
     val note: String = "",
     val idempotencyKey: String,
     val createdAtEpochMs: Long,
 )
 
+/** Outcome of a ledger write; the ViewModel maps these to Arabic messages. */
+enum class LedgerWriteResult {
+    CREATED,
+    /** Same idempotency key (or distributor id) already recorded. */
+    DUPLICATE,
+    /** Distributor does not exist, or is archived for a normal entry. */
+    DISTRIBUTOR_MISSING_OR_ARCHIVED,
+    ENTRY_NOT_FOUND,
+    ALREADY_REVERSED,
+    NOT_REVERSIBLE,
+}
+
 @Dao
-interface DistributorDao {
+abstract class DistributorDao {
     @Query("SELECT * FROM distributors WHERE archived = 0 ORDER BY name")
-    fun observeDistributors(): Flow<List<DistributorEntity>>
+    abstract fun observeDistributors(): Flow<List<DistributorEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertDistributor(distributor: DistributorEntity)
-
-    @Query("UPDATE distributors SET archived = 1 WHERE id = :id")
-    suspend fun archiveDistributor(id: String)
+    @Query("SELECT * FROM distributors WHERE archived = 1 ORDER BY name")
+    abstract fun observeArchivedDistributors(): Flow<List<DistributorEntity>>
 
     @Query(
         "SELECT * FROM distributor_ledger_entries WHERE distributorId = :distributorId " +
             "ORDER BY createdAtEpochMs DESC"
     )
-    fun observeEntries(distributorId: String): Flow<List<LedgerEntryEntity>>
+    abstract fun observeEntries(distributorId: String): Flow<List<LedgerEntryEntity>>
 
     @Query("SELECT * FROM distributor_ledger_entries ORDER BY createdAtEpochMs DESC")
-    fun observeAllEntries(): Flow<List<LedgerEntryEntity>>
+    abstract fun observeAllEntries(): Flow<List<LedgerEntryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertDistributor(distributor: DistributorEntity)
 
     /** Returns -1 when [LedgerEntryEntity.idempotencyKey] already exists. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertEntry(entry: LedgerEntryEntity): Long
+    abstract suspend fun insertEntry(entry: LedgerEntryEntity): Long
+
+    @Query("UPDATE distributors SET archived = 1 WHERE id = :id")
+    abstract suspend fun archiveDistributor(id: String): Int
+
+    @Query("UPDATE distributors SET archived = 0 WHERE id = :id")
+    abstract suspend fun unarchiveDistributor(id: String): Int
+
+    @Query("SELECT COUNT(*) FROM distributors WHERE id = :id")
+    abstract suspend fun distributorCount(id: String): Int
+
+    @Query("SELECT COUNT(*) FROM distributor_ledger_entries WHERE idempotencyKey = :key")
+    abstract suspend fun entryCountByKey(key: String): Int
+
+    @Query("SELECT * FROM distributor_ledger_entries WHERE id = :id")
+    abstract suspend fun entryById(id: String): LedgerEntryEntity?
+
+    @Query(
+        "SELECT * FROM distributor_ledger_entries WHERE distributorId = :distributorId"
+    )
+    abstract suspend fun entriesOf(distributorId: String): List<LedgerEntryEntity>
+
+    /**
+     * Guarded insert for a normal entry: writes only when the distributor
+     * exists AND is not archived, so an orphan or archived-distributor
+     * entry cannot be created even by a stale UI. Returns the new row id,
+     * or -1 when the guard refused or the idempotency key already exists.
+     */
+    @Query(
+        "INSERT OR IGNORE INTO distributor_ledger_entries " +
+            "(id, distributorId, type, amount, cardCount, note, idempotencyKey, createdAtEpochMs) " +
+            "SELECT :id, :distributorId, :type, :amount, :cardCount, :note, :key, :createdAt " +
+            "WHERE EXISTS (SELECT 1 FROM distributors " +
+            "WHERE id = :distributorId AND archived = 0)"
+    )
+    abstract suspend fun insertEntryGuarded(
+        id: String,
+        distributorId: String,
+        type: String,
+        amount: Long,
+        cardCount: Long,
+        note: String,
+        key: String,
+        createdAt: Long,
+    ): Long
+
+    /**
+     * Creates a distributor and its opening entry atomically: either both
+     * rows land or neither does, so a failure can never leave a distributor
+     * without its opening balance (or the reverse). A repeated submission
+     * with the same distributor id is reported as [LedgerWriteResult.DUPLICATE]
+     * instead of creating a second distributor.
+     */
+    @Transaction
+    open suspend fun createDistributor(
+        distributor: DistributorEntity,
+        openingEntry: LedgerEntryEntity?,
+    ): LedgerWriteResult {
+        if (distributorCount(distributor.id) > 0) return LedgerWriteResult.DUPLICATE
+        insertDistributor(distributor)
+        if (openingEntry != null) {
+            check(openingEntry.distributorId == distributor.id) {
+                "opening entry belongs to another distributor"
+            }
+            // A pre-existing entry with the opening key means corrupt/orphan
+            // data; abort the whole transaction rather than adopt it.
+            check(insertEntry(openingEntry) != -1L) {
+                "opening entry idempotency key already exists"
+            }
+        }
+        return LedgerWriteResult.CREATED
+    }
+
+    /** Adds one normal entry; duplicates and orphan/archived are refused. */
+    @Transaction
+    open suspend fun addEntry(entry: LedgerEntryEntity): LedgerWriteResult {
+        if (entryCountByKey(entry.idempotencyKey) > 0) return LedgerWriteResult.DUPLICATE
+        val rowId = insertEntryGuarded(
+            id = entry.id,
+            distributorId = entry.distributorId,
+            type = entry.type,
+            amount = entry.amount,
+            cardCount = entry.cardCount,
+            note = entry.note,
+            key = entry.idempotencyKey,
+            createdAt = entry.createdAtEpochMs,
+        )
+        return if (rowId != -1L) LedgerWriteResult.CREATED
+        else LedgerWriteResult.DISTRIBUTOR_MISSING_OR_ARCHIVED
+    }
+
+    /**
+     * Cancels [entryId] with a reversal entry. Allowed for archived
+     * distributors too — fixing a wrong record must not require
+     * unarchiving — but the distributor row must still exist. The unique
+     * `reversal:<entryId>` key makes a second reversal impossible even if
+     * two saves race.
+     */
+    @Transaction
+    open suspend fun reverseEntry(
+        entryId: String,
+        reversalId: String,
+        note: String,
+        createdAtEpochMs: Long,
+    ): LedgerWriteResult {
+        val original = entryById(entryId) ?: return LedgerWriteResult.ENTRY_NOT_FOUND
+        if (distributorCount(original.distributorId) == 0) {
+            return LedgerWriteResult.DISTRIBUTOR_MISSING_OR_ARCHIVED
+        }
+        val siblings = entriesOf(original.distributorId)
+        if (DistributorLedger.reversalError(original, siblings) != null) {
+            return if (original.id in DistributorLedger.reversedEntryIds(siblings)) {
+                LedgerWriteResult.ALREADY_REVERSED
+            } else {
+                LedgerWriteResult.NOT_REVERSIBLE
+            }
+        }
+        val reversal = DistributorLedger.reversalEntryFor(
+            original = original,
+            newId = reversalId,
+            createdAtEpochMs = createdAtEpochMs,
+            note = note,
+        )
+        return if (insertEntry(reversal) == -1L) LedgerWriteResult.ALREADY_REVERSED
+        else LedgerWriteResult.CREATED
+    }
+
+    /**
+     * Corrects [entryId] atomically: reversal of the wrong entry plus a
+     * fresh entry of the same type with the corrected amount/card count,
+     * in one transaction. A corrected amount of 0 means "the entry should
+     * not exist" and writes only the reversal.
+     */
+    @Transaction
+    open suspend fun correctEntry(
+        entryId: String,
+        reversalId: String,
+        correctedId: String,
+        correctedAmountMinor: Long,
+        correctedCardCount: Long,
+        note: String,
+        correctionKey: String,
+        createdAtEpochMs: Long,
+    ): LedgerWriteResult {
+        val original = entryById(entryId) ?: return LedgerWriteResult.ENTRY_NOT_FOUND
+        val baseType = DistributorLedger.baseTypeOf(original.type)
+            ?: return LedgerWriteResult.NOT_REVERSIBLE
+        if (correctedAmountMinor > 0 &&
+            DistributorLedger.validateEntry(baseType, correctedAmountMinor, correctedCardCount) != null
+        ) {
+            return LedgerWriteResult.NOT_REVERSIBLE
+        }
+        if (correctedAmountMinor > 0 && entryCountByKey(correctionKey) > 0) {
+            return LedgerWriteResult.DUPLICATE
+        }
+        val reversed = reverseEntry(
+            entryId = entryId,
+            reversalId = reversalId,
+            note = note,
+            createdAtEpochMs = createdAtEpochMs,
+        )
+        if (reversed != LedgerWriteResult.CREATED) return reversed
+        if (correctedAmountMinor == 0L) return LedgerWriteResult.CREATED
+        val corrected = LedgerEntryEntity(
+            id = correctedId,
+            distributorId = original.distributorId,
+            type = baseType.name,
+            amount = correctedAmountMinor,
+            cardCount = correctedCardCount,
+            note = note,
+            idempotencyKey = correctionKey,
+            createdAtEpochMs = createdAtEpochMs,
+        )
+        check(insertEntry(corrected) != -1L) { "correction idempotency key already exists" }
+        return LedgerWriteResult.CREATED
+    }
 }

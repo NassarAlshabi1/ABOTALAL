@@ -66,84 +66,197 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
 
     // ---- Local distributor ledger (v13; device-only, no portal/server) ----
+    // Amounts are Long minor units (100 = 1.00); see DistributorLedger.
     val distributors: StateFlow<List<com.example.data.local.DistributorEntity>> =
         database.distributorDao().observeDistributors()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val archivedDistributors: StateFlow<List<com.example.data.local.DistributorEntity>> =
+        database.distributorDao().observeArchivedDistributors()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val distributorEntries: StateFlow<List<com.example.data.local.LedgerEntryEntity>> =
         database.distributorDao().observeAllEntries()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun addDistributor(name: String, phone: String, openingBalance: Int, onDone: (String?) -> Unit) {
+    /** True while any ledger write is in flight; the UI disables save
+     *  buttons on it, and the guard below refuses a second write anyway. */
+    private val _ledgerSaving = MutableStateFlow(false)
+    val ledgerSaving: StateFlow<Boolean> = _ledgerSaving.asStateFlow()
+
+    private fun ledgerWrite(onDone: (String?) -> Unit, block: suspend () -> String?) {
+        if (!_ledgerSaving.compareAndSet(false, true)) {
+            onDone("جارٍ حفظ عملية سابقة، انتظر لحظة")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val error = try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.message ?: "تعذّر الحفظ"
+            } finally {
+                _ledgerSaving.value = false
+            }
+            launch(Dispatchers.Main) { onDone(error) }
+        }
+    }
+
+    private fun ledgerResultError(
+        result: com.example.data.local.LedgerWriteResult,
+    ): String? = when (result) {
+        com.example.data.local.LedgerWriteResult.CREATED -> null
+        com.example.data.local.LedgerWriteResult.DUPLICATE ->
+            "مسجل أصلاً ولم يُكرر"
+        com.example.data.local.LedgerWriteResult.DISTRIBUTOR_MISSING_OR_ARCHIVED ->
+            "الموزع غير موجود أو مؤرشف؛ استعده من المؤرشفين قبل تسجيل قيود جديدة"
+        com.example.data.local.LedgerWriteResult.ENTRY_NOT_FOUND ->
+            "القيد غير موجود"
+        com.example.data.local.LedgerWriteResult.ALREADY_REVERSED ->
+            "هذا القيد معكوس أصلاً"
+        com.example.data.local.LedgerWriteResult.NOT_REVERSIBLE ->
+            "هذا القيد لا يمكن عكسه أو تصحيحه"
+    }
+
+    /**
+     * Creates a distributor plus its opening entry in one transaction.
+     * [idempotencyKey] is generated once per form opening; the distributor
+     * id is derived from it, so a double tap or retry after a lost callback
+     * reports "already recorded" instead of creating a second distributor.
+     * [openingIsCredit] records an opening balance the owner owes them.
+     */
+    fun addDistributor(
+        name: String,
+        phone: String,
+        openingMinor: Long,
+        openingIsCredit: Boolean,
+        idempotencyKey: String,
+        onDone: (String?) -> Unit,
+    ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) { onDone("أدخل اسم الموزع"); return }
-        if (openingBalance < 0) { onDone("الرصيد الافتتاحي لا يكون سالباً"); return }
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val id = java.util.UUID.randomUUID().toString()
-                database.distributorDao().insertDistributor(
+        val openingType = if (openingIsCredit) {
+            com.example.domain.distributor.DistributorLedger.EntryType.OPENING_CREDIT
+        } else {
+            com.example.domain.distributor.DistributorLedger.EntryType.OPENING
+        }
+        com.example.domain.distributor.DistributorLedger
+            .validateEntry(openingType, openingMinor, 0)
+            ?.let { onDone(it); return }
+        ledgerWrite(onDone) {
+            val id = java.util.UUID.nameUUIDFromBytes(
+                idempotencyKey.toByteArray(Charsets.UTF_8)
+            ).toString()
+            val now = System.currentTimeMillis()
+            val openingEntry = if (openingMinor > 0) {
+                com.example.data.local.LedgerEntryEntity(
+                    id = java.util.UUID.randomUUID().toString(),
+                    distributorId = id, type = openingType.name,
+                    amount = openingMinor,
+                    idempotencyKey = "opening:$id",
+                    createdAtEpochMs = now,
+                )
+            } else null
+            ledgerResultError(
+                database.distributorDao().createDistributor(
                     com.example.data.local.DistributorEntity(
                         id = id, name = cleanName, phone = phone.trim(),
-                        createdAtEpochMs = System.currentTimeMillis(),
-                    )
+                        createdAtEpochMs = now,
+                    ),
+                    openingEntry,
                 )
-                if (openingBalance > 0) {
-                    database.distributorDao().insertEntry(
-                        com.example.data.local.LedgerEntryEntity(
-                            id = java.util.UUID.randomUUID().toString(),
-                            distributorId = id, type = "OPENING",
-                            amount = openingBalance,
-                            idempotencyKey = "opening:$id",
-                            createdAtEpochMs = System.currentTimeMillis(),
-                        )
-                    )
-                }
-            }.fold(
-                onSuccess = { launch(Dispatchers.Main) { onDone(null) } },
-                onFailure = { e -> launch(Dispatchers.Main) { onDone(e.message ?: "تعذّر الحفظ") } },
             )
         }
     }
 
     /**
      * Adds one ledger entry. [idempotencyKey] is generated once per form
-     * opening by the UI, so a double tap/retry inserts a single entry.
+     * opening by the UI, so a double tap/retry inserts a single entry;
+     * entries for a missing or archived distributor are refused by the DAO.
      */
     fun addDistributorEntry(
         distributorId: String,
         type: com.example.domain.distributor.DistributorLedger.EntryType,
-        amount: Int,
-        cardCount: Int,
+        amountMinor: Long,
+        cardCount: Long,
         note: String,
         idempotencyKey: String,
         onDone: (String?) -> Unit,
     ) {
-        com.example.domain.distributor.DistributorLedger.validateEntry(type, amount, cardCount)
+        com.example.domain.distributor.DistributorLedger
+            .validateEntry(type, amountMinor, cardCount)
             ?.let { onDone(it); return }
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                database.distributorDao().insertEntry(
+        ledgerWrite(onDone) {
+            ledgerResultError(
+                database.distributorDao().addEntry(
                     com.example.data.local.LedgerEntryEntity(
                         id = java.util.UUID.randomUUID().toString(),
                         distributorId = distributorId, type = type.name,
-                        amount = amount, cardCount = cardCount, note = note.trim(),
+                        amount = amountMinor, cardCount = cardCount, note = note.trim(),
                         idempotencyKey = idempotencyKey,
                         createdAtEpochMs = System.currentTimeMillis(),
                     )
                 )
-            }.fold(
-                onSuccess = { rowId ->
-                    launch(Dispatchers.Main) {
-                        onDone(if (rowId == -1L) "هذا القيد مسجل أصلاً ولم يُكرر" else null)
-                    }
-                },
-                onFailure = { e -> launch(Dispatchers.Main) { onDone(e.message ?: "تعذّر الحفظ") } },
             )
         }
     }
 
-    fun archiveDistributor(id: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { database.distributorDao().archiveDistributor(id) }
+    /** Cancels a wrong entry with an append-only reversal entry. */
+    fun reverseDistributorEntry(entryId: String, onDone: (String?) -> Unit) {
+        ledgerWrite(onDone) {
+            ledgerResultError(
+                database.distributorDao().reverseEntry(
+                    entryId = entryId,
+                    reversalId = java.util.UUID.randomUUID().toString(),
+                    note = "عكس قيد خاطئ",
+                    createdAtEpochMs = System.currentTimeMillis(),
+                )
+            )
+        }
+    }
+
+    /**
+     * Corrects a wrong entry atomically (reversal + corrected entry).
+     * [correctedAmountMinor] of 0 removes the entry's effect entirely.
+     * [idempotencyKey] is generated once per correction form opening.
+     */
+    fun correctDistributorEntry(
+        entryId: String,
+        correctedAmountMinor: Long,
+        correctedCardCount: Long,
+        note: String,
+        idempotencyKey: String,
+        onDone: (String?) -> Unit,
+    ) {
+        if (correctedAmountMinor < 0 || correctedCardCount < 0) {
+            onDone("المبلغ وعدد الكروت لا يكونان سالبين"); return
+        }
+        ledgerWrite(onDone) {
+            ledgerResultError(
+                database.distributorDao().correctEntry(
+                    entryId = entryId,
+                    reversalId = java.util.UUID.randomUUID().toString(),
+                    correctedId = java.util.UUID.randomUUID().toString(),
+                    correctedAmountMinor = correctedAmountMinor,
+                    correctedCardCount = correctedCardCount,
+                    note = note.trim().ifEmpty { "تصحيح قيد" },
+                    correctionKey = idempotencyKey,
+                    createdAtEpochMs = System.currentTimeMillis(),
+                )
+            )
+        }
+    }
+
+    fun archiveDistributor(id: String, onDone: (String?) -> Unit) {
+        ledgerWrite(onDone) {
+            if (database.distributorDao().archiveDistributor(id) == 1) null
+            else "الموزع غير موجود"
+        }
+    }
+
+    fun unarchiveDistributor(id: String, onDone: (String?) -> Unit) {
+        ledgerWrite(onDone) {
+            if (database.distributorDao().unarchiveDistributor(id) == 1) null
+            else "الموزع غير موجود"
         }
     }
 

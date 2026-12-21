@@ -862,7 +862,7 @@ fun VoucherPrinterScreen(
                 text = VoucherPrinterPolicy.STEP_TITLES[0],
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color(0xFF001E2F)
+                color = MaterialTheme.colorScheme.onSurface
             )
             // Mode Select Toggle Row
             Row(
@@ -919,7 +919,7 @@ fun VoucherPrinterScreen(
                         text = VoucherPrinterPolicy.STEP_TITLES[0] + " (اختيار البروفايل)",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF001E2F)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     // Profile Picker
@@ -973,7 +973,7 @@ fun VoucherPrinterScreen(
                             " (العدد والبادئة والتسمية وكلمة المرور)",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF001E2F)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     // Horizontal Inputs
@@ -1320,7 +1320,7 @@ fun VoucherPrinterScreen(
                         text = VoucherPrinterPolicy.STEP_TITLES[2] + " (قالب الكارت والتصميم المرئي)",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF001E2F)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     // Presets
@@ -1689,7 +1689,7 @@ fun VoucherPrinterScreen(
                         text = VoucherPrinterPolicy.STEP_TITLES[3] + " (تخطيط صفحة الطباعة وتقسيم الأعمدة)",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF001E2F)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Row(
@@ -1780,7 +1780,7 @@ fun VoucherPrinterScreen(
                                 text = VoucherPrinterPolicy.STEP_TITLES[4] + " (صفحات الطباعة المتكاملة)",
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFF001E2F)
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
 
@@ -1949,7 +1949,7 @@ fun VoucherPrinterScreen(
                     text = VoucherPrinterPolicy.STEP_TITLES[5],
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color(0xFF001E2F)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "قبل التوليد تتم مزامنة كروت الراوتر ومقارنة الأسماء تلقائياً، لذلك لن يتم إنشاء كرت مكرر.",
@@ -2028,7 +2028,7 @@ fun VoucherPrinterScreen(
                     text = VoucherPrinterPolicy.STEP_TITLES[6],
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color(0xFF001E2F)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 // Renderer choice: HTML is the default for vouchers; the
                 // Canvas renderer stays as a selectable fallback (no old
