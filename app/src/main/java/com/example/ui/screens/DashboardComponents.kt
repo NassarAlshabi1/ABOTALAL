@@ -1,0 +1,409 @@
+package com.example.ui.screens
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
+import com.example.data.model.RouterBackupFile
+import com.example.R
+import com.example.ui.components.LiveLineChart
+import com.example.ui.components.RefreshableListContainer
+import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.netCraftColors
+import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.ui.theme.Brand
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@Composable
+fun RouterDetailPill(
+    modifier: Modifier = Modifier,
+    icon: ImageVector,
+    label: String,
+    value: String,
+    hasProgressBar: Boolean = false,
+    progressFraction: Float = 0f
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Black.copy(alpha = 0.22f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color(0xFF99F6E4),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = label,
+                        fontFamily = CairoFontFamily,
+                        color = Color(0xFFCCFBF1),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Text(
+                    text = value,
+                    fontFamily = CairoFontFamily,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (hasProgressBar) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.25f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction = progressFraction.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(Color(0xFF38BDF8))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StatCardItem(
+    modifier: Modifier = Modifier,
+    title: String,
+    icon: ImageVector,
+    iconTint: Color,
+    iconBackground: Color,
+    value: String,
+    footer: String,
+    onClick: () -> Unit
+) {
+    val colors = netCraftColors()
+    val dark = LocalIsDarkTheme.current
+
+    Surface(
+        modifier = modifier
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(14.dp),
+        color = colors.cardBg,
+        border = colors.cardBorderStroke
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(9.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = CairoFontFamily,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (dark) iconTint.copy(alpha = 0.2f) else iconBackground,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = value,
+                fontFamily = CairoFontFamily,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.textPrimary
+            )
+
+            Text(
+                text = footer,
+                fontFamily = CairoFontFamily,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Normal,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun ServiceCard(
+    modifier: Modifier = Modifier,
+    title: String,
+    icon: ImageVector,
+    backgroundColor: Color,
+    contentColor: Color,
+    hasBorder: Boolean = false,
+    onClick: () -> Unit
+) {
+    val colors = netCraftColors()
+    val dark = LocalIsDarkTheme.current
+    val actualBg = if (dark) colors.cardBg else backgroundColor
+    val titleColor = colors.textPrimary
+
+    Surface(
+        modifier = modifier
+            .height(78.dp)
+            .shadow(elevation = if (hasBorder) 1.dp else 2.dp, shape = RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(14.dp),
+        color = actualBg,
+        border = colors.cardBorderStroke ?: if (hasBorder) {
+            CardDefaults.outlinedCardBorder().copy(
+                brush = Brush.horizontalGradient(listOf(Brand.border, Brand.surfaceSubtle))
+            )
+        } else null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = contentColor.copy(alpha = colors.iconChipAlpha),
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = contentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = title,
+                fontFamily = CairoFontFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun WideServiceCard(
+    modifier: Modifier = Modifier,
+    title: String,
+    icon: ImageVector,
+    backgroundColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    val colors = netCraftColors()
+    val dark = LocalIsDarkTheme.current
+    val actualBg = if (dark) colors.cardBg else backgroundColor
+    val titleColor = colors.textPrimary
+
+    Surface(
+        modifier = modifier
+            .height(68.dp)
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        color = actualBg,
+        border = colors.cardBorderStroke
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = contentColor.copy(alpha = colors.iconChipAlpha),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = contentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Text(
+                text = title,
+                fontFamily = CairoFontFamily,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = titleColor
+            )
+        }
+    }
+}
+
+internal fun formatBackupFileSize(bytes: Long): String {
+    val b = bytes.toDouble()
+    return when {
+        b >= 1024 * 1024 * 1024 -> String.format(Locale.US, "%.2f GB", b / (1024 * 1024 * 1024))
+        b >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB", b / (1024 * 1024))
+        b >= 1024 -> String.format(Locale.US, "%.0f KB", b / 1024)
+        else -> "$bytes B"
+    }
+}
+
+/**
+ * Dashboard live-metric card: header row (title + current value) over a
+ * [LiveLineChart] rendering the rolling history sampled from routerStats.
+ */
+@Composable
+internal fun LiveMetricCard(
+    title: String,
+    currentLabel: String,
+    values: List<Int>,
+    lineColor: Color,
+    fillColor: Color,
+    gridColor: Color,
+    labelColor: Color,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = netCraftColors().cardBg,
+        border = BorderStroke(1.dp, netCraftColors().cardBorder),
+        shadowElevation = 1.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = CairoFontFamily,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = labelColor,
+                )
+                Text(
+                    text = if (values.isEmpty()) stringResource(R.string.chart_no_data) else currentLabel,
+                    fontFamily = CairoFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = lineColor,
+                )
+            }
+            if (values.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(96.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.chart_no_data),
+                        fontFamily = CairoFontFamily,
+                        fontSize = 12.sp,
+                        color = labelColor,
+                    )
+                }
+            } else {
+                LiveLineChart(
+                    values = values.map { it.toFloat() },
+                    lineColor = lineColor,
+                    fillColor = fillColor,
+                    gridColor = gridColor,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(96.dp),
+                )
+            }
+        }
+    }
+}
