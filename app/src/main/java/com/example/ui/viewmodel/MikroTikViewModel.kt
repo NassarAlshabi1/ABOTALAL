@@ -65,6 +65,88 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     )
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
 
+    // ---- Local distributor ledger (v13; device-only, no portal/server) ----
+    val distributors: StateFlow<List<com.example.data.local.DistributorEntity>> =
+        database.distributorDao().observeDistributors()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val distributorEntries: StateFlow<List<com.example.data.local.LedgerEntryEntity>> =
+        database.distributorDao().observeAllEntries()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun addDistributor(name: String, phone: String, openingBalance: Int, onDone: (String?) -> Unit) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) { onDone("أدخل اسم الموزع"); return }
+        if (openingBalance < 0) { onDone("الرصيد الافتتاحي لا يكون سالباً"); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val id = java.util.UUID.randomUUID().toString()
+                database.distributorDao().insertDistributor(
+                    com.example.data.local.DistributorEntity(
+                        id = id, name = cleanName, phone = phone.trim(),
+                        createdAtEpochMs = System.currentTimeMillis(),
+                    )
+                )
+                if (openingBalance > 0) {
+                    database.distributorDao().insertEntry(
+                        com.example.data.local.LedgerEntryEntity(
+                            id = java.util.UUID.randomUUID().toString(),
+                            distributorId = id, type = "OPENING",
+                            amount = openingBalance,
+                            idempotencyKey = "opening:$id",
+                            createdAtEpochMs = System.currentTimeMillis(),
+                        )
+                    )
+                }
+            }.fold(
+                onSuccess = { launch(Dispatchers.Main) { onDone(null) } },
+                onFailure = { e -> launch(Dispatchers.Main) { onDone(e.message ?: "تعذّر الحفظ") } },
+            )
+        }
+    }
+
+    /**
+     * Adds one ledger entry. [idempotencyKey] is generated once per form
+     * opening by the UI, so a double tap/retry inserts a single entry.
+     */
+    fun addDistributorEntry(
+        distributorId: String,
+        type: com.example.domain.distributor.DistributorLedger.EntryType,
+        amount: Int,
+        cardCount: Int,
+        note: String,
+        idempotencyKey: String,
+        onDone: (String?) -> Unit,
+    ) {
+        com.example.domain.distributor.DistributorLedger.validateEntry(type, amount, cardCount)
+            ?.let { onDone(it); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                database.distributorDao().insertEntry(
+                    com.example.data.local.LedgerEntryEntity(
+                        id = java.util.UUID.randomUUID().toString(),
+                        distributorId = distributorId, type = type.name,
+                        amount = amount, cardCount = cardCount, note = note.trim(),
+                        idempotencyKey = idempotencyKey,
+                        createdAtEpochMs = System.currentTimeMillis(),
+                    )
+                )
+            }.fold(
+                onSuccess = { rowId ->
+                    launch(Dispatchers.Main) {
+                        onDone(if (rowId == -1L) "هذا القيد مسجل أصلاً ولم يُكرر" else null)
+                    }
+                },
+                onFailure = { e -> launch(Dispatchers.Main) { onDone(e.message ?: "تعذّر الحفظ") } },
+            )
+        }
+    }
+
+    fun archiveDistributor(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { database.distributorDao().archiveDistributor(id) }
+        }
+    }
+
     fun toggleDarkMode() {
         val newValue = !_isDarkMode.value
         _isDarkMode.value = newValue

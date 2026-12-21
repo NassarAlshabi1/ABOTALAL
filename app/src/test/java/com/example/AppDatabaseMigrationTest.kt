@@ -204,4 +204,39 @@ class AppDatabaseMigrationTest {
         assertTrue(tableExists(db, "expired_card_archive"))
         db.close()
     }
+
+    @Test
+    fun `migration 12 to 13 creates distributor ledger with unique idempotency`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = newInMemoryDb(context)
+        db.execSQL("CREATE TABLE IF NOT EXISTS router_connections (host TEXT PRIMARY KEY)")
+        db.execSQL("INSERT INTO router_connections (host) VALUES ('192.168.88.1')")
+
+        AppDatabase.MIGRATION_12_13.migrate(db)
+
+        assertTrue(tableExists(db, "distributors"))
+        assertTrue(tableExists(db, "distributor_ledger_entries"))
+        db.execSQL(
+            "INSERT INTO distributor_ledger_entries " +
+                "(id, distributorId, type, amount, idempotencyKey, createdAtEpochMs) " +
+                "VALUES ('e1', 'd1', 'CUSTODY', 500, 'k1', 1)"
+        )
+        // Same idempotency key must be refused by the unique index.
+        var refused = false
+        try {
+            db.execSQL(
+                "INSERT INTO distributor_ledger_entries " +
+                    "(id, distributorId, type, amount, idempotencyKey, createdAtEpochMs) " +
+                    "VALUES ('e2', 'd1', 'CUSTODY', 500, 'k1', 2)"
+            )
+        } catch (e: Exception) {
+            refused = true
+        }
+        assertTrue("duplicate idempotency key must be refused", refused)
+        db.query("SELECT COUNT(*) FROM router_connections").use { c ->
+            c.moveToFirst()
+            assertEquals(1, c.getInt(0))
+        }
+        db.close()
+    }
 }

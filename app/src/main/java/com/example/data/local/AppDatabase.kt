@@ -22,9 +22,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExpiredCardArchiveEntry::class,
         BatchJournalEntity::class,
         MaintenanceStateEntity::class,
-        CardOutboxEntity::class
+        CardOutboxEntity::class,
+        DistributorEntity::class,
+        LedgerEntryEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -36,6 +38,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun batchJournalDao(): BatchJournalDao
     abstract fun maintenanceStateDao(): MaintenanceStateDao
     abstract fun cardOutboxDao(): CardOutboxDao
+    abstract fun distributorDao(): DistributorDao
 
     companion object {
         private const val DB_NAME = "netcraft_db"
@@ -336,6 +339,58 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v12 → v13: local distributor ledger (distributors + entries with
+         *  a unique idempotency key). Purely additive; no existing table is
+         *  touched and no card/router data moves. */
+        internal val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `distributors` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `phone` TEXT NOT NULL DEFAULT '',
+                        `note` TEXT NOT NULL DEFAULT '',
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `archived` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `distributor_ledger_entries` (
+                        `id` TEXT NOT NULL,
+                        `distributorId` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `amount` INTEGER NOT NULL,
+                        `cardCount` INTEGER NOT NULL DEFAULT 0,
+                        `note` TEXT NOT NULL DEFAULT '',
+                        `idempotencyKey` TEXT NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                        "`index_distributor_ledger_entries_idempotencyKey` " +
+                        "ON `distributor_ledger_entries` (`idempotencyKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_distributor_ledger_entries_distributorId_createdAtEpochMs` " +
+                        "ON `distributor_ledger_entries` (`distributorId`, `createdAtEpochMs`)"
+                )
+                OperationTelemetry.record(
+                    event = OperationTelemetry.Event.STORAGE_MIGRATION,
+                    operation = OperationTelemetry.Operation.DATABASE_MIGRATION,
+                    outcome = OperationTelemetry.Outcome.SUCCESS,
+                    storageVersion = 13
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -346,7 +401,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations going forward. v1/v2 databases predate schema
                     // tracking (they were always rebuilt destructively), so only
                     // those two legacy versions keep the destructive fallback.
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                     .fallbackToDestructiveMigrationFrom(false, 1, 2)
                     .build()
                 INSTANCE = instance

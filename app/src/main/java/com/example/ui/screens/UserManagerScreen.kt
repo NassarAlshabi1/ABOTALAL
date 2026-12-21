@@ -116,6 +116,7 @@ fun UserManagerScreen(
     var showMaintenanceDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var showAddServiceDialog by remember { mutableStateOf(false) }
+    var showDistributorsDialog by remember { mutableStateOf(false) }
 
     var showPowerDialog by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
@@ -248,6 +249,13 @@ fun UserManagerScreen(
                 icon = Icons.Filled.CloudDownload,
                 gradientColors = listOf(Color(0xFFDCEEF8), Color(0xFFBEDFF2)),
                 iconTint = Brand.accent
+            ),
+            UserManagerMenuItem(
+                id = 11,
+                title = "الموزعون والمحاسبة",
+                icon = Icons.Filled.Groups,
+                gradientColors = listOf(Color(0xFFFDE68A), Color(0xFFFCD34D)),
+                iconTint = Color(0xFFB45309)
             ),
             UserManagerMenuItem(
                 id = 10,
@@ -663,6 +671,7 @@ fun UserManagerScreen(
                                         8 -> showMaintenanceDialog = true
                                         9 -> showBackupDialog = true
                                         10 -> showAddServiceDialog = true
+                                        11 -> showDistributorsDialog = true
                                     }
                                 }
                             )
@@ -725,6 +734,19 @@ fun UserManagerScreen(
             UserManagerCardsScreen(
                 viewModel = viewModel,
                 onBack = { showManageCardsDialog = false }
+            )
+        }
+    }
+
+    // --- 2b. Dialog: الموزعون والمحاسبة (دفتر محلي) ---
+    if (showDistributorsDialog) {
+        Dialog(
+            onDismissRequest = { showDistributorsDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            DistributorsScreen(
+                viewModel = viewModel,
+                onBack = { showDistributorsDialog = false }
             )
         }
     }
