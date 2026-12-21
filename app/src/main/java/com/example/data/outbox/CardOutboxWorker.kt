@@ -1,7 +1,6 @@
 package com.example.data.outbox
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -13,7 +12,6 @@ import androidx.work.workDataOf
 import com.example.data.local.AppDatabase
 import com.example.domain.cards.CardOutboxPolicy
 import com.example.domain.cards.CardOutboxState
-import java.util.concurrent.TimeUnit
 
 /**
  * Background wake-up for a pending card batch.
@@ -71,6 +69,10 @@ object CardOutboxScheduler {
      * operation (batch finish, app relaunch, reconnect) collapse into one
      * pending worker instead of stacking retries against a weak router.
      */
+    // No timed backoff here on purpose: the worker cannot authenticate, so
+    // waking it again minutes later would retry nothing. Spacing is real
+    // where it matters — at most one auto-resume attempt per app session,
+    // bounded by CardOutboxPolicy.MAX_ATTEMPTS across sessions.
     fun enqueue(context: Context, operationId: String) {
         val request = OneTimeWorkRequestBuilder<CardOutboxWorker>()
             .setInputData(workDataOf(CardOutboxWorker.KEY_OPERATION_ID to operationId))
@@ -78,11 +80,6 @@ object CardOutboxScheduler {
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
-            )
-            .setBackoffCriteria(
-                BackoffPolicy.EXPONENTIAL,
-                CardOutboxPolicy.backoffMinutes(1),
-                TimeUnit.MINUTES
             )
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(

@@ -33,12 +33,8 @@ import java.util.UUID
 class CardOutboxTest {
 
     @Test
-    fun `backoff is exponential and retries are bounded`() {
-        assertEquals(5L, CardOutboxPolicy.backoffMinutes(1))
-        assertEquals(10L, CardOutboxPolicy.backoffMinutes(2))
-        assertEquals(20L, CardOutboxPolicy.backoffMinutes(3))
-        assertEquals(40L, CardOutboxPolicy.backoffMinutes(4))
-        assertEquals(80L, CardOutboxPolicy.backoffMinutes(5))
+    fun `auto-resume attempts are bounded`() {
+        assertTrue(CardOutboxPolicy.shouldRetry(0))
         assertTrue(CardOutboxPolicy.shouldRetry(4))
         assertFalse(CardOutboxPolicy.shouldRetry(5))
     }

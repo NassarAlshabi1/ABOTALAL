@@ -3,20 +3,15 @@ package com.example.domain.cards
 /**
  * Pure policy for pending-card outbox retries (unit-tested).
  *
- * The other side is a weak RouterOS v6 box, not an HTTP server: retries are
- * few, spaced minutes apart, and never hammer the router. The operationId
+ * The other side is a weak RouterOS v6 box, not an HTTP server: auto-resume
+ * attempts are few (one per app session, bounded across sessions) and never
+ * hammer it. The operationId
  * (UUID) is the local idempotency key; on the router, idempotency is proven
  * by re-reading existing users before any create (resume path), because
  * RouterOS has no Idempotency-Key concept.
  */
 object CardOutboxPolicy {
     const val MAX_ATTEMPTS = 5
-
-    /** Exponential backoff: 5, 10, 20, 40, 80 minutes (attempt is 1-based). */
-    fun backoffMinutes(attempt: Int): Long {
-        val a = attempt.coerceIn(1, MAX_ATTEMPTS)
-        return 5L shl (a - 1)
-    }
 
     fun shouldRetry(attemptsSoFar: Int): Boolean = attemptsSoFar < MAX_ATTEMPTS
 
