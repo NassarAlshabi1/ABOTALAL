@@ -108,4 +108,34 @@ class BatchJournalTest {
         }
         db.close()
     }
+
+    @Test
+    fun `empty password profile linked card is printable username only`() {
+        val cards = listOf(
+            JournalCard(
+                username = "empty-pw", password = "", profile = "p1",
+                status = JournalCardStatus.PROFILE_LINKED
+            ),
+            JournalCard(
+                username = "space-pw", password = " ", profile = "p1",
+                status = JournalCardStatus.PROFILE_LINKED
+            ),
+            JournalCard(
+                username = "empty-unlinked", password = "", profile = "p1",
+                status = JournalCardStatus.CREATED
+            )
+        )
+        // Accepted + profile-linked prints even with no password; a
+        // whitespace-only password and an unlinked card never do.
+        assertEquals(
+            listOf("empty-pw"),
+            BatchCardFilter.printable(cards).map { it.username }
+        )
+        // Journal round-trip preserves the empty password exactly (resume
+        // must not invent one), through the encrypted-at-rest JSON shape.
+        val decoded = decodeJournalCards(encodeJournalCards(cards))
+        assertEquals(cards, decoded)
+        assertEquals("", decoded[0].password)
+        assertEquals("", decoded[0].toUser().password)
+    }
 }

@@ -63,7 +63,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
-import kotlin.math.pow
 
 /**
  * Immutable snapshot of one batch submission, captured at send time.
@@ -91,7 +90,7 @@ private data class BatchSubmissionSnapshot(
  * be filtered to the current router; [legacyBatchRecords] (pre-v9, host-only
  * identity) are shown separately and can only be deleted, not printed.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun UserManagerBatchFullDialog(
     viewModel: MikroTikViewModel,
@@ -160,7 +159,8 @@ fun UserManagerBatchFullDialog(
         CredentialStrength.UM_CARD_TYPE_EMPTY,
         CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME,
         CredentialStrength.UM_CARD_TYPE_SEPARATE,
-        CredentialStrength.UM_CARD_TYPE_COMBINED
+        CredentialStrength.UM_CARD_TYPE_COMBINED,
+        CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT
     )
     // Strong default (audit G02): combined independent password, not empty.
     var selectedCardType by rememberSaveable { mutableStateOf(CredentialStrength.UM_DEFAULT_CARD_TYPE) }
@@ -211,6 +211,9 @@ fun UserManagerBatchFullDialog(
 
     // UI Feedback & Dialogs
     var successNotification by remember { mutableStateOf<String?>(null) }
+    // Partial failure: accepted cards are previewable immediately (like a
+    // full success) while the banner names the failed cards and reasons.
+    var partialNotification by remember { mutableStateOf<String?>(null) }
     var previewBatchForPrint by remember { mutableStateOf<GeneratedBatchRecord?>(null) }
     var previewBatchUsers by remember { mutableStateOf<List<UserManagerUser>>(emptyList()) }
     // Template/POS frozen in the submission snapshot of the newest batch:
@@ -257,8 +260,8 @@ fun UserManagerBatchFullDialog(
             return
         }
         val len = nameLengthInput.toAsciiDigits().toIntOrNull()
-        if (len == null || len !in CredentialStrength.MIN_CORE_LENGTH..30) {
-            AppFeedback.info("طول اسم المستخدم يجب أن يكون من ${CredentialStrength.MIN_CORE_LENGTH} إلى 30 حرفًا", long = true)
+        if (len == null || len !in CredentialStrength.UM_MIN_NAME_LENGTH..CredentialStrength.UM_MAX_NAME_LENGTH) {
+            AppFeedback.info("طول اسم المستخدم يجب أن يكون من ${CredentialStrength.UM_MIN_NAME_LENGTH} إلى ${CredentialStrength.UM_MAX_NAME_LENGTH} حرفًا", long = true)
             return
         }
         val cleanPrefix = cardPrefixInput.toAsciiDigits()
@@ -269,53 +272,48 @@ fun UserManagerBatchFullDialog(
             AppFeedback.info("البادئة واللاحقة يجب أن تكونا أحرفاً إنجليزية أو أرقاماً أو - أو _ فقط، بلا مسافات", long = true)
             return
         }
-        if (cleanPrefix.length + cleanSuffix.length + CredentialStrength.MIN_CORE_LENGTH > len) {
-            AppFeedback.info("البادئة واللاحقة يجب أن تتركا مساحة لستة أحرف عشوائية على الأقل ضمن الطول المحدد", long = true)
+        if (!CredentialStrength.isValidUmNameShape(len, cleanPrefix.length, cleanSuffix.length)) {
+            AppFeedback.info("البادئة واللاحقة يجب أن تتركا مساحة لحرفين عشوائيين على الأقل ضمن الطول المحدد", long = true)
             return
         }
-        val price = userManagerProfiles.firstOrNull { it.name == selectedProfileName }?.price ?: 0
+        // Freeze every input the sync continuation will use; controls lock
+        // while syncing/sending, and callbacks read only these values.
+        val requestedCount: Int = count
+        val nameLength: Int = len
+        val profileName = selectedProfileName
+        val namePattern = selectedNamePattern
+        val cardType = selectedCardType
+        val price = userManagerProfiles.firstOrNull { it.name == profileName }?.price ?: 0
+        val templateName = linkedTemplateName
+        val posName = selectedPos
+        val showPos = showPosOnCard
         val excluded = if (excludeCharEnabled) excludedCharInput.toAsciiDigits().toSet() else emptySet()
-        val allowedChars = cardCodeCharacterPool(selectedNamePattern, excluded)
+        val allowedChars = cardCodeCharacterPool(namePattern, excluded)
         if (allowedChars.isEmpty()) {
             AppFeedback.info("لا توجد أحرف متاحة بعد تطبيق الاستثناءات", long = true)
             return
         }
-
-        val coreLength = (len - cleanPrefix.length - cleanSuffix.length).coerceAtLeast(CredentialStrength.MIN_CORE_LENGTH)
-        val possibleCodes = allowedChars.length.toDouble().pow(coreLength)
-        val usedUsernames = userManagerUsers.mapTo(mutableSetOf()) { it.username }
-        val alreadyUsedCodes = usedUsernames.count { username ->
-            username.startsWith(cleanPrefix) && username.endsWith(cleanSuffix) &&
-                username.length == cleanPrefix.length + coreLength + cleanSuffix.length &&
-                username.substring(cleanPrefix.length, username.length - cleanSuffix.length.coerceAtMost(username.length))
-                    .all { it in allowedChars }
-        }
-        if (possibleCodes - alreadyUsedCodes < count.toDouble()) {
-            AppFeedback.info("عدد التركيبات المتاحة لا يكفي لإنشاء $count اسمًا فريدًا. زد طول الاسم أو غيّر نمطه.", long = true)
-            return
-        }
-
-        if (CredentialStrength.umPasswordLength(selectedCardType) > 0 &&
-            CredentialStrength.umPasswordPool(selectedCardType, excluded).isEmpty()
+        if (CredentialStrength.umPasswordLength(cardType) > 0 &&
+            CredentialStrength.umPasswordPool(cardType, excluded).isEmpty()
         ) {
             AppFeedback.info("لا توجد أحرف متاحة لكلمة السر بعد تطبيق الاستثناءات", long = true)
             return
         }
-        // Explicit confirmation for a weak credential
-        // and/or creating without a print template
-        // (audit G02/H2): name the risk, send nothing yet.
+        // Explicit confirmation for a weak credential (an empty password
+        // always confirms: it contributes 0 bits) and/or creating without
+        // a print template (audit G02/H2): name the risk, send nothing yet.
         if (!confirmedRisks) {
             val risks = mutableListOf<String>()
             CredentialStrength.assessUm(
-                pattern = selectedNamePattern,
+                pattern = namePattern,
                 totalLength = len,
                 prefixLength = cleanPrefix.length,
                 suffixLength = cleanSuffix.length,
-                cardType = selectedCardType,
+                cardType = cardType,
                 excludedChars = excluded
             ).warningAr()?.let { risks += it }
-            if (CredentialStrength.requiresTemplateConfirmation(linkedTemplateName)) {
-                risks += "الباقة \"$selectedProfileName\" غير مرتبطة بقالب طباعة: ستُنشأ الكروت على الراوتر بلا قالب، ولن تُطبع هذه الدفعة إلا بعد ربط قالب بباقة الدفعة نفسها (لن يُستخدم قالب باقة أخرى ولا قالب افتراضي صامت)."
+            if (CredentialStrength.requiresTemplateConfirmation(templateName)) {
+                risks += "الباقة \"$profileName\" غير مرتبطة بقالب طباعة: ستُنشأ الكروت على الراوتر بلا قالب، ولن تُطبع هذه الدفعة إلا بعد ربط قالب بباقة الدفعة نفسها (لن يُستخدم قالب باقة أخرى ولا قالب افتراضي صامت)."
             }
             if (risks.isNotEmpty()) {
                 pendingRiskMessage = risks.joinToString("\n\n")
@@ -324,100 +322,170 @@ fun UserManagerBatchFullDialog(
             }
         }
 
+        // Fresh read before generating any name: usernames are chosen
+        // against the router's current User Manager users, never against
+        // a stale local list. A failed sync stops creation outright —
+        // generating on old data would burn names on predictable
+        // duplicates and partial failures.
         isGenerating = true
-
-        // Build exactly the requested number of unique usernames.
-        val uniqueUsernames = usedUsernames
-        val generatedUsers = ArrayList<UserManagerUser>(count)
-        var attempts = 0
-        val maxAttempts = count * 100
-        while (generatedUsers.size < count && attempts < maxAttempts) {
-            attempts++
-            val uname = generateCardCode(
-                prefix = cleanPrefix,
-                suffix = cleanSuffix,
-                length = len,
-                pattern = selectedNamePattern,
-                excludedChars = excluded
-            )
-            if (!uniqueUsernames.add(uname)) continue
-            val pwd = when (selectedCardType) {
-                CredentialStrength.UM_CARD_TYPE_EMPTY -> ""
-                CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME -> uname
-                CredentialStrength.UM_CARD_TYPE_COMBINED ->
-                    generateRandomAlphaNumeric(CredentialStrength.COMBINED_PASSWORD_LENGTH, excluded)
-                else ->
-                    generateRandomAlphaNumeric(CredentialStrength.SEPARATE_PASSWORD_LENGTH, excluded)
-            }
-            generatedUsers.add(
-                UserManagerUser(
-                    username = uname,
-                    password = pwd,
-                    profile = selectedProfileName,
-                    active = true,
-                    uptimeUsed = "0s",
-                    downloadLimit = "unlimited"
-                )
-            )
-        }
-        if (generatedUsers.size != count) {
-            isGenerating = false
-            AppFeedback.error("تعذر إنشاء $count اسمًا فريدًا؛ زد طول الاسم أو غيّر نمطه.")
-            return
-        }
-
-        val batchCode = "BATCH-${UUID.randomUUID()}"
-        // Freeze everything the record/print will
-        // use; live controls are locked anyway,
-        // and callbacks read only this snapshot.
-        val snapshot = BatchSubmissionSnapshot(
-            profileName = selectedProfileName,
-            pricePerCard = price,
-            prefix = cleanPrefix,
-            posName = selectedPos,
-            showPosOnCard = showPosOnCard,
-            templateName = linkedTemplateName,
-            users = generatedUsers.toList()
-        )
-
-        // Send to router via ViewModel
-        viewModel.batchAddUserManagerUsers(
-            users = snapshot.users,
-            batchName = batchCode,
-            onSuccess = { created ->
-                val newRecord = GeneratedBatchRecord(
-                    batchId = batchCode,
-                    date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date()),
-                    profileName = snapshot.profileName,
-                    count = created.size,
-                    pricePerCard = snapshot.pricePerCard,
-                    prefix = snapshot.prefix,
-                    cards = created
-                )
-                onInsertBatch(newRecord)
-                isGenerating = false
-                successNotification = "تم توليد وإضافة ${created.size} كرت بنجاح في راوتر المايكروتيك!"
-                previewBatchForPrint = newRecord
-                previewBatchUsers = created
-                previewBatchTemplateName = snapshot.templateName
-                previewBatchShowPosOnCard = snapshot.showPosOnCard
-            },
-            onError = { err, created ->
-                isGenerating = false
-                if (created.isNotEmpty()) {
-                    // Keep the cards the router did accept so they can still be printed.
-                    val partialRecord = GeneratedBatchRecord(
-                        batchId = batchCode,
-                        date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date()),
-                        profileName = snapshot.profileName,
-                        count = created.size,
-                        pricePerCard = snapshot.pricePerCard,
-                        prefix = snapshot.prefix,
-                        cards = created
+        viewModel.syncVoucherCards(
+            useUserManager = true,
+            onComplete = {
+                // The repository publishes the fresh list before completing;
+                // read the flow value, not the composition snapshot.
+                if (viewModel.userManagerProfiles.value.none { it.name == profileName }) {
+                    isGenerating = false
+                    AppFeedback.error(
+                        "الباقة \"$profileName\" لم تعد موجودة بعد المزامنة؛ لم يُنشأ أي كرت.",
+                        long = true
                     )
-                    onInsertBatch(partialRecord)
+                    return@syncVoucherCards
                 }
-                AppFeedback.error("خطأ في التوليد: $err")
+                val coreLength = nameLength - cleanPrefix.length - cleanSuffix.length
+                val usedUsernames = viewModel.userManagerUsers.value
+                    .mapTo(mutableSetOf()) { it.username }
+                val alreadyUsedCodes = usedUsernames.count { username ->
+                    username.startsWith(cleanPrefix) && username.endsWith(cleanSuffix) &&
+                        username.length == cleanPrefix.length + coreLength + cleanSuffix.length &&
+                        username.substring(
+                            cleanPrefix.length,
+                            username.length - cleanSuffix.length.coerceAtMost(username.length)
+                        ).all { it in allowedChars }
+                }
+                if (!CredentialStrength.hasEnoughUmCombinations(
+                        poolSize = allowedChars.length,
+                        coreLength = coreLength,
+                        alreadyUsed = alreadyUsedCodes,
+                        count = requestedCount
+                    )
+                ) {
+                    isGenerating = false
+                    AppFeedback.info(
+                        "عدد التركيبات المتاحة لا يكفي لإنشاء $requestedCount اسمًا فريدًا. زد طول الاسم أو غيّر نمطه.",
+                        long = true
+                    )
+                    return@syncVoucherCards
+                }
+
+                // Build exactly the requested number of unique usernames.
+                val uniqueUsernames = usedUsernames
+                val generatedUsers = ArrayList<UserManagerUser>(requestedCount)
+                var attempts = 0
+                val maxAttempts = requestedCount * 100
+                while (generatedUsers.size < requestedCount && attempts < maxAttempts) {
+                    attempts++
+                    val uname = generateCardCode(
+                        prefix = cleanPrefix,
+                        suffix = cleanSuffix,
+                        length = nameLength,
+                        pattern = namePattern,
+                        excludedChars = excluded
+                    )
+                    if (!uniqueUsernames.add(uname)) continue
+                    val pwd = when (cardType) {
+                        CredentialStrength.UM_CARD_TYPE_EMPTY -> ""
+                        CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME -> uname
+                        CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT ->
+                            // SecureRandom digits; leading zeros kept.
+                            generateRandomFromPool(
+                                CredentialStrength.umPasswordPool(cardType, excluded),
+                                CredentialStrength.FOUR_DIGIT_PASSWORD_LENGTH
+                            )
+                        CredentialStrength.UM_CARD_TYPE_COMBINED ->
+                            generateRandomAlphaNumeric(CredentialStrength.COMBINED_PASSWORD_LENGTH, excluded)
+                        else ->
+                            generateRandomAlphaNumeric(CredentialStrength.SEPARATE_PASSWORD_LENGTH, excluded)
+                    }
+                    generatedUsers.add(
+                        UserManagerUser(
+                            username = uname,
+                            password = pwd,
+                            profile = profileName,
+                            active = true,
+                            uptimeUsed = "0s",
+                            downloadLimit = "unlimited"
+                        )
+                    )
+                }
+                if (generatedUsers.size != requestedCount) {
+                    isGenerating = false
+                    AppFeedback.error("تعذر إنشاء $requestedCount اسمًا فريدًا؛ زد طول الاسم أو غيّر نمطه.")
+                    return@syncVoucherCards
+                }
+
+                val batchCode = "BATCH-${UUID.randomUUID()}"
+                val snapshot = BatchSubmissionSnapshot(
+                    profileName = profileName,
+                    pricePerCard = price,
+                    prefix = cleanPrefix,
+                    posName = posName,
+                    showPosOnCard = showPos,
+                    templateName = templateName,
+                    users = generatedUsers.toList()
+                )
+
+                // Send to router via ViewModel
+                viewModel.batchAddUserManagerUsers(
+                    users = snapshot.users,
+                    batchName = batchCode,
+                    onSuccess = { created ->
+                        val newRecord = GeneratedBatchRecord(
+                            batchId = batchCode,
+                            date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date()),
+                            profileName = snapshot.profileName,
+                            count = created.size,
+                            pricePerCard = snapshot.pricePerCard,
+                            prefix = snapshot.prefix,
+                            cards = created
+                        )
+                        onInsertBatch(newRecord)
+                        isGenerating = false
+                        partialNotification = null
+                        successNotification = "تم توليد وإضافة ${created.size} كرت بنجاح في راوتر المايكروتيك!"
+                        previewBatchForPrint = newRecord
+                        previewBatchUsers = created
+                        previewBatchTemplateName = snapshot.templateName
+                        previewBatchShowPosOnCard = snapshot.showPosOnCard
+                    },
+                    onError = { err, created ->
+                        isGenerating = false
+                        // Partial failure: the accepted cards get the same
+                        // immediate preview as a full success, and the
+                        // banner names the failed cards with their reasons
+                        // (the repository error already lists them).
+                        if (created.isNotEmpty()) {
+                            val partialRecord = GeneratedBatchRecord(
+                                batchId = batchCode,
+                                date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date()),
+                                profileName = snapshot.profileName,
+                                count = created.size,
+                                pricePerCard = snapshot.pricePerCard,
+                                prefix = snapshot.prefix,
+                                cards = created
+                            )
+                            onInsertBatch(partialRecord)
+                            previewBatchForPrint = partialRecord
+                            previewBatchUsers = created
+                            previewBatchTemplateName = snapshot.templateName
+                            previewBatchShowPosOnCard = snapshot.showPosOnCard
+                        } else {
+                            previewBatchForPrint = null
+                            previewBatchUsers = emptyList()
+                        }
+                        successNotification = null
+                        partialNotification =
+                            "اكتملت الدفعة جزئياً: جاهز للطباعة ${created.size} من ${snapshot.users.size}. $err"
+                        AppFeedback.error("خطأ في التوليد: $err", long = true)
+                    }
+                )
+            },
+            onError = { err ->
+                isGenerating = false
+                AppFeedback.error(
+                    "فشلت مزامنة مستخدمي User Manager قبل التوليد؛ لم تُولَّد أسماء " +
+                        "على بيانات قديمة ولم يُنشأ أي كرت. $err",
+                    long = true
+                )
             }
         )
     }
@@ -431,28 +499,7 @@ fun UserManagerBatchFullDialog(
             return
         }
 
-        // RouterOS v6 exports User Manager rows as username,password.
-        // Accept comma/semicolon/tab separators, tolerate a UTF-8 BOM and
-        // quoted values, and split only once so passwords may contain spaces.
-        val importedUsers = importRawText
-            .lineSequence()
-            .map { it.trim().removePrefix("\uFEFF") }
-            .filter { it.isNotBlank() && !it.startsWith("#") }
-            .mapNotNull { line ->
-                val fields = if (line.any { it == ',' || it == ';' || it == '\t' }) {
-                    line.split(Regex("[,;\\t]"), limit = 2)
-                } else {
-                    line.split(Regex("\\s+"), limit = 2)
-                }
-                val username = fields.getOrNull(0)?.trim()?.trim('"', '\'').orEmpty()
-                val password = fields.getOrNull(1)?.trim()?.trim('"', '\'')
-                    ?.takeIf { it.isNotEmpty() } ?: username
-                if (username.isBlank() || username.equals("username", ignoreCase = true)) null
-                else username to password
-            }
-            .distinctBy { it.first }
-            .toList()
-
+        val importedUsers = parseImportedBatchUsers(importRawText)
         if (importedUsers.isEmpty()) {
             AppFeedback.info("يرجى إدخال بيانات الكروت أولاً")
             return
@@ -487,12 +534,21 @@ fun UserManagerBatchFullDialog(
             users = users.toList()
         )
 
-        if (!confirmedRisks &&
-            CredentialStrength.requiresTemplateConfirmation(linkedTemplateName)
-        ) {
-            pendingRiskMessage = "الباقة \"$selectedProfileName\" غير مرتبطة بقالب طباعة: ستُستورد الكروت إلى الراوتر بلا قالب، ولن تُطبع هذه الدفعة إلا بعد ربط قالب بباقة الدفعة نفسها (لن يُستخدم قالب باقة أخرى ولا قالب افتراضي صامت)."
-            pendingRiskAction = "import"
-            return
+        if (!confirmedRisks) {
+            val risks = mutableListOf<String>()
+            if (users.any { it.password.isEmpty() }) {
+                risks += "يوجد كرت مستورد بكلمة مرور فارغة (0 بت من كلمة المرور): " +
+                    "اسم المستخدم وحده هو السر وسيُطبع مع «${CredentialStrength.EMPTY_PASSWORD_DISPLAY}». " +
+                    "من يعرف أو يخمّن اسم المستخدم يدخل بلا كلمة مرور."
+            }
+            if (CredentialStrength.requiresTemplateConfirmation(linkedTemplateName)) {
+                risks += "الباقة \"$selectedProfileName\" غير مرتبطة بقالب طباعة: ستُستورد الكروت إلى الراوتر بلا قالب، ولن تُطبع هذه الدفعة إلا بعد ربط قالب بباقة الدفعة نفسها (لن يُستخدم قالب باقة أخرى ولا قالب افتراضي صامت)."
+            }
+            if (risks.isNotEmpty()) {
+                pendingRiskMessage = risks.joinToString("\n\n")
+                pendingRiskAction = "import"
+                return
+            }
         }
 
         isImporting = true
@@ -512,6 +568,7 @@ fun UserManagerBatchFullDialog(
                 onInsertBatch(record)
                 importRawText = ""
                 selectedTopTab = 0
+                partialNotification = null
                 successNotification = "تم استيراد ${created.size} كرت وإضافتها للراوتر بنجاح!"
                 previewBatchForPrint = record
                 previewBatchUsers = created
@@ -521,8 +578,10 @@ fun UserManagerBatchFullDialog(
             },
             onError = { err, created ->
                 isImporting = false
+                // Partial failure gets the same immediate preview/banner
+                // treatment as creation (accepted cards + named failures).
                 if (created.isNotEmpty()) {
-                    onInsertBatch(GeneratedBatchRecord(
+                    val partialRecord = GeneratedBatchRecord(
                         batchId = batchId,
                         date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date()),
                         profileName = snapshot.profileName,
@@ -530,9 +589,21 @@ fun UserManagerBatchFullDialog(
                         pricePerCard = snapshot.pricePerCard,
                         prefix = snapshot.prefix,
                         cards = created
-                    ))
+                    )
+                    onInsertBatch(partialRecord)
+                    previewBatchForPrint = partialRecord
+                    previewBatchUsers = created
+                    previewBatchTemplateName = snapshot.templateName
+                    previewBatchShowPosOnCard = snapshot.showPosOnCard
+                } else {
+                    previewBatchForPrint = null
+                    previewBatchUsers = emptyList()
                 }
-                AppFeedback.error("خطأ أثناء الاستيراد: $err")
+                selectedTopTab = 0
+                successNotification = null
+                partialNotification =
+                    "اكتمل الاستيراد جزئياً: جاهز للطباعة ${created.size} من ${snapshot.users.size}. $err"
+                AppFeedback.error("خطأ أثناء الاستيراد: $err", long = true)
             }
         )
     }
@@ -771,6 +842,64 @@ fun UserManagerBatchFullDialog(
                                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                             ) {
                                                 Icon(Icons.Filled.Close, contentDescription = "إغلاق إشعار النجاح", tint = Brand.onSuccessContainer, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Partial-failure banner: accepted cards are
+                            // previewable now; failed names/reasons listed.
+                            if (partialNotification != null) {
+                                item {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Brand.warningContainer,
+                                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.WarningAmber,
+                                                    contentDescription = null,
+                                                    tint = Brand.warning,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                                Text(
+                                                    text = partialNotification!!,
+                                                    fontFamily = CairoFontFamily,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Brand.onWarningContainer
+                                                )
+                                            }
+                                            if (previewBatchForPrint != null && previewBatchUsers.isNotEmpty()) {
+                                                TextButton(
+                                                    onClick = { showInAppPrintPreview = true },
+                                                    enabled = !controlsLocked,
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.Print, contentDescription = null, tint = Brand.onWarningContainer)
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("معاينة وطباعة", fontFamily = CairoFontFamily, color = Brand.onWarningContainer)
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = { partialNotification = null },
+                                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Close, contentDescription = "إغلاق إشعار الفشل الجزئي", tint = Brand.onWarningContainer, modifier = Modifier.size(16.dp))
                                             }
                                         }
                                     }
@@ -1383,13 +1512,52 @@ fun UserManagerBatchFullDialog(
                                             )
                                         }
 
+                                        // One tap: exclude every look-alike
+                                        // (0 O 1 I l) from name + password.
+                                        val similarActive = excludeCharEnabled &&
+                                            CredentialStrength.similarExcluded(
+                                                excludedCharInput.toAsciiDigits().toSet()
+                                            )
+                                        OutlinedButton(
+                                            onClick = {
+                                                excludeCharEnabled = true
+                                                excludedCharInput =
+                                                    CredentialStrength.withSimilarExcluded(
+                                                        excludedCharInput.toAsciiDigits().toSet()
+                                                    ).joinToString("")
+                                            },
+                                            enabled = !controlsLocked,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (similarActive) Brand.success else Brand.accent
+                                            )
+                                        ) {
+                                            if (similarActive) {
+                                                Icon(
+                                                    Icons.Filled.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = Brand.success,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                            }
+                                            Text(
+                                                text = "استبعاد المتشابهات (${CredentialStrength.SIMILAR_CHARS})",
+                                                fontFamily = CairoFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (similarActive) Brand.success else Brand.accent
+                                            )
+                                        }
+
                                         if (excludeCharEnabled) {
                                             OutlinedTextField(
                                                 value = excludedCharInput,
                                                 onValueChange = { excludedCharInput = it },
                                             enabled = !controlsLocked,
                                                 singleLine = true,
-                                                placeholder = { Text("رقم واحد أو حرف واحد (مثال: 0 أو O أو 1)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                                placeholder = { Text("أحرف مستبعدة (مثال: 0O1Il)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                                                 modifier = Modifier.fillMaxWidth(),
                                                 shape = RoundedCornerShape(10.dp)
                                             )
@@ -1451,12 +1619,14 @@ fun UserManagerBatchFullDialog(
                                                     "كلمة سر منفصلة: ${CredentialStrength.SEPARATE_PASSWORD_LENGTH} أحرف وأرقام عشوائية."
                                                 CredentialStrength.UM_CARD_TYPE_COMBINED ->
                                                     "كلمة سر مدمجة مستقلة: ${CredentialStrength.COMBINED_PASSWORD_LENGTH} أحرف وأرقام عشوائية."
+                                                CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT ->
+                                                    "كلمة سر رقم عشوائي من 4 أرقام (0000–9999، أصفار بادئة مسموحة)."
                                                 CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME ->
                                                     "كلمة السر تساوي اسم المستخدم؛ قوة الاسم هي قوة الاعتماد كاملة."
                                                 else ->
-                                                    "بلا كلمة سر؛ اسم المستخدم وحده هو السر."
+                                                    "كلمة المرور فارغة (0 بت)؛ اسم المستخدم وحده هو السر وسيُطبع مع «${CredentialStrength.EMPTY_PASSWORD_DISPLAY}»."
                                             } + if (weak) {
-                                                " هذا الإعداد ضعيف: سيُطلب تأكيد صريح يسمّي الخطر قبل الإنشاء."
+                                                " سيُطلب تأكيد صريح يسمّي الخطر قبل الإنشاء."
                                             } else {
                                                 ""
                                             },
@@ -1739,10 +1909,10 @@ fun UserManagerBatchFullDialog(
                                                         Spacer(modifier = Modifier.height(6.dp))
 
                                                         // Action Row for each batch
-                                                        Row(
+                                                        FlowRow(
                                                             modifier = Modifier.fillMaxWidth(),
                                                             horizontalArrangement = Arrangement.End,
-                                                            verticalAlignment = Alignment.CenterVertically
+                                                            verticalArrangement = Arrangement.Center
                                                         ) {
                                                             // 1. In-App Print Preview & Direct Print
                                                             TextButton(
@@ -1822,7 +1992,30 @@ fun UserManagerBatchFullDialog(
                                                                 Text("تصدير PDF", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.error)
                                                             }
 
-                                                            // 3. Export to Excel
+                                                            // 3. Export to real Excel (.xlsx)
+                                                            TextButton(
+                                                                onClick = {
+                                                                    val usersForBatch = batch.resolveCards(userManagerUsers)
+                                                                    if (usersForBatch.isEmpty()) {
+                                                                        AppFeedback.info("لا توجد كروت فعلية لهذه الدفعة في بيانات الراوتر", long = true)
+                                                                        return@TextButton
+                                                                    }
+                                                                    CardPrintAndExportHelper.exportBatchToXlsx(
+                                                                        context = context,
+                                                                        batch = batch,
+                                                                        users = usersForBatch,
+                                                                        posName = selectedPos
+                                                                    )
+                                                                },
+                                                                enabled = !controlsLocked,
+                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                                            ) {
+                                                                Icon(Icons.Filled.TableChart, contentDescription = null, tint = Brand.success, modifier = Modifier.size(16.dp))
+                                                                Spacer(modifier = Modifier.width(4.dp))
+                                                                Text("تصدير Excel", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.success)
+                                                            }
+
+                                                            // 4. Export to CSV (separate option)
                                                             TextButton(
                                                                 onClick = {
                                                                     val usersForBatch = batch.resolveCards(userManagerUsers)
@@ -1845,7 +2038,7 @@ fun UserManagerBatchFullDialog(
                                                                 Text("تصدير CSV", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.accent)
                                                             }
 
-                                                            // 3. Delete Batch
+                                                            // 5. Delete Batch
                                                             IconButton(
                                                                 onClick = { pendingDeleteBatch = batch },
                                                                 enabled = !controlsLocked,
@@ -2358,15 +2551,62 @@ private fun generateCardCode(
     val cleanPrefix = prefix.toAsciiDigits()
     val cleanSuffix = suffix.toAsciiDigits()
     val allowedLength = (length - cleanPrefix.length - cleanSuffix.length)
-        .coerceAtLeast(CredentialStrength.MIN_CORE_LENGTH)
+        .coerceAtLeast(CredentialStrength.UM_MIN_CORE_LENGTH)
     val pool = cardCodeCharacterPool(pattern, excludedChars)
     require(pool.isNotEmpty()) { "No available username characters" }
     val core = (1..allowedLength).map { pool[secureRandom.nextInt(pool.length)] }.joinToString("")
     return "$cleanPrefix$core$cleanSuffix"
 }
 
-private fun generateRandomAlphaNumeric(length: Int, excludedChars: Set<Char>): String {
-    val pool = CredentialStrength.ALPHANUMERIC_POOL.filter { it !in excludedChars }
+private fun generateRandomAlphaNumeric(length: Int, excludedChars: Set<Char>): String =
+    generateRandomFromPool(
+        CredentialStrength.ALPHANUMERIC_POOL.filter { it !in excludedChars },
+        length
+    )
+
+/** Uniform SecureRandom string over [pool]; leading zeros are kept. */
+internal fun generateRandomFromPool(pool: String, length: Int): String {
     require(pool.isNotEmpty()) { "No available password characters" }
+    require(length > 0) { "Password length must be positive" }
     return (1..length).map { pool[secureRandom.nextInt(pool.length)] }.joinToString("")
 }
+
+/**
+ * Parses imported batch rows (`username,password`).
+ *
+ * RouterOS v6 exports User Manager rows as username,password. Accept
+ * comma/semicolon/tab separators, tolerate a UTF-8 BOM and quoted values,
+ * and split only once so passwords may contain spaces.
+ *
+ * Empty-password contract: an explicit separator with a blank password
+ * field (`username,`) — or our own export marker «بدون كلمة مرور» — means
+ * an intentionally empty password. A bare username with no separator
+ * keeps the legacy user=password convention. The two must never be
+ * conflated, or an empty-password card silently becomes user=pass.
+ */
+internal fun parseImportedBatchUsers(rawText: String): List<Pair<String, String>> =
+    rawText
+        .lineSequence()
+        .map { it.trim().removePrefix("\uFEFF") }
+        .filter { it.isNotBlank() && !it.startsWith("#") }
+        .mapNotNull { line ->
+            val hasSeparator = line.any { it == ',' || it == ';' || it == '\t' }
+            val fields = if (hasSeparator) {
+                line.split(Regex("[,;\\t]"), limit = 2)
+            } else {
+                line.split(Regex("\\s+"), limit = 2)
+            }
+            val username = fields.getOrNull(0)?.trim()?.trim('"', '\'').orEmpty()
+            val rawPassword = fields.getOrNull(1)?.trim()?.trim('"', '\'')
+            val password = when {
+                rawPassword == CredentialStrength.EMPTY_PASSWORD_DISPLAY ||
+                    rawPassword == "بدون كلمة سر" -> ""
+                hasSeparator && rawPassword.isNullOrEmpty() -> ""
+                rawPassword.isNullOrEmpty() -> username
+                else -> rawPassword
+            }
+            if (username.isBlank() || username.equals("username", ignoreCase = true)) null
+            else username to password
+        }
+        .distinctBy { it.first }
+        .toList()

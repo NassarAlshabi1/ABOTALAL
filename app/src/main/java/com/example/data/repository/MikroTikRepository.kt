@@ -2986,8 +2986,15 @@ class MikroTikRepository(
                 "يوجد كرت بلا اسم مستخدم؛ لم يُنشأ أي كرت"
             cards.any { it.profile.isBlank() } ->
                 "يوجد كرت بلا باقة مختارة؛ لم يُنشأ أي كرت"
-            cards.any { it.password.isBlank() } ->
-                "يوجد كرت بلا كلمة مرور معروفة؛ لن يُنشأ أو يُطبع باعتماد مخترع"
+            // An empty password is a deliberate User Manager credential
+            // (username-only login, confirmed as 0-bit before creation and
+            // printed as «بدون كلمة مرور»); hotspot cards keep requiring
+            // one. A whitespace-only password is neither and is refused
+            // in both modes instead of being trimmed into a different one.
+            cards.any { it.password.isNotEmpty() && it.password.isBlank() } ->
+                "يوجد كرت كلمة مروره مسافات فقط؛ لم يُنشأ أي كرت"
+            mode == CardBatchMode.HOTSPOT && cards.any { it.password.isEmpty() } ->
+                "يوجد كرت هوتسبوت بلا كلمة مرور؛ لن يُنشأ أو يُطبع باعتماد مخترع"
             cards.distinctBy { it.username }.size != cards.size ->
                 "أسماء الكروت مكررة داخل الدفعة أو سجلها؛ لم يُنشأ أي كرت ولن يُطبع اعتماد مرتين"
             else -> null
@@ -3144,7 +3151,14 @@ class MikroTikRepository(
                 // of cards[i], so a duplicated name can never pull a failed
                 // twin into the printable list.
                 val okIndices = synchronized(journalLock) {
-                    journalCards.indices.filter { journalCards[it].printable }
+                    journalCards.indices.filter { index ->
+                        journalCards[index].printable &&
+                            // Empty-password printing is a User Manager
+                            // shape only; a hotspot journal card without
+                            // a password never reaches paper.
+                            (mode == CardBatchMode.USER_MANAGER ||
+                                journalCards[index].password.isNotEmpty())
+                    }
                 }
                 return okIndices.map { index ->
                     val card = cards[index]

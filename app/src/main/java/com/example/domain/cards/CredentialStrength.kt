@@ -23,8 +23,25 @@ object CredentialStrength {
     /** Below this many bits, creation requires explicit confirmation. */
     const val MIN_RECOMMENDED_BITS: Double = 40.0
 
-    /** Hard floor for the random core of a generated username. */
+    /**
+     * Hard floor for the random core of a generated voucher username.
+     * User Manager batches use the wider operator spec below instead.
+     */
     const val MIN_CORE_LENGTH: Int = 6
+
+    // User Manager batch name spec: total length 4..30, and after the
+    // operator's prefix/suffix at least 2 random characters must remain.
+    // Short names stay possible for legacy card formats; the weak-credential
+    // confirmation (not a hard block) is what guards them.
+    const val UM_MIN_NAME_LENGTH: Int = 4
+    const val UM_MAX_NAME_LENGTH: Int = 30
+    const val UM_MIN_CORE_LENGTH: Int = 2
+
+    /** Look-alike characters the one-tap exclusion removes: 0 O 1 I l. */
+    const val SIMILAR_CHARS: String = "0O1Il"
+
+    /** Display text for a card whose password is intentionally empty. */
+    const val EMPTY_PASSWORD_DISPLAY: String = "بدون كلمة مرور"
 
     /** Readable alphanumeric pool (no 0/O/1/I), shared by both generators. */
     const val ALPHANUMERIC_POOL: String = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -46,11 +63,19 @@ object CredentialStrength {
     /** Independent "combined" password: 8 alphanumeric = 40 bits. */
     const val COMBINED_PASSWORD_LENGTH: Int = 8
 
+    /**
+     * Independent 4-digit password: 4 * log2(10) ≈ 13.3 bits. Leading zeros
+     * are part of the space (0000..9999), so generation must not trim them.
+     */
+    const val FOUR_DIGIT_PASSWORD_LENGTH: Int = 4
+    const val FOUR_DIGIT_PASSWORD_POOL: String = "0123456789"
+
     // Card-type option labels (stored in saved UI state; keep stable).
     const val UM_CARD_TYPE_EMPTY: String = "كلمة سر فارغة"
     const val UM_CARD_TYPE_SAME_AS_USERNAME: String = "اسم المستخدم = كلمة السر"
     const val UM_CARD_TYPE_SEPARATE: String = "كلمة سر عشوائية منفصلة"
     const val UM_CARD_TYPE_COMBINED: String = "أرقام وحروف مدمجة"
+    const val UM_CARD_TYPE_FOUR_DIGIT: String = "رقم عشوائي من 4 أرقام"
 
     enum class Level { CRITICAL, WEAK, OK }
 
@@ -60,7 +85,10 @@ object CredentialStrength {
         val totalBits: Double,
         val sequential: Boolean,
         val passwordEqualsUsername: Boolean,
-        val coreLength: Int
+        val coreLength: Int,
+        /** Password is intentionally empty: it contributes 0 bits and the
+         *  username alone is the secret, so creation always confirms. */
+        val emptyPassword: Boolean = false
     ) {
         val level: Level
             get() = when {
@@ -70,7 +98,7 @@ object CredentialStrength {
             }
 
         val requiresConfirmation: Boolean
-            get() = totalBits < MIN_RECOMMENDED_BITS
+            get() = emptyPassword || totalBits < MIN_RECOMMENDED_BITS
 
         /**
          * Arabic warning naming the concrete risk, or null when the
@@ -81,6 +109,11 @@ object CredentialStrength {
             val bits = String.format(Locale.US, "%.1f", totalBits)
             val recommended = String.format(Locale.US, "%.0f", MIN_RECOMMENDED_BITS)
             return when {
+                emptyPassword ->
+                    "كلمة المرور فارغة (0 بت من كلمة المرور): اسم المستخدم وحده هو " +
+                        "السر (~$bits بت، والموصى به $recommended بت على الأقل)، " +
+                        "وسيُطبع الكرت باسم المستخدم فقط مع «$EMPTY_PASSWORD_DISPLAY». " +
+                        "من يعرف أو يخمّن اسم المستخدم يدخل بلا كلمة مرور."
                 sequential && passwordEqualsUsername ->
                     "الأسماء تسلسلية وكلمة السر تساوي اسم المستخدم: الإنتروبيا صفر. " +
                         "أي شخص يعرف كرتاً واحداً (أو الافتراضيات) يستطيع تخمين كل كروت " +
@@ -117,6 +150,8 @@ object CredentialStrength {
         when (cardType) {
             UM_CARD_TYPE_SEPARATE, UM_CARD_TYPE_COMBINED ->
                 ALPHANUMERIC_POOL.filter { it !in excludedChars }
+            UM_CARD_TYPE_FOUR_DIGIT ->
+                FOUR_DIGIT_PASSWORD_POOL.filter { it !in excludedChars }
             else -> ""
         }
 
@@ -124,8 +159,51 @@ object CredentialStrength {
     fun umPasswordLength(cardType: String): Int = when (cardType) {
         UM_CARD_TYPE_SEPARATE -> SEPARATE_PASSWORD_LENGTH
         UM_CARD_TYPE_COMBINED -> COMBINED_PASSWORD_LENGTH
+        UM_CARD_TYPE_FOUR_DIGIT -> FOUR_DIGIT_PASSWORD_LENGTH
         else -> 0
     }
+
+    /** Exclusion set after the one-tap "exclude look-alikes" action. */
+    fun withSimilarExcluded(current: Set<Char>): Set<Char> =
+        current + SIMILAR_CHARS.toSet()
+
+    /** True when [excludedChars] already covers every look-alike. */
+    fun similarExcluded(excludedChars: Set<Char>): Boolean =
+        SIMILAR_CHARS.all { it in excludedChars }
+
+    /**
+     * User Manager name-shape rule: total length in
+     * [UM_MIN_NAME_LENGTH]..[UM_MAX_NAME_LENGTH] with a random core of at
+     * least [UM_MIN_CORE_LENGTH] after prefix/suffix.
+     */
+    fun isValidUmNameShape(totalLength: Int, prefixLength: Int, suffixLength: Int): Boolean =
+        totalLength in UM_MIN_NAME_LENGTH..UM_MAX_NAME_LENGTH &&
+            prefixLength >= 0 && suffixLength >= 0 &&
+            totalLength - prefixLength - suffixLength >= UM_MIN_CORE_LENGTH
+
+    /**
+     * True when [poolSize]^coreLength minus the already-used codes in the
+     * same shape still leaves room for [count] new unique usernames.
+     */
+    fun hasEnoughUmCombinations(
+        poolSize: Int,
+        coreLength: Int,
+        alreadyUsed: Int,
+        count: Int
+    ): Boolean {
+        if (poolSize <= 0 || coreLength <= 0 || count <= 0) return false
+        var combinations = 1.0
+        repeat(coreLength) { combinations *= poolSize }
+        return combinations - alreadyUsed >= count.toDouble()
+    }
+
+    /**
+     * What print/export shows in the password slot: the real password, or
+     * [EMPTY_PASSWORD_DISPLAY] — never the username, which would hand the
+     * customer a credential that does not log in.
+     */
+    fun displayPassword(password: String): String =
+        password.ifEmpty { EMPTY_PASSWORD_DISPLAY }
 
     /**
      * Strength of a User Manager batch configuration. [totalLength] includes
@@ -151,7 +229,8 @@ object CredentialStrength {
             totalBits = usernameBits + passwordBits,
             sequential = false,
             passwordEqualsUsername = cardType == UM_CARD_TYPE_SAME_AS_USERNAME,
-            coreLength = coreLength
+            coreLength = coreLength,
+            emptyPassword = cardType == UM_CARD_TYPE_EMPTY
         )
     }
 

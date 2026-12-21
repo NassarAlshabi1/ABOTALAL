@@ -223,4 +223,104 @@ class CredentialStrengthTest {
         assertEquals("", CredentialStrength.resolveBatchPrintTemplate("", ""))
         assertEquals("", CredentialStrength.resolveBatchPrintTemplate(null, null))
     }
+
+    @Test
+    fun `empty password is zero bits and always confirms`() {
+        // Even with a long username, the password contributes 0 bits and
+        // creation must confirm; the warning names that explicitly.
+        val strongName = CredentialStrength.assessUm(
+            pattern = "احرف وارقام",
+            totalLength = 12,
+            prefixLength = 0,
+            suffixLength = 0,
+            cardType = CredentialStrength.UM_CARD_TYPE_EMPTY
+        )
+        assertEquals(0.0, strongName.passwordBits, 0.0)
+        assertTrue(strongName.emptyPassword)
+        assertTrue(strongName.requiresConfirmation)
+        val warning = strongName.warningAr()!!
+        assertTrue(warning.contains("0 بت"))
+        assertTrue(warning.contains(CredentialStrength.EMPTY_PASSWORD_DISPLAY))
+        // Print/export display: marker, never the username.
+        assertEquals("بدون كلمة مرور", CredentialStrength.displayPassword(""))
+        assertEquals("0123", CredentialStrength.displayPassword("0123"))
+    }
+
+    @Test
+    fun `four digit password mode strength and pool`() {
+        assertEquals(
+            4,
+            CredentialStrength.umPasswordLength(CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT)
+        )
+        assertEquals(
+            "0123456789",
+            CredentialStrength.umPasswordPool(CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT)
+        )
+        val assessment = CredentialStrength.assessUm(
+            pattern = "ارقام فقط",
+            totalLength = 4,
+            prefixLength = 0,
+            suffixLength = 0,
+            cardType = CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT
+        )
+        // 4-digit name (13.29) + 4-digit password (13.29), still weak.
+        assertEquals(13.288, assessment.passwordBits, 0.001)
+        assertEquals(26.575, assessment.totalBits, 0.001)
+        assertTrue(assessment.requiresConfirmation)
+        // Excluding look-alikes shrinks the digit pool to 8 (0 and 1 gone).
+        assertEquals(
+            "23456789",
+            CredentialStrength.umPasswordPool(
+                CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT,
+                CredentialStrength.SIMILAR_CHARS.toSet()
+            )
+        )
+    }
+
+    @Test
+    fun `user manager name length four to thirty with core at least two`() {
+        assertEquals(4, CredentialStrength.UM_MIN_NAME_LENGTH)
+        assertEquals(30, CredentialStrength.UM_MAX_NAME_LENGTH)
+        assertEquals(2, CredentialStrength.UM_MIN_CORE_LENGTH)
+        assertTrue(CredentialStrength.isValidUmNameShape(4, 0, 0))
+        assertTrue(CredentialStrength.isValidUmNameShape(30, 0, 0))
+        assertTrue(CredentialStrength.isValidUmNameShape(4, 1, 1)) // core 2
+        assertFalse(CredentialStrength.isValidUmNameShape(3, 0, 0))
+        assertFalse(CredentialStrength.isValidUmNameShape(31, 0, 0))
+        assertFalse(CredentialStrength.isValidUmNameShape(4, 2, 1)) // core 1
+        assertFalse(CredentialStrength.isValidUmNameShape(4, 4, 0)) // core 0
+        // A 4-char name is allowed but weak: confirmation still applies.
+        val short = CredentialStrength.assessUm(
+            pattern = "ارقام فقط",
+            totalLength = 4,
+            prefixLength = 0,
+            suffixLength = 0,
+            cardType = CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME
+        )
+        assertTrue(short.requiresConfirmation)
+    }
+
+    @Test
+    fun `combination sufficiency accounts for already used codes`() {
+        // 10^2 = 100 codes; 90 used leaves exactly 10.
+        assertTrue(CredentialStrength.hasEnoughUmCombinations(10, 2, 90, 10))
+        assertFalse(CredentialStrength.hasEnoughUmCombinations(10, 2, 90, 11))
+        assertFalse(CredentialStrength.hasEnoughUmCombinations(10, 2, 100, 1))
+        assertFalse(CredentialStrength.hasEnoughUmCombinations(0, 2, 0, 1))
+        assertTrue(CredentialStrength.hasEnoughUmCombinations(32, 9, 0, 5000))
+    }
+
+    @Test
+    fun `similar exclusion covers zero O one I l in one set`() {
+        assertEquals("0O1Il", CredentialStrength.SIMILAR_CHARS)
+        val excluded = CredentialStrength.withSimilarExcluded(setOf('x'))
+        assertTrue(CredentialStrength.similarExcluded(excluded))
+        assertTrue('x' in excluded)
+        assertFalse(CredentialStrength.similarExcluded(setOf('0', 'O')))
+        // Pools actually lose the look-alikes.
+        val digits = CredentialStrength.umUsernamePool("ارقام فقط", excluded)
+        assertEquals("23456789", digits)
+        val lower = CredentialStrength.umUsernamePool("احرف صغيرة فقط", excluded)
+        assertFalse(lower.any { it in CredentialStrength.SIMILAR_CHARS })
+    }
 }

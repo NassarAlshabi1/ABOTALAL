@@ -27,8 +27,14 @@ data class JournalCard(
     val status: JournalCardStatus = JournalCardStatus.PENDING,
     val error: String = ""
 ) {
+    // An intentionally empty password is a real credential shape (User
+    // Manager card that logs in with the username only); it prints as
+    // «بدون كلمة مرور». What must never print is an uncreated/unlinked
+    // card, or one with no username/profile. A whitespace-only password
+    // is neither empty nor usable, so it stays unprintable.
     val printable: Boolean get() = status == JournalCardStatus.PROFILE_LINKED &&
-        username.isNotBlank() && password.isNotBlank() && profile.isNotBlank()
+        username.isNotBlank() && profile.isNotBlank() &&
+        (password.isEmpty() || password.isNotBlank())
     // Never let a card password reach a log via toString().
     override fun toString(): String =
         "JournalCard(username=$username, password=***, profile=$profile, status=$status, error=$error)"

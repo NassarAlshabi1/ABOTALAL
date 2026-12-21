@@ -45,12 +45,12 @@ import com.example.data.model.UserManagerUser
 import com.example.ui.screens.GeneratedBatchRecord
 import java.io.File
 import java.io.FileOutputStream
-import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.example.core.telemetry.OperationTelemetry
+import com.example.domain.cards.CredentialStrength
 import com.example.domain.cards.VoucherPrintPolicy
 
 object CardPrintAndExportHelper {
@@ -1555,43 +1555,95 @@ object CardPrintAndExportHelper {
         }
     }
 
+    /** Header + one row per card, shared by the XLSX and CSV exports. An
+     *  empty password exports as «بدون كلمة مرور», never as the username
+     *  and never as a blank cell a reader could mistake for missing data. */
+    private fun batchExportRows(
+        batch: GeneratedBatchRecord,
+        users: List<UserManagerUser>,
+        posName: String
+    ): List<List<String>> = buildList {
+        add(
+            listOf(
+                "م", "اسم المستخدم", "كلمة المرور", "الباقة", "السعر",
+                "نقطة البيع", "تاريخ التوليد", "الدفعة", "الحالة"
+            )
+        )
+        users.forEachIndexed { index, user ->
+            add(
+                listOf(
+                    (index + 1).toString(),
+                    user.username,
+                    CredentialStrength.displayPassword(user.password),
+                    user.profile.ifEmpty { batch.profileName },
+                    batch.pricePerCard.toString(),
+                    posName,
+                    batch.date,
+                    batch.batchId,
+                    if (user.active) "نشط" else "غير نشط"
+                )
+            )
+        }
+    }
+
     /**
-     * Export to CSV/Excel with UTF-8 BOM
+     * Real Excel export: an `.xlsx` workbook written by [SpreadsheetExport]
+     * (zip/XML, no library). All cells are text, so leading zeros in
+     * 4-digit passwords survive and formula-looking values cannot execute.
+     */
+    fun exportBatchToXlsx(
+        context: Context,
+        batch: GeneratedBatchRecord,
+        users: List<UserManagerUser>,
+        posName: String = "المركز الرئيسي"
+    ): File? = exportBatchSpreadsheet(
+        context, batch, users, posName,
+        extension = "xlsx",
+        mimeType = SpreadsheetExport.XLSX_MIME_TYPE,
+        chooserTitle = "مشاركة أو فتح في Excel",
+        successLabel = "Excel"
+    ) { rows -> SpreadsheetExport.xlsx(rows) }
+
+    /**
+     * CSV export (UTF-8 BOM for Arabic headers). Kept as its own option
+     * next to the real XLSX export; the historical name stays so existing
+     * callers keep compiling, but the file/messages now say CSV honestly.
      */
     fun exportBatchToExcel(
         context: Context,
         batch: GeneratedBatchRecord,
         users: List<UserManagerUser>,
         posName: String = "المركز الرئيسي"
+    ): File? = exportBatchSpreadsheet(
+        context, batch, users, posName,
+        extension = "csv",
+        mimeType = "text/csv",
+        chooserTitle = "مشاركة أو فتح ملف CSV",
+        successLabel = "CSV"
+    ) { rows -> SpreadsheetExport.csv(rows).toByteArray(StandardCharsets.UTF_8) }
+
+    private fun exportBatchSpreadsheet(
+        context: Context,
+        batch: GeneratedBatchRecord,
+        users: List<UserManagerUser>,
+        posName: String,
+        extension: String,
+        mimeType: String,
+        chooserTitle: String,
+        successLabel: String,
+        encode: (List<List<String>>) -> ByteArray
     ): File? {
         try {
             if (users.isEmpty()) {
                 AppFeedback.info("لا توجد كروت فعلية للتصدير", long = true)
                 return null
             }
-            val fileName = "NetCraft_TK_${batch.batchId}_${System.currentTimeMillis()}.csv"
+            val fileName = "NetCraft_TK_${batch.batchId}_${System.currentTimeMillis()}.$extension"
             val exportDir = File(context.cacheDir, "exports")
             if (!exportDir.exists()) exportDir.mkdirs()
             val file = File(exportDir, fileName)
-
             FileOutputStream(file).use { fos ->
-                fos.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-                OutputStreamWriter(fos, StandardCharsets.UTF_8).use { writer ->
-                    writer.write("م,اسم المستخدم,كلمة المرور,الباقة,السعر,نقطة البيع,تاريخ التوليد,الدفعة,الحالة\n")
-                    users.forEachIndexed { index, user ->
-                        val num = index + 1
-                        val uName = sanitizeCsv(user.username)
-                        val uPass = sanitizeCsv(user.password)
-                        val uProf = sanitizeCsv(user.profile.ifEmpty { batch.profileName })
-                        val uPrice = batch.pricePerCard
-                        val uPos = sanitizeCsv(posName)
-                        val uDate = sanitizeCsv(batch.date)
-                        val uBatch = sanitizeCsv(batch.batchId)
-                        val uStatus = if (user.active) "نشط" else "غير نشط"
-                        writer.write("$num,$uName,$uPass,$uProf,$uPrice,$uPos,$uDate,$uBatch,$uStatus\n")
-                    }
-                    writer.flush()
-                }
+                fos.write(encode(batchExportRows(batch, users, posName)))
             }
 
             val uri: Uri = FileProvider.getUriForFile(
@@ -1601,42 +1653,24 @@ object CardPrintAndExportHelper {
             )
 
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/csv"
+                type = mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_SUBJECT, "تصدير دفعة كروت: ${batch.batchId}")
-                putExtra(Intent.EXTRA_TEXT, "ملف إكسل لكروت الدفعة ${batch.batchId} - نظام NetCraft (${users.size} كرت)")
+                putExtra(Intent.EXTRA_TEXT, "ملف $successLabel لكروت الدفعة ${batch.batchId} - نظام NetCraft (${users.size} كرت)")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
-            val chooser = Intent.createChooser(shareIntent, "مشاركة أو فتح في Excel")
+            val chooser = Intent.createChooser(shareIntent, chooserTitle)
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
 
-            AppFeedback.success("تم تصدير ${users.size} كرت إلى Excel بنجاح!", long = true)
+            AppFeedback.success("تم تصدير ${users.size} كرت إلى $successLabel بنجاح!", long = true)
             return file
         } catch (e: Exception) {
             OperationTelemetry.record(event = OperationTelemetry.Event.EXPORT_RESULT, operation = OperationTelemetry.Operation.EXPORT, outcome = OperationTelemetry.Outcome.FAILURE, errorClass = OperationTelemetry.classify(e))
             AppFeedback.error("تعذر تصدير الملف.")
             return null
         }
-    }
-
-    private fun sanitizeCsv(input: String): String {
-        var res = input
-        // Neutralize spreadsheet formula injection: a cell starting with =, +, -, @
-        // (or tab/CR) is interpreted as a formula by Excel/LibreOffice/Sheets when the
-        // CSV is opened, letting a hotspot/user-manager username or comment the admin
-        // imported from elsewhere execute arbitrary formulas (e.g. DDE commands) on
-        // whoever opens the exported file. Prefixing with an apostrophe forces plain
-        // text in every major spreadsheet app without changing the visible value.
-        if (res.isNotEmpty() && res[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
-            res = "'$res"
-        }
-        res = res.replace("\"", "\"\"")
-        if (res.contains(",") || res.contains("\n") || res.contains("\r") || res.contains("\"")) {
-            res = "\"$res\""
-        }
-        return res
     }
 
     /**
@@ -1979,7 +2013,7 @@ object CardPrintAndExportHelper {
         // username, which would hand the customer a credential that does
         // not log in (User=Pass cards carry password == username already).
         if (config.passwordConfig.visible) {
-            val pText = if (user.password.isNotEmpty()) user.password else "بدون كلمة سر"
+            val pText = CredentialStrength.displayPassword(user.password)
             drawTextItem(config.passwordConfig, pText)
         }
 

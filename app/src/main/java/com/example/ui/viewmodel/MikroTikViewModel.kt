@@ -72,7 +72,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Parallel card-creation sessions (1..8, default 4). Each session is a
+     * Parallel card-creation sessions (1..8, default 2). Each session is a
      * full RouterOS API login in addition to the main session; small
      * routers may not benefit beyond a few, so the default stays
      * conservative and the operator tunes it against their own hardware.
