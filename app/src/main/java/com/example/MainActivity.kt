@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -38,6 +39,12 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.components.AppExitConfirmationDialog
 import com.example.ui.components.AppFeedbackHost
+import com.example.i18n.MkStrings
+import com.example.ui.screens.ops.AccountingScreen
+import com.example.ui.screens.ops.ActivesScreen
+import com.example.ui.screens.ops.ExpensesScreen
+import com.example.ui.screens.ops.ProfileScreen
+import com.example.ui.screens.ops.SettingsScreen
 import com.example.ui.screens.*
 import com.example.ui.screens.designs.DesignsScreen
 import com.example.ui.theme.CairoFontFamily
@@ -98,7 +105,11 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
     // 0 = الرئيسية, 1 = الهوتسبوت, 2 = السجل, 3 = الشبكة, 4 = اليوزرمانجر,
     // 5 = التصاميم, 6 = الأدوات, 7 = الكلاود
+    // 8-12 = شاشات منقولة من استخراج MKCards v2.0.1:
+    // 8 = الاكتف والهوتسبوت, 9 = الحسابات المالية, 10 = المصروفات,
+    // 11 = الملف الشخصي, 12 = الاعدادات والصيانة
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
+    var showMoreSheet by rememberSaveable { mutableStateOf(false) }
 
     // Dialogs for Header Actions
     var showPowerDialog by remember { mutableStateOf(false) }
@@ -481,6 +492,29 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+
+                                // 6. المزيد — الشاشات المنقولة من استخراج MKCards
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { showMoreSheet = true }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MoreHoriz,
+                                        contentDescription = "المزيد",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = "المزيد",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -537,8 +571,61 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                             viewModel = viewModel,
                             onBack = { currentTab = 0 }
                         )
+                        8 -> ActivesScreen(onBack = { currentTab = 0 })
+                        9 -> AccountingScreen(onBack = { currentTab = 0 })
+                        10 -> ExpensesScreen(onBack = { currentTab = 0 })
+                        11 -> ProfileScreen(
+                            viewModel = viewModel,
+                            onBack = { currentTab = 0 },
+                            onCloseApp = { showExitAppDialog = true }
+                        )
+                        12 -> SettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { currentTab = 0 }
+                        )
                     }
                 }
+            }
+        }
+    }
+
+    // نافذة «المزيد»: الشاشات المنقولة من استخراج MKCards v2.0.1
+    if (showMoreSheet) {
+        ModalBottomSheet(onDismissRequest = { showMoreSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp)
+            ) {
+                Text(
+                    text = "شاشات إضافية",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                MoreSheetItem(
+                    icon = Icons.Outlined.WifiTethering,
+                    label = MkStrings.navActivesHotspot
+                ) { currentTab = 8; showMoreSheet = false }
+                MoreSheetItem(
+                    icon = Icons.Outlined.AccountBalanceWallet,
+                    label = MkStrings.navAccounting
+                ) { currentTab = 9; showMoreSheet = false }
+                MoreSheetItem(
+                    icon = Icons.Outlined.ReceiptLong,
+                    label = MkStrings.navExpenses
+                ) { currentTab = 10; showMoreSheet = false }
+                MoreSheetItem(
+                    icon = Icons.Outlined.Person,
+                    label = MkStrings.navProfile
+                ) { currentTab = 11; showMoreSheet = false }
+                MoreSheetItem(
+                    icon = Icons.Outlined.Settings,
+                    label = MkStrings.navSettingsMaintenance
+                ) { currentTab = 12; showMoreSheet = false }
             }
         }
     }
@@ -666,6 +753,38 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
             }
+        )
+    }
+}
+
+/** عنصر قائمة نافذة «المزيد» للشاشات المنقولة من استخراج MKCards */
+@Composable
+private fun MoreSheetItem(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = label,
+            fontFamily = CairoFontFamily,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
