@@ -55,6 +55,7 @@ import com.example.domain.cards.ParallelCard
 import com.example.domain.cards.ParallelCardStatus
 import com.example.domain.cards.ParallelVoucherEngine
 
+/**
  * Single-flight connect guard + session generation.
  *
  * One connect attempt may be in flight at a time; publishing it makes its

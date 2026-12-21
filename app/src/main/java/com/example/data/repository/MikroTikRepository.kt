@@ -57,7 +57,6 @@ import com.example.domain.cards.ParallelCardStatus
 import com.example.domain.cards.ParallelVoucherEngine
 
 
-/**
 class MikroTikRepository(
     private val context: Context,
     private val activityLogDao: ActivityLogDao,
