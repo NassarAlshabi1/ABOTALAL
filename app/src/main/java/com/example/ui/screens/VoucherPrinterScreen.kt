@@ -75,6 +75,7 @@ import com.example.util.VoucherPrintPolicy
 import com.example.util.VoucherHtmlWebViews
 import com.example.util.VoucherRenderer
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.ui.theme.Brand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -751,7 +752,7 @@ fun VoucherPrinterScreen(
                         pendingWeakConfirmation = null
                         startSend(confirmedWeak = true)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB45309))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.warning)
                 ) {
                     Text("إنشاء رغم ذلك", fontWeight = FontWeight.Bold)
                 }
@@ -795,7 +796,7 @@ fun VoucherPrinterScreen(
                                     .background(Color(0xFFE2F1FF), RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.Print, contentDescription = null, tint = Color(0xFF0061A4), modifier = Modifier.size(24.dp))
+                                Icon(Icons.Filled.Print, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(24.dp))
                             }
                             Text(
                                 text = "ستوديو طباعة الكروت الاحترافي",
@@ -829,7 +830,7 @@ fun VoucherPrinterScreen(
                     onClick = { selectedMode = VoucherMode.HOTSPOT },
                     enabled = !controlsLocked,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (selectedMode == VoucherMode.HOTSPOT) Color(0xFF0061A4) else Color.Transparent,
+                        containerColor = if (selectedMode == VoucherMode.HOTSPOT) Brand.accent else Color.Transparent,
                         contentColor = if (selectedMode == VoucherMode.HOTSPOT) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     shape = RoundedCornerShape(10.dp),
@@ -844,7 +845,7 @@ fun VoucherPrinterScreen(
                     onClick = { selectedMode = VoucherMode.USER_MANAGER },
                     enabled = !controlsLocked,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (selectedMode == VoucherMode.USER_MANAGER) Color(0xFF0061A4) else Color.Transparent,
+                        containerColor = if (selectedMode == VoucherMode.USER_MANAGER) Brand.accent else Color.Transparent,
                         contentColor = if (selectedMode == VoucherMode.USER_MANAGER) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     shape = RoundedCornerShape(10.dp),
@@ -901,7 +902,7 @@ fun VoucherPrinterScreen(
                                             .background(if (isSelected) Color(0xFFE2F1FF) else Color(0xFFF1F3F5))
                                             .border(
                                                 1.dp,
-                                                if (isSelected) Color(0xFF0061A4) else Color(0xFFD2D5D8),
+                                                if (isSelected) Brand.accent else Color(0xFFD2D5D8),
                                                 RoundedCornerShape(12.dp)
                                             )
                                             .clickable(enabled = !controlsLocked) { selectedProfile = profileName }
@@ -910,7 +911,7 @@ fun VoucherPrinterScreen(
                                         Text(
                                             text = profileName,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (isSelected) Brand.accent else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -1033,7 +1034,7 @@ fun VoucherPrinterScreen(
                             checked = matchPasswordWithUsername,
                             onCheckedChange = { matchPasswordWithUsername = it },
                             enabled = !controlsLocked,
-                            colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF10B981))
+                            colors = SwitchDefaults.colors(checkedTrackColor = Brand.success)
                         )
                     }
 
@@ -1071,9 +1072,9 @@ fun VoucherPrinterScreen(
                                 (credentialAssessment.warningAr()?.let { " $it" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (credentialAssessment.requiresConfirmation) {
-                                Color(0xFF92400E)
+                                Brand.onWarningContainer
                             } else {
-                                Color(0xFF166534)
+                                Brand.onSuccessContainer
                             },
                             modifier = Modifier.padding(12.dp)
                         )
@@ -1092,7 +1093,7 @@ fun VoucherPrinterScreen(
                             checked = false,
                             onCheckedChange = null,
                             enabled = false,
-                            colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF10B981))
+                            colors = SwitchDefaults.colors(checkedTrackColor = Brand.success)
                         )
                     }
                 }
@@ -1144,7 +1145,7 @@ fun VoucherPrinterScreen(
                         PresetDesignItem(
                             title = "الناصع الأبيض",
                             isSelected = designTheme == CardDesignTheme.MINIMAL_WHITE,
-                            brush = Brush.linearGradient(listOf(Color(0xFFE2E8F0), Color(0xFFF8FAFC))),
+                            brush = Brush.linearGradient(listOf(Brand.border, Brand.surfaceSubtle)),
                             enabled = !controlsLocked,
                             onClick = { designTheme = CardDesignTheme.MINIMAL_WHITE }
                         )
@@ -1163,13 +1164,13 @@ fun VoucherPrinterScreen(
                             )
                         },
                         enabled = !importingBg && !controlsLocked,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2F1FF), contentColor = Color(0xFF0061A4)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2F1FF), contentColor = Brand.accent),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (importingBg) {
                             CircularProgressIndicator(
-                                color = Color(0xFF0061A4), modifier = Modifier.size(20.dp), strokeWidth = 2.dp
+                                color = Brand.accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("جاري معالجة الصورة وحفظها...", fontWeight = FontWeight.Bold)
@@ -1192,7 +1193,7 @@ fun VoucherPrinterScreen(
                             text = "صورة الخلفية محفوظة في تخزين التطبيق الدائم وتبقى بعد إغلاقه، " +
                                 "وتظهر في المعاينة وPDF والطباعة. تُزال بيانات EXIF/الموقع عند الاستيراد.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF10B981)
+                            color = Brand.success
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -1387,7 +1388,7 @@ fun VoucherPrinterScreen(
                                         .background(c, CircleShape)
                                         .border(
                                             2.dp,
-                                            if (textDesignColor == c) Color(0xFF0061A4) else Color.Transparent,
+                                            if (textDesignColor == c) Brand.accent else Color.Transparent,
                                             CircleShape
                                         )
                                         .clickable(enabled = !controlsLocked) { textDesignColor = c }
@@ -1427,7 +1428,7 @@ fun VoucherPrinterScreen(
                                         enabled = !controlsLocked,
                                         shape = RoundedCornerShape(8.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (columnsCount == cols) Color(0xFF0061A4) else Color(0xFFE2E8F0),
+                                            containerColor = if (columnsCount == cols) Brand.accent else Brand.border,
                                             contentColor = if (columnsCount == cols) Color.White else Color.Black
                                         ),
                                         contentPadding = PaddingValues(0.dp),
@@ -1467,7 +1468,7 @@ fun VoucherPrinterScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Filled.Info, contentDescription = null, tint = Color(0xFF0061A4))
+                        Icon(Icons.Filled.Info, contentDescription = null, tint = Brand.accent)
                         Text(
                             text = "تحليل كروكي: سوف يتم توليد ${sentSnapshot?.quantity ?: qtyToGenerate} بطاقة موزعة على $requiredPages صفحة طباعة (بمعدل $effectiveLimitPerPage كرت بالصفحة بتنسيق $effectiveColumns أعمدة متناسقة).",
                             style = MaterialTheme.typography.bodySmall,
@@ -1535,7 +1536,7 @@ fun VoucherPrinterScreen(
                 Button(
                     onClick = { startSend(confirmedWeak = false) },
                     enabled = !controlsLocked && generatedVouchersList.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981), contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.success, contentColor = Color.White),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1577,9 +1578,9 @@ fun VoucherPrinterScreen(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (voucherRenderer == VoucherRenderer.HTML) {
-                                    Color(0xFF0061A4)
+                                    Brand.accent
                                 } else {
-                                    Color(0xFFE2E8F0)
+                                    Brand.border
                                 },
                                 contentColor = if (voucherRenderer == VoucherRenderer.HTML) {
                                     Color.White
@@ -1600,9 +1601,9 @@ fun VoucherPrinterScreen(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (voucherRenderer == VoucherRenderer.CANVAS) {
-                                    Color(0xFF0061A4)
+                                    Brand.accent
                                 } else {
-                                    Color(0xFFE2E8F0)
+                                    Brand.border
                                 },
                                 contentColor = if (voucherRenderer == VoucherRenderer.CANVAS) {
                                     Color.White
@@ -1697,7 +1698,7 @@ fun VoucherPrinterScreen(
                         }
                     },
                     enabled = generatedVouchersList.isNotEmpty() && pushedToRouter && !isGeneratingAndAdding,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4), contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.accent, contentColor = Color.White),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1901,7 +1902,7 @@ fun VoucherPrinterScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.Visibility, contentDescription = null, tint = Color(0xFF0061A4))
+                            Icon(Icons.Filled.Visibility, contentDescription = null, tint = Brand.accent)
                             Text(
                                 text = "٤. معاينة صفحات الطباعة المتكاملة",
                                 fontWeight = FontWeight.Bold,
@@ -1919,7 +1920,7 @@ fun VoucherPrinterScreen(
                                 "معاينة حية ذكية للطباعة",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0061A4)
+                                color = Brand.accent
                             )
                         }
                     }
@@ -1930,7 +1931,7 @@ fun VoucherPrinterScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    HorizontalDivider(color = Color(0xFFE2E8F0))
+                    HorizontalDivider(color = Brand.border)
 
                     if (generatedVouchersList.isEmpty()) {
                         Box(
@@ -2011,7 +2012,7 @@ fun VoucherPrinterScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .border(1.dp, Color(0xFFDDE3EA), RoundedCornerShape(16.dp))
-                                        .background(Color(0xFFF8FAFC))
+                                        .background(Brand.surfaceSubtle)
                                         .padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
@@ -2024,7 +2025,7 @@ fun VoucherPrinterScreen(
                                             text = "صفحة الطباعة المعاينة رقم ${p + 1} من ${pages.size}",
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = Color(0xFF0061A4)
+                                            color = Brand.accent
                                         )
                                         Text(
                                             text = "(${pageVouchers.size} كرت بالصفحة)",

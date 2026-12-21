@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.Brand
 import kotlinx.coroutines.delay
 
 @Composable
@@ -52,7 +53,7 @@ fun SplashScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF0C5A60), // Deep Teal
+                            Brand.primary, // Deep Teal
                             Color(0xFF083C40),
                             Color(0xFF041E20)
                         )
@@ -99,7 +100,7 @@ fun SplashScreen(
                             // Status badge: جارٍ التنفيذ...
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
-                                color = Color(0xFF0C5A60).copy(alpha = 0.5f)
+                                color = Brand.primary.copy(alpha = 0.5f)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -110,7 +111,7 @@ fun SplashScreen(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFF10B981))
+                                            .background(Brand.success)
                                     )
                                     Text(
                                         text = "نظام مايكروتيك",
@@ -131,7 +132,7 @@ fun SplashScreen(
                             shadowElevation = 12.dp,
                             modifier = Modifier
                                 .size(120.dp)
-                                .shadow(16.dp, RoundedCornerShape(26.dp), ambientColor = Color(0xFF38BDF8), spotColor = Color(0xFF0C5A60))
+                                .shadow(16.dp, RoundedCornerShape(26.dp), ambientColor = Color(0xFF38BDF8), spotColor = Brand.primary)
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -223,7 +224,7 @@ fun SplashScreen(
                                             .fillMaxHeight()
                                             .background(
                                                 Brush.horizontalGradient(
-                                                    listOf(Color(0xFF06B6D4), Color(0xFF10B981))
+                                                    listOf(Color(0xFF06B6D4), Brand.success)
                                                 )
                                             )
                                     )
@@ -283,7 +284,7 @@ fun SplashScreen(
                             )
                             Text(
                                 text = "هاتف التواصل: 773114243",
-                                color = Color(0xFFE2E8F0),
+                                color = Brand.border,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.5.sp

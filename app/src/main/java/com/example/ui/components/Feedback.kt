@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.netCraftColors
+import com.example.ui.theme.Brand
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 
@@ -138,10 +139,10 @@ private fun FeedbackType.icon(): ImageVector = when (this) {
 }
 
 private fun FeedbackType.color(): Color = when (this) {
-    FeedbackType.SUCCESS -> Color(0xFF10B981)
-    FeedbackType.ERROR -> Color(0xFFEF4444)
-    FeedbackType.WARNING -> Color(0xFFF59E0B)
-    FeedbackType.INFO -> Color(0xFF0284C7)
+    FeedbackType.SUCCESS -> Brand.success
+    FeedbackType.ERROR -> Brand.error
+    FeedbackType.WARNING -> Brand.warning
+    FeedbackType.INFO -> Brand.accent
 }
 
 @Composable

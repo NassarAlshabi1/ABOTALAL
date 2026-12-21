@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.Brand
 
 @Composable
 fun AppExitConfirmationDialog(
@@ -89,14 +90,14 @@ fun AppExitConfirmationDialog(
                             .offset(x = (-2).dp, y = (-2).dp)
                             .size(20.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFFEF3C7))
+                            .background(Brand.warningContainer)
                             .border(1.5.dp, Color.White, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.WarningAmber,
                             contentDescription = null,
-                            tint = Color(0xFFD97706),
+                            tint = Brand.warning,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -110,7 +111,7 @@ fun AppExitConfirmationDialog(
                     fontFamily = CairoFontFamily,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A)
+                    color = Brand.textPrimary
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -120,7 +121,7 @@ fun AppExitConfirmationDialog(
                     text = ".سيتم إغلاق التطبيق بعد إنهاء الجلسة الحالية",
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp,
-                    color = Color(0xFF64748B),
+                    color = Brand.textMuted,
                     textAlign = TextAlign.Center
                 )
 
@@ -143,7 +144,7 @@ fun AppExitConfirmationDialog(
                         Icon(
                             imageVector = Icons.Outlined.WarningAmber,
                             contentDescription = null,
-                            tint = Color(0xFF0284C7),
+                            tint = Brand.accent,
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
@@ -151,7 +152,7 @@ fun AppExitConfirmationDialog(
                             fontFamily = CairoFontFamily,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0369A1)
+                            color = Brand.info
                         )
                     }
                 }
@@ -161,8 +162,8 @@ fun AppExitConfirmationDialog(
                 // Box 2: Info Guidance Box
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    color = Brand.surfaceSubtle,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Brand.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -175,14 +176,14 @@ fun AppExitConfirmationDialog(
                         Icon(
                             imageVector = Icons.Outlined.Info,
                             contentDescription = null,
-                            tint = Color(0xFF64748B),
+                            tint = Brand.textMuted,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = ".تأكد من اكتمال عملك الحالي قبل إغلاق التطبيق",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Color(0xFF475569)
+                            color = Brand.textSecondary
                         )
                     }
                 }
@@ -205,7 +206,7 @@ fun AppExitConfirmationDialog(
                             fontFamily = CairoFontFamily,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0C5A60)
+                            color = Brand.primary
                         )
                     }
 
@@ -215,7 +216,7 @@ fun AppExitConfirmationDialog(
                             onDismiss()
                             (context as? Activity)?.finishAffinity()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
                         shape = RoundedCornerShape(24.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1.3f)

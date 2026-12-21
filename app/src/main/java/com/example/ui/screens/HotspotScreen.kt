@@ -40,6 +40,7 @@ import com.example.ui.components.RefreshableListContainer
 import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.ui.theme.Brand
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,9 +97,9 @@ fun HotspotScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(
-                                        Color(0xFF063B40),
-                                        Color(0xFF0C5A60),
-                                        Color(0xFF0284C7)
+                                        Brand.primaryDark,
+                                        Brand.primary,
+                                        Brand.accent
                                     )
                                 )
                             )
@@ -485,7 +486,7 @@ fun ActiveUserItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(modifier = Modifier.size(10.dp).background(Color(0xFF10B981), CircleShape))
+                    Box(modifier = Modifier.size(10.dp).background(Brand.success, CircleShape))
                     Text(
                         text = active.user,
                         style = MaterialTheme.typography.titleLarge,
@@ -522,7 +523,7 @@ fun ActiveUserItemCard(
                     }
                     Column {
                         Text("مجموع الرفع", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-                        Text("$uploadedMb MB", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFF59E0B))
+                        Text("$uploadedMb MB", style = MaterialTheme.typography.bodyMedium, color = Brand.warning)
                     }
                 }
             }
@@ -661,7 +662,7 @@ fun HotspotUserItemCard(
                         Text(
                             text = if (user.disabled) "معطل" else "مفعل ومتاح",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (user.disabled) Color.Red else Color(0xFF10B981),
+                            color = if (user.disabled) Color.Red else Brand.success,
                             fontWeight = FontWeight.Bold
                         )
                     }

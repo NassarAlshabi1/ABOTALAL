@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.MaintenanceStateEntity
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.ui.theme.Brand
 
 private enum class WizardStepStatus { PENDING, RUNNING, DONE, FAILED }
 
@@ -102,7 +103,7 @@ fun UserManagerMaintenanceWizardScreen(
         userManagerUsers.count { it.isConfirmedExpired }
     }
 
-    val screenBg = if (isDarkMode) Color(0xFF0F172A) else Color(0xFF0B1220)
+    val screenBg = if (isDarkMode) Brand.textPrimary else Color(0xFF0B1220)
     val cardBg = if (isDarkMode) Color(0xFF1E293B) else Color(0xFF162032)
 
     val statuses = remember { mutableStateListOf(*Array(9) { WizardStepStatus.PENDING }) }
@@ -300,7 +301,7 @@ fun UserManagerMaintenanceWizardScreen(
             },
             containerColor = cardBg,
             titleContentColor = Color.White,
-            textContentColor = Color(0xFFCBD5E1)
+            textContentColor = Brand.borderStrong
         )
     }
 
@@ -338,7 +339,7 @@ fun UserManagerMaintenanceWizardScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF0C5A60), modifier = Modifier.size(36.dp)) {
+                            Surface(shape = RoundedCornerShape(10.dp), color = Brand.primary, modifier = Modifier.size(36.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(Icons.Filled.Build, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                 }
@@ -349,7 +350,7 @@ fun UserManagerMaintenanceWizardScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             "نفّذ كل خطوة يدوياً بالترتيب. أثناء تنفيذ أي خطوة سيتم تعطيل بقية الأزرار.",
-                            fontFamily = CairoFontFamily, fontSize = 12.sp, color = Color(0xFFCBD5E1)
+                            fontFamily = CairoFontFamily, fontSize = 12.sp, color = Brand.borderStrong
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF3A2E12), modifier = Modifier.fillMaxWidth()) {

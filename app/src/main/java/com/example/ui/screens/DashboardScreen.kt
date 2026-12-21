@@ -45,6 +45,7 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.netCraftColors
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.ui.theme.Brand
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -169,7 +170,7 @@ fun DashboardScreen(
                     Icon(
                         imageVector = Icons.Filled.Refresh,
                         contentDescription = "تحديث",
-                        tint = Color(0xFF0284C7),
+                        tint = Brand.accent,
                         modifier = Modifier
                             .size(18.dp)
                             .then(if (isRefreshing) Modifier.rotate(refreshRotation) else Modifier)
@@ -205,7 +206,7 @@ fun DashboardScreen(
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    Color(0xFF0C5A60),
+                                    Brand.primary,
                                     Color(0xFF0A4E53),
                                     Color(0xFF07383C)
                                 )
@@ -386,8 +387,8 @@ fun DashboardScreen(
                         modifier = Modifier.weight(1f),
                         title = stringResource(R.string.stat_accounts_value_title),
                         icon = Icons.Filled.PointOfSale,
-                        iconTint = Color(0xFF0284C7),
-                        iconBackground = Color(0xFFE0F2FE),
+                        iconTint = Brand.accent,
+                        iconBackground = Brand.infoContainer,
                         value = "$formattedCardsAccountValue ريال",
                         footer = stringResource(R.string.stat_accounts_value_footer),
                         onClick = { showFinancialReportDialog = true }
@@ -416,7 +417,7 @@ fun DashboardScreen(
                         modifier = Modifier.weight(1f),
                         title = stringResource(R.string.stat_active_cards_title),
                         icon = Icons.Filled.CheckCircle,
-                        iconTint = Color(0xFF10B981),
+                        iconTint = Brand.success,
                         iconBackground = Color(0xFFD1FAE5),
                         value = "${userManagerUsers.count { it.active }}",
                         footer = "User Manager",
@@ -428,8 +429,8 @@ fun DashboardScreen(
                         modifier = Modifier.weight(1f),
                         title = stringResource(R.string.stat_remaining_cards_title),
                         icon = Icons.AutoMirrored.Filled.Article,
-                        iconTint = Color(0xFF0284C7),
-                        iconBackground = Color(0xFFE0F2FE),
+                        iconTint = Brand.accent,
+                        iconBackground = Brand.infoContainer,
                         value = "${hotspotUsers.size}",
                         footer = stringResource(R.string.stat_remaining_cards_footer, hotspotUsers.size),
                         onClick = { navigateToTab(1) }
@@ -489,7 +490,7 @@ fun DashboardScreen(
                     // اليسار: زر عرض بني برتقالي
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFFB45309), // Brown/Deep Amber
+                        color = Brand.warning, // Brown/Deep Amber
                         modifier = Modifier.clickable { showPrintingSystemDialog = true }
                     ) {
                         Row(
@@ -541,7 +542,7 @@ fun DashboardScreen(
                     title = "نظام يوزر مانجر",
                     icon = Icons.Filled.People,
                     backgroundColor = Color(0xFFBAE6FD),
-                    contentColor = Color(0xFF0284C7),
+                    contentColor = Brand.accent,
                     onClick = { navigateToTab(2) }
                 )
 
@@ -570,7 +571,7 @@ fun DashboardScreen(
                     title = "تصاميم الكروت",
                     icon = Icons.Filled.Palette,
                     backgroundColor = Color.White,
-                    contentColor = Color(0xFF10B981),
+                    contentColor = Brand.success,
                     hasBorder = true,
                     onClick = { navigateToTab(5) }
                 )
@@ -592,7 +593,7 @@ fun DashboardScreen(
                     title = "الحسابات المالية",
                     icon = Icons.Filled.AccountBalanceWallet,
                     backgroundColor = Color.White,
-                    contentColor = Color(0xFFD97706),
+                    contentColor = Brand.warning,
                     hasBorder = true,
                     onClick = { showFinancialReportDialog = true }
                 )
@@ -621,8 +622,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "النسخ الاحتياطية",
                     icon = Icons.Filled.Save,
-                    backgroundColor = Color(0xFFFEF3C7),
-                    contentColor = Color(0xFFD97706),
+                    backgroundColor = Brand.warningContainer,
+                    contentColor = Brand.warning,
                     onClick = { showBackupDialog = true }
                 )
 
@@ -650,7 +651,7 @@ fun DashboardScreen(
                     title = "الإرشاد والمساعدة",
                     icon = Icons.Filled.HeadsetMic,
                     backgroundColor = Color(0xFFD1FAE5),
-                    contentColor = Color(0xFF059669),
+                    contentColor = Brand.success,
                     onClick = { showSupportDialog = true }
                 )
 
@@ -659,8 +660,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "حول التطبيق",
                     icon = Icons.Filled.Info,
-                    backgroundColor = Color(0xFFE0F2FE),
-                    contentColor = Color(0xFF0284C7),
+                    backgroundColor = Brand.infoContainer,
+                    contentColor = Brand.accent,
                     onClick = { showAboutDialog = true }
                 )
             }
@@ -690,7 +691,7 @@ fun DashboardScreen(
                     )
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF0C5A60)
+                        color = Brand.primary
                     ) {
                         Text(
                             text = "جديد",
@@ -706,7 +707,7 @@ fun DashboardScreen(
                     Text(
                         text = "فتح قسم الأدوات (38+)",
                         fontFamily = CairoFontFamily,
-                        color = Color(0xFF0284C7),
+                        color = Brand.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -714,7 +715,7 @@ fun DashboardScreen(
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = Color(0xFF0284C7),
+                        tint = Brand.accent,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -737,9 +738,9 @@ fun DashboardScreen(
                         .background(
                             Brush.horizontalGradient(
                                 listOf(
-                                    Color(0xFF063B40),
-                                    Color(0xFF0C5A60),
-                                    Color(0xFF0284C7)
+                                    Brand.primaryDark,
+                                    Brand.primary,
+                                    Brand.accent
                                 )
                             )
                         )
@@ -809,7 +810,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showPrintingSystemDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -827,7 +828,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showCardsDesignDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -845,7 +846,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showActiveUsersDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -867,7 +868,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showFinancialReportDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -890,7 +891,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showProfileDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -937,7 +938,7 @@ fun DashboardScreen(
                             "وكذلك نسخ MikroTik Cloud إن فعّلتها.",
                         fontFamily = CairoFontFamily,
                         fontSize = 11.sp,
-                        color = Color(0xFFB45309)
+                        color = Brand.warning
                     )
 
                     Button(
@@ -957,7 +958,7 @@ fun DashboardScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isCreating,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                     ) {
                         if (isCreating) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
@@ -989,7 +990,7 @@ fun DashboardScreen(
                             listError ?: "",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Color(0xFFDC2626)
+                            color = Brand.error
                         )
                         backups.isEmpty() -> Text(
                             "لا توجد نسخ احتياطية محفوظة على الراوتر حالياً.",
@@ -1028,7 +1029,7 @@ fun DashboardScreen(
                                         Icon(Icons.Filled.Restore, contentDescription = "استعادة", tint = Color(0xFF0891B2))
                                     }
                                     IconButton(onClick = { pendingDeleteFile = file.name }) {
-                                        Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = Color(0xFFDC2626))
+                                        Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = Brand.error)
                                     }
                                 }
                             }
@@ -1048,7 +1049,7 @@ fun DashboardScreen(
         pendingRestoreFile?.let { fileName ->
             AlertDialog(
                 onDismissRequest = { pendingRestoreFile = null },
-                title = { Text("تأكيد الاستعادة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626)) },
+                title = { Text("تأكيد الاستعادة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = Brand.error) },
                 text = {
                     Text(
                         "استعادة '$fileName' ستستبدل كل إعدادات الراوتر الحالية بالإعدادات المحفوظة في هذه النسخة، وسيُعيد الراوتر تشغيل نفسه فورًا. هل أنت متأكد؟",
@@ -1066,7 +1067,7 @@ fun DashboardScreen(
                                 onError = { err -> feedbackMessage = err }
                             )
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                     ) {
                         Text("نعم، استعادة الآن", fontFamily = CairoFontFamily)
                     }
@@ -1097,7 +1098,7 @@ fun DashboardScreen(
                                 onError = { err -> feedbackMessage = err }
                             )
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                     ) {
                         Text("حذف", fontFamily = CairoFontFamily)
                     }
@@ -1121,7 +1122,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { feedbackMessage = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1139,7 +1140,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showRecentActivitiesDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -1161,7 +1162,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showSupportDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1183,7 +1184,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showAboutDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1372,7 +1373,7 @@ fun ServiceCard(
         color = actualBg,
         border = colors.cardBorderStroke ?: if (hasBorder) {
             CardDefaults.outlinedCardBorder().copy(
-                brush = Brush.horizontalGradient(listOf(Color(0xFFE2E8F0), Color(0xFFF1F5F9)))
+                brush = Brush.horizontalGradient(listOf(Brand.border, Brand.surfaceSubtle))
             )
         } else null
     ) {

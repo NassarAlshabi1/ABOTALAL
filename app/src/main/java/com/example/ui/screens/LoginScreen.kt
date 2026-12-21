@@ -62,6 +62,7 @@ import com.example.util.CryptoManager
 import com.example.util.RouterOsTls
 import com.example.util.RouterOsTlsPolicy
 import com.example.util.NetworkUtils
+import com.example.ui.theme.Brand
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -361,7 +362,7 @@ fun LoginScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        Color(0xFF0C5A60), // Deep Teal
+                                        Brand.primary, // Deep Teal
                                         Color(0xFF167C80)
                                     )
                                 )
@@ -525,8 +526,8 @@ fun LoginScreen(
                                 .fillMaxWidth()
                                 .padding(bottom = 12.dp),
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFFFEE2E2),
-                            border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Color(0xFFEF4444), Color(0xFFF87171))))
+                            color = Brand.errorContainer,
+                            border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Brand.error, Color(0xFFF87171))))
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),
@@ -535,13 +536,13 @@ fun LoginScreen(
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
                                     contentDescription = "Error",
-                                    tint = Color(0xFFDC2626),
+                                    tint = Brand.error,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
                                     text = connectionError ?: "",
-                                    color = Color(0xFF991B1B),
+                                    color = Brand.onErrorContainer,
                                     fontSize = 13.sp,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -552,7 +553,7 @@ fun LoginScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Close,
                                         contentDescription = "Dismiss",
-                                        tint = Color(0xFFDC2626),
+                                        tint = Brand.error,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -662,7 +663,7 @@ fun LoginScreen(
 
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
-                                                    color = Color(0xFFDCFCE7),
+                                                    color = Brand.successContainer,
                                                     modifier = Modifier.clickable { routerHost = detectedGateway }
                                                 ) {
                                                     Row(
@@ -674,7 +675,7 @@ fun LoginScreen(
                                                             modifier = Modifier
                                                                 .size(6.dp)
                                                                 .clip(CircleShape)
-                                                                .background(Color(0xFF16A34A))
+                                                                .background(Brand.success)
                                                         )
                                                         Text(
                                                             text = "بوابة الراوتر: $detectedGateway ⚡",
@@ -746,7 +747,7 @@ fun LoginScreen(
                                                         Icon(
                                                             imageVector = Icons.Filled.Cloud,
                                                             contentDescription = "Cloud",
-                                                            tint = Color(0xFF0C5A60)
+                                                            tint = Brand.primary
                                                         )
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -770,7 +771,7 @@ fun LoginScreen(
                                                 if (routerCloudDns.isNotBlank() && !routerCloudDns.contains(".")) {
                                                     Surface(
                                                         shape = RoundedCornerShape(6.dp),
-                                                        color = Color(0xFFDCFCE7),
+                                                        color = Brand.successContainer,
                                                         modifier = Modifier.clickable {
                                                             routerCloudDns = "${routerCloudDns.trim()}.sn.mynetname.net"
                                                         }
@@ -779,7 +780,7 @@ fun LoginScreen(
                                                             text = "+ إضافة .sn.mynetname.net",
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFF166534),
+                                                            color = Brand.onSuccessContainer,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                         )
                                                     }
@@ -819,7 +820,7 @@ fun LoginScreen(
                                                         Icon(
                                                             imageVector = Icons.Filled.Dns,
                                                             contentDescription = "Domain",
-                                                            tint = Color(0xFF0C5A60)
+                                                            tint = Brand.primary
                                                         )
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -855,7 +856,7 @@ fun LoginScreen(
                                                         Icon(
                                                             imageVector = Icons.Filled.VpnKey,
                                                             contentDescription = "L2TP",
-                                                            tint = Color(0xFF0C5A60)
+                                                            tint = Brand.primary
                                                         )
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -887,7 +888,7 @@ fun LoginScreen(
                                                     Icon(
                                                         imageVector = Icons.Filled.Lock,
                                                         contentDescription = null,
-                                                        tint = Color(0xFF0C5A60)
+                                                        tint = Brand.primary
                                                     )
                                                 },
                                                 trailingIcon = {
@@ -921,7 +922,7 @@ fun LoginScreen(
                                                         Icon(
                                                             imageVector = Icons.Filled.Person,
                                                             contentDescription = null,
-                                                            tint = Color(0xFF0C5A60)
+                                                            tint = Brand.primary
                                                         )
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -1138,7 +1139,7 @@ fun LoginScreen(
                                                 Text(
                                                     text = "مهم: اسم المستخدم وكلمة المرور في الأسفل هما حساب RouterOS (مثل admin)، وليسا حساب خدمة VPN. حساب VPN يُدخل في الحقول أعلاه فقط.",
                                                     fontSize = 11.sp,
-                                                    color = Color(0xFF92400E),
+                                                    color = Brand.onWarningContainer,
                                                     modifier = Modifier.padding(10.dp)
                                                 )
                                             }
@@ -1158,7 +1159,7 @@ fun LoginScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Person,
                                             contentDescription = "Username",
-                                            tint = Color(0xFF0C5A60)
+                                            tint = Brand.primary
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth(),
@@ -1177,7 +1178,7 @@ fun LoginScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Lock,
                                             contentDescription = "Password",
-                                            tint = Color(0xFF0C5A60)
+                                            tint = Brand.primary
                                         )
                                     },
                                     trailingIcon = {
@@ -1334,7 +1335,7 @@ fun LoginScreen(
                                     Checkbox(
                                         checked = rememberPassword,
                                         onCheckedChange = { rememberPassword = it },
-                                        colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0C5A60))
+                                        colors = CheckboxDefaults.colors(checkedColor = Brand.primary)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
@@ -1372,7 +1373,7 @@ fun LoginScreen(
                                     Switch(
                                         checked = isAdvancedOpen,
                                         onCheckedChange = { isAdvancedOpen = it },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF0C5A60))
+                                        colors = SwitchDefaults.colors(checkedThumbColor = Brand.primary)
                                     )
                                 }
 
@@ -1402,7 +1403,7 @@ fun LoginScreen(
                                             Checkbox(
                                                 checked = useSsl,
                                                 onCheckedChange = { enabled -> applyUseSsl(enabled) },
-                                                colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0C5A60))
+                                                colors = CheckboxDefaults.colors(checkedColor = Brand.primary)
                                             )
                                             Text(
                                                 "تشفير SSL (كتابة 8729 تفعّله و8728 تطفئه؛ المنفذ المخصص يحترم هذا المفتاح)",
@@ -1499,7 +1500,7 @@ fun LoginScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Router,
                                         contentDescription = null,
-                                        tint = Color(0xFF0C5A60),
+                                        tint = Brand.primary,
                                         modifier = Modifier.size(48.dp)
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
@@ -1535,7 +1536,7 @@ fun LoginScreen(
                                     containerColor = if (isSelected) Color(0xFFE0F2F1) else MaterialTheme.colorScheme.surface
                                 ),
                                 border = if (isSelected) {
-                                    CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Color(0xFF0C5A60), Color(0xFF167C80))))
+                                    CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Brand.primary, Color(0xFF167C80))))
                                 } else null,
                                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                             ) {
@@ -1552,21 +1553,21 @@ fun LoginScreen(
                                             selectedSavedRouterId = conn.id
                                             syncFormFromSavedRouter = true
                                         },
-                                        colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF0C5A60))
+                                        colors = RadioButtonDefaults.colors(selectedColor = Brand.primary)
                                     )
 
                                     // Squircle router emblem with green active dot
                                     Box(contentAlignment = Alignment.BottomEnd) {
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            color = Color(0xFF0C5A60).copy(alpha = 0.12f),
+                                            color = Brand.primary.copy(alpha = 0.12f),
                                             modifier = Modifier.size(46.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Router,
                                                     contentDescription = null,
-                                                    tint = Color(0xFF0C5A60),
+                                                    tint = Brand.primary,
                                                     modifier = Modifier.size(24.dp)
                                                 )
                                             }
@@ -1576,7 +1577,7 @@ fun LoginScreen(
                                             modifier = Modifier
                                                 .size(10.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF10B981))
+                                                .background(Brand.success)
                                         )
                                     }
 
@@ -1632,7 +1633,7 @@ fun LoginScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.DeleteOutline,
                                                 contentDescription = "Delete",
-                                                tint = Color(0xFFEF4444),
+                                                tint = Brand.error,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -1656,7 +1657,7 @@ fun LoginScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.Bolt,
                                                 contentDescription = "Quick Connect",
-                                                tint = Color(0xFF0C5A60),
+                                                tint = Brand.primary,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -1840,7 +1841,7 @@ fun LoginScreen(
                 Icon(
                     imageVector = if (result.first) Icons.Filled.CheckCircle else Icons.Filled.Error,
                     contentDescription = null,
-                    tint = if (result.first) Color(0xFF10B981) else Color(0xFFEF4444),
+                    tint = if (result.first) Brand.success else Brand.error,
                     modifier = Modifier.size(40.dp)
                 )
             },
@@ -1856,7 +1857,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { testResultDialog = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("إغلاق")
                 }
@@ -1881,7 +1882,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { pendingPlainAction = null; action() },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                 ) { Text("أفهم الخطر، متابعة دون تشفير") }
             },
             dismissButton = {
@@ -1965,12 +1966,12 @@ fun LoginScreen(
                     if (!newUseSsl) {
                         Text(
                             "تنبيه: دون SSL ستُرسل كلمة المرور مكشوفة عند الاتصال بهذا الراوتر.",
-                            color = Color(0xFFB45309),
+                            color = Brand.warning,
                             fontSize = 12.sp
                         )
                     }
                     addRouterError?.let { error ->
-                        Text(error, color = Color(0xFFEF4444), fontSize = 12.sp)
+                        Text(error, color = Brand.error, fontSize = 12.sp)
                     }
                 }
             },
@@ -1994,7 +1995,7 @@ fun LoginScreen(
                         )
                         showAddRouterDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حفظ الراوتر")
                 }
@@ -2019,7 +2020,7 @@ fun LoginScreen(
                         viewModel.deleteSavedConnection(conn)
                         deleteConfirmRouter = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                 ) {
                     Text("نعم، احذف")
                 }
@@ -2043,7 +2044,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { showBackupRestoreDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً")
                 }
@@ -2060,7 +2061,7 @@ fun LoginScreen(
                 Icon(
                     imageVector = Icons.Filled.ErrorOutline,
                     contentDescription = null,
-                    tint = Color(0xFFDC2626),
+                    tint = Brand.error,
                     modifier = Modifier.size(40.dp)
                 )
             },
@@ -2069,7 +2070,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { loginErrorDialog = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً")
                 }
@@ -2120,7 +2121,7 @@ fun LoginScreen(
                 Icon(
                     imageVector = Icons.Filled.Warning,
                     contentDescription = null,
-                    tint = Color(0xFFD97706),
+                    tint = Brand.warning,
                     modifier = Modifier.size(40.dp)
                 )
             },
@@ -2171,7 +2172,7 @@ fun LoginScreen(
                     if (!request.hostnameMatches) {
                         Text(
                             "تنبيه: اسم الشهادة لا يطابق عنوان الاتصال (شائع في شهادات RouterOS الافتراضية)؛ لذلك مقارنة البصمة مع الراوتر نفسه ضرورية قبل القبول.",
-                            color = Color(0xFFB45309),
+                            color = Brand.warning,
                             fontSize = 12.sp
                         )
                     }
@@ -2185,7 +2186,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { viewModel.respondTlsTrust(prompt.id, true) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) { Text("قارنت البصمة — قبول والاتصال") }
             },
             dismissButton = {
@@ -2296,9 +2297,9 @@ private fun RowScope.LocalModeChip(
 @Composable
 private fun L2tpStatusCard(status: L2tpStatus) {
     val container = when (status.phase) {
-        L2tpPhase.CONNECTED -> Color(0xFFDCFCE7)
+        L2tpPhase.CONNECTED -> Brand.successContainer
         L2tpPhase.CONNECTING, L2tpPhase.DISCONNECTING -> Color(0xFFFFF7ED)
-        L2tpPhase.FAILED -> Color(0xFFFEE2E2)
+        L2tpPhase.FAILED -> Brand.errorContainer
         L2tpPhase.IDLE -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     }
     val accent = when (status.phase) {

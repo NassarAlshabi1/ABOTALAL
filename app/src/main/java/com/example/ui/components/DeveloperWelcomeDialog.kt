@@ -37,6 +37,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.Brand
 
 @Composable
 fun DeveloperWelcomeDialog(
@@ -97,9 +98,9 @@ fun DeveloperWelcomeDialog(
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    Color(0xFF063B40),
-                                    Color(0xFF0C5A60),
-                                    Color(0xFF0284C7)
+                                    Brand.primaryDark,
+                                    Brand.primary,
+                                    Brand.accent
                                 )
                             )
                         )
@@ -114,7 +115,7 @@ fun DeveloperWelcomeDialog(
                         Surface(
                             shape = CircleShape,
                             color = Color.White.copy(alpha = 0.2f),
-                            border = BorderStroke(2.dp, Color(0xFFF59E0B)),
+                            border = BorderStroke(2.dp, Brand.warning),
                             modifier = Modifier.size(60.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -150,8 +151,8 @@ fun DeveloperWelcomeDialog(
                         // Version Pill
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF59E0B).copy(alpha = 0.25f),
-                            border = BorderStroke(1.dp, Color(0xFFF59E0B))
+                            color = Brand.warning.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, Brand.warning)
                         ) {
                             Text(
                                 text = "الإصدار: v${BuildConfig.VERSION_NAME} (قيد التطوير والتحديث المستمر)",
@@ -190,7 +191,7 @@ fun DeveloperWelcomeDialog(
                                 Icon(
                                     imageVector = Icons.Filled.Engineering,
                                     contentDescription = null,
-                                    tint = Color(0xFF16A34A),
+                                    tint = Brand.success,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Text(
@@ -198,7 +199,7 @@ fun DeveloperWelcomeDialog(
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF166534)
+                                    color = Brand.onSuccessContainer
                                 )
                             }
 
@@ -207,10 +208,10 @@ fun DeveloperWelcomeDialog(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF0F172A)
+                                color = Brand.textPrimary
                             )
 
-                            HorizontalDivider(color = Color(0xFFDCFCE7), thickness = 1.dp)
+                            HorizontalDivider(color = Brand.successContainer, thickness = 1.dp)
 
                             Text(
                                 text = "للتواصل المباشر والدعم الفني وطلب الأنظمة:",
@@ -290,7 +291,7 @@ fun DeveloperWelcomeDialog(
                             checked = dontShowAgain,
                             onCheckedChange = { dontShowAgain = it },
                             colors = CheckboxDefaults.colors(
-                                checkedColor = Color(0xFF0C5A60),
+                                checkedColor = Brand.primary,
                                 uncheckedColor = Color(0xFF94A3B8)
                             )
                         )
@@ -299,7 +300,7 @@ fun DeveloperWelcomeDialog(
                             fontFamily = CairoFontFamily,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF475569)
+                            color = Brand.textSecondary
                         )
                     }
 
@@ -315,7 +316,7 @@ fun DeveloperWelcomeDialog(
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -352,7 +353,7 @@ private fun ContactRow(
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        border = BorderStroke(1.dp, Brand.border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -367,7 +368,7 @@ private fun ContactRow(
                 fontFamily = CairoFontFamily,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF0F172A)
+                color = Brand.textPrimary
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -404,7 +405,7 @@ private fun ContactRow(
                 // WhatsApp button
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF10B981),
+                    color = Brand.success,
                     modifier = Modifier
                         .height(32.dp)
                         .clip(RoundedCornerShape(8.dp))

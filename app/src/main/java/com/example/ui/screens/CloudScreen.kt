@@ -40,6 +40,7 @@ import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.components.RefreshableListContainer
+import com.example.ui.theme.Brand
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,7 +118,7 @@ fun CloudScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF0C5A60)
+                    containerColor = Brand.primary
                 )
             )
         }
@@ -158,7 +159,7 @@ fun CloudScreen(
                             .fillMaxWidth()
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color(0xFF063B40), Color(0xFF0C5A60), Color(0xFF0284C7))
+                                    listOf(Brand.primaryDark, Brand.primary, Brand.accent)
                                 )
                             )
                             .padding(16.dp)
@@ -174,7 +175,7 @@ fun CloudScreen(
                                         modifier = Modifier
                                             .size(10.dp)
                                             .clip(CircleShape)
-                                            .background(if (cloudInfo.ddnsEnabled) Color(0xFF22C55E) else Color(0xFFEF4444))
+                                            .background(if (cloudInfo.ddnsEnabled) Color(0xFF22C55E) else Brand.error)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
@@ -312,7 +313,7 @@ fun CloudScreen(
                                 text = cloudInfo.publicAddress.ifEmpty { "---" },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0C5A60)
+                                color = Brand.primary
                             )
                         }
                     }
@@ -335,7 +336,7 @@ fun CloudScreen(
                                 text = if (cloudInfo.updateTime) "مفعلة تلقائياً ✅" else "معطلة ❌",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (cloudInfo.updateTime) Color(0xFF16A34A) else Color(0xFFDC2626),
+                                color = if (cloudInfo.updateTime) Brand.success else Brand.error,
                                 fontFamily = CairoFontFamily
                             )
                         }
@@ -381,7 +382,7 @@ fun CloudScreen(
                                 },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
                                 enabled = !isUpdatingDdns
                             ) {
                                 if (isUpdatingDdns) {
@@ -496,7 +497,7 @@ fun CloudScreen(
                                 Icon(
                                     imageVector = Icons.Filled.CloudUpload,
                                     contentDescription = "رفع نسخة سحابية",
-                                    tint = Color(0xFF0C5A60)
+                                    tint = Brand.primary
                                 )
                             }
                         }
@@ -583,7 +584,7 @@ fun CloudScreen(
                                     }
                                 },
                                 shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Brand.accent),
                                 enabled = !isPinging
                             ) {
                                 if (isPinging) {
@@ -694,7 +695,7 @@ fun CloudScreen(
                                 "لدى RouterOS v6 خانة سحابية واحدة، وسيتم استبدال النسخة الحالية نهائياً بالنسخة الجديدة ولا يمكن التراجع.",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Color(0xFFB45309)
+                            color = Brand.warning
                         )
                     }
 
@@ -737,7 +738,7 @@ fun CloudScreen(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
                     enabled = !isUploading
                 ) {
                     if (isUploading) {

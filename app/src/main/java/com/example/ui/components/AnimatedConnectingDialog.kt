@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.Brand
 
 @Composable
 fun AnimatedConnectingDialog(
@@ -89,7 +90,7 @@ fun AnimatedConnectingDialog(
                             .size(96.dp)
                             .scale(pulseScale)
                             .clip(CircleShape)
-                            .background(Color(0xFF0C5A60).copy(alpha = 0.12f))
+                            .background(Brand.primary.copy(alpha = 0.12f))
                     )
 
                     // Rotating Gradient Ring
@@ -101,10 +102,10 @@ fun AnimatedConnectingDialog(
                             .background(
                                 Brush.sweepGradient(
                                     listOf(
-                                        Color(0xFF0C5A60),
-                                        Color(0xFF0284C7),
-                                        Color(0xFFF59E0B),
-                                        Color(0xFF0C5A60)
+                                        Brand.primary,
+                                        Brand.accent,
+                                        Brand.warning,
+                                        Brand.primary
                                     )
                                 )
                             )
@@ -121,7 +122,7 @@ fun AnimatedConnectingDialog(
                             Icon(
                                 imageVector = Icons.Filled.Router,
                                 contentDescription = null,
-                                tint = Color(0xFF0C5A60),
+                                tint = Brand.primary,
                                 modifier = Modifier.size(32.dp)
                             )
                         }
@@ -138,7 +139,7 @@ fun AnimatedConnectingDialog(
                         fontFamily = CairoFontFamily,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0F172A),
+                        color = Brand.textPrimary,
                         textAlign = TextAlign.Center
                     )
 
@@ -147,7 +148,7 @@ fun AnimatedConnectingDialog(
                         fontFamily = CairoFontFamily,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color(0xFF0284C7),
+                        color = Brand.accent,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -155,7 +156,7 @@ fun AnimatedConnectingDialog(
                 // Micro Steps / Progress Description
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF1F5F9),
+                    color = Brand.surfaceSubtle,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -165,7 +166,7 @@ fun AnimatedConnectingDialog(
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = Color(0xFF0C5A60),
+                            color = Brand.primary,
                             strokeWidth = 2.dp
                         )
 
@@ -173,7 +174,7 @@ fun AnimatedConnectingDialog(
                             text = "جاري التحقق من مصادقة البيانات ومسار API المباشر...",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Color(0xFF475569)
+                            color = Brand.textSecondary
                         )
                     }
                 }
@@ -185,13 +186,13 @@ fun AnimatedConnectingDialog(
                         .fillMaxWidth()
                         .height(44.dp),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    border = BorderStroke(1.dp, Brand.border)
                 ) {
                     Text(
                         text = "إلغاء المحاولة",
                         fontFamily = CairoFontFamily,
                         fontSize = 13.sp,
-                        color = Color(0xFF64748B)
+                        color = Brand.textMuted
                     )
                 }
             }

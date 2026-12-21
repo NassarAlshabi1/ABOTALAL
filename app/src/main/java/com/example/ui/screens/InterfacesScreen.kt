@@ -31,6 +31,7 @@ import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.components.RefreshableListContainer
+import com.example.ui.theme.Brand
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,9 +65,9 @@ fun InterfacesScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(
-                                        Color(0xFF063B40),
-                                        Color(0xFF0C5A60),
-                                        Color(0xFF0284C7)
+                                        Brand.primaryDark,
+                                        Brand.primary,
+                                        Brand.accent
                                     )
                                 )
                             )
@@ -392,7 +393,7 @@ fun InterfaceItemCard(info: InterfaceStats) {
                         modifier = Modifier
                             .size(10.dp)
                             .background(
-                                color = if (info.running) Color(0xFF10B981) else Color.Red,
+                                color = if (info.running) Brand.success else Color.Red,
                                 shape = CircleShape
                             )
                     )
@@ -481,7 +482,7 @@ fun InterfaceItemCard(info: InterfaceStats) {
                             Icon(
                                 imageVector = Icons.Filled.ArrowUpward,
                                 contentDescription = "رفع",
-                                tint = Color(0xFFF59E0B),
+                                tint = Brand.warning,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
@@ -499,7 +500,7 @@ fun InterfaceItemCard(info: InterfaceStats) {
                             },
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge,
-                            color = Color(0xFFF59E0B),
+                            color = Brand.warning,
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }

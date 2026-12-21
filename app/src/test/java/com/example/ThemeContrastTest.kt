@@ -1,0 +1,65 @@
+package com.example
+
+import com.example.ui.theme.BrandPalette
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.pow
+
+/**
+ * Locks the brand identity to WCAG AA contrast for text pairs, so a future
+ * palette tweak cannot silently make Arabic body text unreadable.
+ */
+class ThemeContrastTest {
+
+    private fun luminance(argb: Long): Double {
+        fun channel(shift: Int): Double {
+            val c = ((argb shr shift) and 0xFF) / 255.0
+            return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+
+    private fun ratio(fg: Long, bg: Long): Double {
+        val a = luminance(fg)
+        val b = luminance(bg)
+        return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+    }
+
+    @Test
+    fun `light text pairs meet WCAG AA`() {
+        val white = 0xFFFFFFFFL
+        val pairs = listOf(
+            white to BrandPalette.Primary,
+            white to BrandPalette.Accent,
+            white to BrandPalette.Success,
+            white to BrandPalette.Error,
+            BrandPalette.TextPrimary to BrandPalette.Background,
+            BrandPalette.TextSecondary to BrandPalette.Surface,
+            BrandPalette.TextMuted to BrandPalette.Surface,
+            BrandPalette.Primary to BrandPalette.Background,
+            BrandPalette.OnPrimaryContainer to BrandPalette.PrimaryContainer,
+            BrandPalette.OnSuccessContainer to BrandPalette.SuccessContainer,
+            BrandPalette.OnWarningContainer to BrandPalette.WarningContainer,
+            BrandPalette.OnErrorContainer to BrandPalette.ErrorContainer,
+            BrandPalette.OnInfoContainer to BrandPalette.InfoContainer,
+        )
+        for ((fg, bg) in pairs) {
+            assertTrue("contrast ${ratio(fg, bg)} for $fg on $bg", ratio(fg, bg) >= 4.5)
+        }
+    }
+
+    @Test
+    fun `dark text pairs meet WCAG AA`() {
+        val pairs = listOf(
+            BrandPalette.TextPrimaryDark to BrandPalette.BackgroundDark,
+            BrandPalette.TextPrimaryDark to BrandPalette.SurfaceDark,
+            BrandPalette.TextSecondaryDark to BrandPalette.SurfaceDark,
+            BrandPalette.TextMutedDark to BrandPalette.SurfaceDark,
+            BrandPalette.PrimaryDarkTheme to BrandPalette.BackgroundDark,
+            BrandPalette.BackgroundDark to BrandPalette.PrimaryDarkTheme,
+        )
+        for ((fg, bg) in pairs) {
+            assertTrue("contrast ${ratio(fg, bg)} for $fg on $bg", ratio(fg, bg) >= 4.5)
+        }
+    }
+}

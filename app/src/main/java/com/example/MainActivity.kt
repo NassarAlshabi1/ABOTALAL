@@ -49,6 +49,7 @@ import com.example.ui.screens.designs.DesignsScreen
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.ui.theme.Brand
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -672,7 +673,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                     Icon(
                         imageVector = Icons.Filled.PowerSettingsNew,
                         contentDescription = null,
-                        tint = Color(0xFFEF4444),
+                        tint = Brand.error,
                         modifier = Modifier.size(36.dp)
                     )
                 },
@@ -689,7 +690,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                             Button(
                                 onClick = { pendingPowerAction = "reboot" },
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Brand.warning),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(imageVector = Icons.Filled.RestartAlt, contentDescription = null)
@@ -699,7 +700,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                             Button(
                                 onClick = { pendingPowerAction = "shutdown" },
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Brand.error),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(imageVector = Icons.Filled.PowerSettingsNew, contentDescription = null)
@@ -743,7 +744,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 }
                             },
                             enabled = !isPowerActionRunning,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                            colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                         ) {
                             Text(
                                 if (pendingPowerAction == "reboot") "نعم، أعد التشغيل" else "نعم، أوقف التشغيل",
@@ -774,7 +775,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                         contentDescription = null,
-                        tint = Color(0xFF0C5A60),
+                        tint = Brand.primary,
                         modifier = Modifier.size(36.dp)
                     )
                 },
@@ -791,7 +792,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                             viewModel.logout()
                         },
                         enabled = !isLoggingOut,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                     ) {
                         Text("تسجيل الخروج", fontFamily = CairoFontFamily)
                     }
@@ -820,7 +821,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                 confirmButton = {
                     Button(
                         onClick = { actionMessage = null },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                     ) {
                         Text("حسناً", fontFamily = CairoFontFamily)
                     }

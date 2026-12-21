@@ -52,6 +52,7 @@ import com.example.util.DiagnosticLogLine
 import com.example.util.DiagnosticReportBuilder
 import com.example.util.DiagnosticReportInput
 import com.example.util.DiagnosticTemplateLine
+import com.example.ui.theme.Brand
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -243,9 +244,9 @@ fun LogScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(
-                                        Color(0xFF063B40),
-                                        Color(0xFF0C5A60),
-                                        Color(0xFF0284C7)
+                                        Brand.primaryDark,
+                                        Brand.primary,
+                                        Brand.accent
                                     )
                                 )
                             )
@@ -418,14 +419,14 @@ fun LogScreen(
                                 Icons.Filled.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
-                                tint = if (routerLogsLoading) Color.Gray else Color(0xFF0C5A60)
+                                tint = if (routerLogsLoading) Color.Gray else Brand.primary
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 if (routerLogsLoading) "جاري التحميل..." else "تحديث",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
-                                color = if (routerLogsLoading) Color.Gray else Color(0xFF0C5A60)
+                                color = if (routerLogsLoading) Color.Gray else Brand.primary
                             )
                         }
                     }
@@ -754,8 +755,8 @@ fun RouterLogItemCard(entry: RouterLogEntry) {
                     .background(
                         color = when {
                             entry.topics.contains("error", ignoreCase = true) -> MaterialTheme.colorScheme.error
-                            entry.topics.contains("warning", ignoreCase = true) -> Color(0xFFF59E0B)
-                            entry.topics.contains("critical", ignoreCase = true) -> Color(0xFFDC2626)
+                            entry.topics.contains("warning", ignoreCase = true) -> Brand.warning
+                            entry.topics.contains("critical", ignoreCase = true) -> Brand.error
                             else -> MaterialTheme.colorScheme.secondary
                         },
                         shape = CircleShape

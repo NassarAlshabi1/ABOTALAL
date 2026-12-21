@@ -43,6 +43,7 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.util.TelegramBotLogic
 import com.example.util.TelegramHelper
+import com.example.ui.theme.Brand
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
@@ -125,7 +126,7 @@ fun TelegramBotConfigScreen(
                                     listOf(
                                         Color(0xFF006699),
                                         Color(0xFF0088CC),
-                                        Color(0xFF0C5A60)
+                                        Brand.primary
                                     )
                                 )
                             )
@@ -600,7 +601,7 @@ fun TelegramBotConfigScreen(
                             text = scriptInputError,
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Color(0xFFDC2626)
+                            color = Brand.error
                         )
                     } else {
                         Surface(
@@ -639,7 +640,7 @@ fun TelegramBotConfigScreen(
                         )
                     },
                     enabled = scriptInputError == null && !isInstallingScript,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     if (isInstallingScript) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -680,7 +681,7 @@ fun TelegramBotConfigScreen(
                         )
                         AppFeedback.success("تم نسخ كود السكربت للحافظة — امسحها بعد الاستخدام")
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                 ) { Text("أفهم الخطر، انسخ", fontFamily = CairoFontFamily) }
             },
             dismissButton = {
@@ -768,7 +769,7 @@ private fun BotConnectionTab(
                                     Icon(
                                         imageVector = if (bot.isConnected) Icons.Filled.CheckCircle else Icons.Filled.SmartToy,
                                         contentDescription = null,
-                                        tint = if (bot.isConnected) Color(0xFF10B981) else Color(0xFF0088CC),
+                                        tint = if (bot.isConnected) Brand.success else Color(0xFF0088CC),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -845,7 +846,7 @@ private fun BotConnectionTab(
                                 if (isFetchingChatId) {
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Icon(Icons.Filled.AutoFixHigh, contentDescription = "جلب الآي دي تلقائياً", tint = Color(0xFF10B981))
+                                    Icon(Icons.Filled.AutoFixHigh, contentDescription = "جلب الآي دي تلقائياً", tint = Brand.success)
                                 }
                             }
                         },
@@ -855,7 +856,7 @@ private fun BotConnectionTab(
                     // Helper banner with instructions
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFFE0F2FE),
+                        color = Brand.infoContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -863,12 +864,12 @@ private fun BotConnectionTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Info, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.Info, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(20.dp))
                             Text(
                                 text = "💡 للحصول على الآي دي: افتح محادثة البوت بالضغط أدناه، ثم أرسل له كلمة (/start)، ثم اضغط زر العصا السحرية لجلب الـ Chat ID فوراً!",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 11.sp,
-                                color = Color(0xFF0369A1)
+                                color = Brand.info
                             )
                         }
                     }
@@ -892,7 +893,7 @@ private fun BotConnectionTab(
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = Color(0xFF0C5A60)
+                        color = Brand.primary
                     )
 
                     // Button: Open Telegram
@@ -927,7 +928,7 @@ private fun BotConnectionTab(
                         onClick = onInstallScriptOnRouter,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                     ) {
                         Icon(Icons.Filled.Bolt, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -956,7 +957,7 @@ private fun BotAlertsCustomizationTab(
                 fontFamily = CairoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
-                color = Color(0xFFB45309)
+                color = Brand.warning
             )
         }
         item {
@@ -1052,7 +1053,7 @@ private fun AlertToggleCard(
                 // never in the enabled blue.
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFFF1F5F9),
+                    color = Brand.surfaceSubtle,
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1084,7 +1085,7 @@ private fun AlertToggleCard(
                         fontFamily = CairoFontFamily,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFB45309)
+                        color = Brand.warning
                     )
                 }
             }
@@ -1123,7 +1124,7 @@ private fun BotCommandsTab(
         item {
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2FE)),
+                colors = CardDefaults.cardColors(containerColor = Brand.infoContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1131,13 +1132,13 @@ private fun BotCommandsTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Filled.Terminal, contentDescription = null, tint = Color(0xFF0284C7))
+                    Icon(Icons.Filled.Terminal, contentDescription = null, tint = Brand.accent)
                     Text(
                         text = "⚠️ أوامر البوت التالية غير مفعّلة بعد في هذا الإصدار؛ إرسالها إلى البوت لن ينفّذ شيئاً على الراوتر. القائمة للاطلاع على المخطط فقط:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0369A1)
+                        color = Brand.info
                     )
                 }
             }
@@ -1174,7 +1175,7 @@ private fun BotCommandsTab(
 
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFFF1F5F9)
+                        color = Brand.surfaceSubtle
                     ) {
                         Text(
                             text = "غير مفعّل بعد",

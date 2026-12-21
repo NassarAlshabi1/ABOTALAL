@@ -2,48 +2,50 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// NetCraft Theme Colors
-val PrimaryLight = Color(0xFF0C5A60) // Deep Teal
-val PrimaryGradientStart = Color(0xFF0C5A60)
-val PrimaryGradientEnd = Color(0xFF167C80)
-val SecondaryLight = Color(0xFF4A6572)
-val TertiaryLight = Color(0xFF10B981) // Active Green
-val BackgroundLight = Color(0xFFF2F5F8) // Clean light background
-val SurfaceLight = Color(0xFFFFFFFF) // Card backgrounds
+// NetCraft identity (2026 restructure): deep indigo + dark cyan.
+// Values mirror BrandPalette; screens should prefer Brand / NetCraftColors
+// tokens over these legacy names, kept for source compatibility.
+val PrimaryLight = Color(BrandPalette.Primary)
+val PrimaryGradientStart = Color(BrandPalette.PrimaryDark)
+val PrimaryGradientEnd = Color(BrandPalette.Accent)
+val SecondaryLight = Color(BrandPalette.Accent)
+val TertiaryLight = Color(BrandPalette.Success)
+val BackgroundLight = Color(BrandPalette.Background)
+val SurfaceLight = Color(BrandPalette.Surface)
 val OnPrimaryLight = Color(0xFFFFFFFF)
 val OnSecondaryLight = Color(0xFFFFFFFF)
-val OnBackgroundLight = Color(0xFF111827) // High contrast dark text
-val OnSurfaceLight = Color(0xFF1E293B)
+val OnBackgroundLight = Color(BrandPalette.TextPrimary)
+val OnSurfaceLight = Color(BrandPalette.TextPrimary)
 
-// Dark Colors (NetCraft Dark Mode)
-val PrimaryDark = Color(0xFF38BDF8)
-val SecondaryDark = Color(0xFF94A3B8)
-val TertiaryDark = Color(0xFF34D399)
-val BackgroundDark = Color(0xFF0E141E) // Deep night blue from Splash screenshot
-val SurfaceDark = Color(0xFF16202E) // Dark card surface
-val OnPrimaryDark = Color(0xFF0C5A60)
-val OnSecondaryDark = Color(0xFFF1F5F9)
-val OnBackgroundDark = Color(0xFFF8FAFC)
-val OnSurfaceDark = Color(0xFFF1F5F9)
+// Dark Colors
+val PrimaryDark = Color(BrandPalette.PrimaryDarkTheme)
+val SecondaryDark = Color(BrandPalette.AccentDarkTheme)
+val TertiaryDark = Color(BrandPalette.SuccessDark)
+val BackgroundDark = Color(BrandPalette.BackgroundDark)
+val SurfaceDark = Color(BrandPalette.SurfaceDark)
+val OnPrimaryDark = Color(BrandPalette.BackgroundDark)
+val OnSecondaryDark = Color(BrandPalette.BackgroundDark)
+val OnBackgroundDark = Color(BrandPalette.TextPrimaryDark)
+val OnSurfaceDark = Color(BrandPalette.TextPrimaryDark)
 
 // Accent and Alerts
-val ActiveColor = Color(0xFF10B981) // Green Dot
-val WarningColor = Color(0xFFF59E0B) // Amber
-val ErrorColor = Color(0xFFEF4444) // Red
-val StatCardGradientStart = Color(0xFF0062A8)
-val StatCardGradientEnd = Color(0xFF009BE5)
-val BannerGold = Color(0xFFB87A20)
+val ActiveColor = Color(BrandPalette.Success)
+val WarningColor = Color(BrandPalette.Warning)
+val ErrorColor = Color(BrandPalette.Error)
+val StatCardGradientStart = Color(BrandPalette.Primary)
+val StatCardGradientEnd = Color(BrandPalette.Accent)
+val BannerGold = Color(BrandPalette.Warning)
 
-// Pastel Service Colors (matching Screenshot 2)
-val PastelUserManager = Color(0xFFE0F2F1)
-val PastelHotspot = Color(0xFFE8F5E9)
-val PastelExpenses = Color(0xFFFFEBEE)
-val PastelCardDesign = Color(0xFFF3E5F5)
-val PastelActiveHotspot = Color(0xFFFFF8E1)
-val PastelFinancial = Color(0xFFFFFDE7)
-val PastelProfile = Color(0xFFE1F5FE)
-val PastelBackup = Color(0xFFEFEBE9)
-val PastelHistory = Color(0xFFE0F7FA)
-val PastelHelp = Color(0xFFF1F8E9)
-val PastelAbout = Color(0xFFECEFF1)
-
+// Pastel service tints, harmonised with the indigo/cyan identity.
+// These are decorative icon-chip backgrounds only, never text colors.
+val PastelUserManager = Color(0xFFE0E7FF)
+val PastelHotspot = Color(0xFFDCFCE7)
+val PastelExpenses = Color(0xFFFEE2E2)
+val PastelCardDesign = Color(0xFFF3E8FF)
+val PastelActiveHotspot = Color(0xFFFEF3C7)
+val PastelFinancial = Color(0xFFFEF9C3)
+val PastelProfile = Color(0xFFE0F2FE)
+val PastelBackup = Color(0xFFF1F5F9)
+val PastelHistory = Color(0xFFCFFAFE)
+val PastelHelp = Color(0xFFECFCCB)
+val PastelAbout = Color(0xFFE8EBF3)

@@ -22,11 +22,11 @@ private val DarkColorScheme = darkColorScheme(
     onBackground = OnBackgroundDark,
     onSurface = OnSurfaceDark,
     error = ErrorColor,
-    primaryContainer = Color(0xFF164654),
-    onPrimaryContainer = Color(0xFFE0F2F1),
-    surfaceVariant = Color(0xFF1E293B),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF334155)
+    primaryContainer = Color(0xFF312E81),
+    onPrimaryContainer = Color(0xFFE0E7FF),
+    surfaceVariant = Color(BrandPalette.SurfaceDarkAlt),
+    onSurfaceVariant = Color(BrandPalette.TextSecondaryDark),
+    outline = Color(BrandPalette.BorderDark)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -40,18 +40,19 @@ private val LightColorScheme = lightColorScheme(
     onBackground = OnBackgroundLight,
     onSurface = OnSurfaceLight,
     error = ErrorColor,
-    primaryContainer = Color(0xFFE0F2F1),
-    onPrimaryContainer = Color(0xFF0C5A60),
-    surfaceVariant = Color(0xFFF1F5F9),
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFE2E8F0)
+    primaryContainer = Brand.primaryContainer,
+    onPrimaryContainer = Brand.onPrimaryContainer,
+    surfaceVariant = Brand.surfaceSubtle,
+    onSurfaceVariant = Brand.textSecondary,
+    outline = Brand.border
 )
 
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = false,
-    // Material You: follow the user's wallpaper palette on Android 12+.
-    dynamicColor: Boolean = true,
+    // Material You is opt-in: the brand identity (Brand tokens used across
+    // screens) must stay consistent instead of following the wallpaper.
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -74,6 +75,7 @@ fun MyApplicationTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
+            shapes = AppShapes,
             content = content
         )
     }

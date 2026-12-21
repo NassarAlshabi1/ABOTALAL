@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.util.NetworkUtils
+import com.example.ui.theme.Brand
 
 @Composable
 fun SegmentedIpField(
@@ -123,7 +124,7 @@ fun SegmentedIpField(
                     )
                     .border(
                         width = 1.dp,
-                        color = Color(0xFF0C5A60).copy(alpha = 0.4f),
+                        color = Brand.primary.copy(alpha = 0.4f),
                         shape = RoundedCornerShape(12.dp)
                     )
                     .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -213,7 +214,7 @@ private fun OctetBox(
             )
             .border(
                 width = 1.dp,
-                color = if (value.isNotEmpty()) Color(0xFF0C5A60) else Color.Transparent,
+                color = if (value.isNotEmpty()) Brand.primary else Color.Transparent,
                 shape = RoundedCornerShape(8.dp)
             )
             .padding(horizontal = 4.dp),
@@ -240,7 +241,7 @@ private fun OctetBox(
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             ),
-            cursorBrush = SolidColor(Color(0xFF0C5A60)),
+            cursorBrush = SolidColor(Brand.primary),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Number,
                 imeAction = imeAction
@@ -268,7 +269,7 @@ private fun OctetBox(
 private fun IpSeparatorDot() {
     Text(
         text = "•",
-        color = Color(0xFF0C5A60),
+        color = Brand.primary,
         fontSize = 20.sp,
         fontWeight = FontWeight.Black,
         modifier = Modifier.padding(horizontal = 4.dp)

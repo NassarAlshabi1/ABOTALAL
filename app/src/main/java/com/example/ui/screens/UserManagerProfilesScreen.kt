@@ -38,6 +38,7 @@ import com.example.ui.components.AppFeedback
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.ui.theme.Brand
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,7 +102,7 @@ fun UserManagerProfilesDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .systemBarsPadding(),
-                color = Color(0xFFF1F5F9)
+                color = Brand.surfaceSubtle
             ) {
                 Column(
                     modifier = Modifier
@@ -128,14 +129,14 @@ fun UserManagerProfilesDialog(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFFE0F2FE),
+                                    color = Brand.infoContainer,
                                     modifier = Modifier.size(38.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Filled.Layers,
                                             contentDescription = null,
-                                            tint = Color(0xFF0C5A60),
+                                            tint = Brand.primary,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -146,7 +147,7 @@ fun UserManagerProfilesDialog(
                                     fontFamily = CairoFontFamily,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F172A)
+                                    color = Brand.textPrimary
                                 )
                             }
 
@@ -156,12 +157,12 @@ fun UserManagerProfilesDialog(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFF1F5F9))
+                                    .background(Brand.surfaceSubtle)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
                                     contentDescription = "إغلاق",
-                                    tint = Color(0xFF475569),
+                                    tint = Brand.textSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -191,7 +192,7 @@ fun UserManagerProfilesDialog(
                                 // Button 1: استيراد باقات اليوزر مانجر (Dark Teal)
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFF0C5A60),
+                                    color = Brand.primary,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(44.dp)
@@ -237,7 +238,7 @@ fun UserManagerProfilesDialog(
                                 // Button 2: تحديث (Ocean Blue)
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFF0284C7),
+                                    color = Brand.accent,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(44.dp)
@@ -273,7 +274,7 @@ fun UserManagerProfilesDialog(
                                 // Button 3: + إضافة باقة (Emerald Green)
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFF10B981),
+                                    color = Brand.success,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(44.dp)
@@ -333,7 +334,7 @@ fun UserManagerProfilesDialog(
                                             text = "لا توجد باقات حالياً في نظام اليوزر مانجر",
                                             fontFamily = CairoFontFamily,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF64748B)
+                                            color = Brand.textMuted
                                         )
                                         Text(
                                             text = "انقر على 'استيراد باقات اليوزر مانجر' أو 'إضافة باقة' للبدء",
@@ -365,7 +366,7 @@ fun UserManagerProfilesDialog(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = Color(0xFFE2E8F0).copy(alpha = 0.6f),
+                                    color = Brand.border.copy(alpha = 0.6f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -378,8 +379,8 @@ fun UserManagerProfilesDialog(
                                         // Previous Page Button
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = if (currentPage > 1) Color.White else Color(0xFFF1F5F9),
-                                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                            color = if (currentPage > 1) Color.White else Brand.surfaceSubtle,
+                                            border = BorderStroke(1.dp, Brand.borderStrong),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable(enabled = currentPage > 1) {
@@ -394,7 +395,7 @@ fun UserManagerProfilesDialog(
                                                 Icon(
                                                     imageVector = Icons.Filled.ChevronRight,
                                                     contentDescription = "السابق",
-                                                    tint = if (currentPage > 1) Color(0xFF0C5A60) else Color(0xFF94A3B8),
+                                                    tint = if (currentPage > 1) Brand.primary else Color(0xFF94A3B8),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Text(
@@ -402,7 +403,7 @@ fun UserManagerProfilesDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (currentPage > 1) Color(0xFF0C5A60) else Color(0xFF94A3B8)
+                                                    color = if (currentPage > 1) Brand.primary else Color(0xFF94A3B8)
                                                 )
                                             }
                                         }
@@ -416,10 +417,10 @@ fun UserManagerProfilesDialog(
                                                 val isSelected = pageNum == currentPage
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
-                                                    color = if (isSelected) Color(0xFF0C5A60) else Color.White,
+                                                    color = if (isSelected) Brand.primary else Color.White,
                                                     border = BorderStroke(
                                                         1.dp,
-                                                        if (isSelected) Color(0xFF0C5A60) else Color(0xFFCBD5E1)
+                                                        if (isSelected) Brand.primary else Brand.borderStrong
                                                     ),
                                                     modifier = Modifier
                                                         .size(34.dp)
@@ -432,7 +433,7 @@ fun UserManagerProfilesDialog(
                                                             fontFamily = CairoFontFamily,
                                                             fontSize = 13.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = if (isSelected) Color.White else Color(0xFF0C5A60)
+                                                            color = if (isSelected) Color.White else Brand.primary
                                                         )
                                                     }
                                                 }
@@ -442,8 +443,8 @@ fun UserManagerProfilesDialog(
                                         // Next Page Button
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = if (currentPage < totalPages) Color.White else Color(0xFFF1F5F9),
-                                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                            color = if (currentPage < totalPages) Color.White else Brand.surfaceSubtle,
+                                            border = BorderStroke(1.dp, Brand.borderStrong),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable(enabled = currentPage < totalPages) {
@@ -460,12 +461,12 @@ fun UserManagerProfilesDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (currentPage < totalPages) Color(0xFF0C5A60) else Color(0xFF94A3B8)
+                                                    color = if (currentPage < totalPages) Brand.primary else Color(0xFF94A3B8)
                                                 )
                                                 Icon(
                                                     imageVector = Icons.Filled.ChevronLeft,
                                                     contentDescription = "التالي",
-                                                    tint = if (currentPage < totalPages) Color(0xFF0C5A60) else Color(0xFF94A3B8),
+                                                    tint = if (currentPage < totalPages) Brand.primary else Color(0xFF94A3B8),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -541,7 +542,7 @@ fun UserManagerProfilesDialog(
                 Icon(
                     imageVector = Icons.Outlined.Delete,
                     contentDescription = null,
-                    tint = Color(0xFFEF4444),
+                    tint = Brand.error,
                     modifier = Modifier.size(36.dp)
                 )
             },
@@ -573,7 +574,7 @@ fun UserManagerProfilesDialog(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                 ) {
                     Text("تأكيد الحذف", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                 }
@@ -600,7 +601,7 @@ fun ProfileDetailCard(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        border = BorderStroke(1.dp, Brand.border),
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -623,14 +624,14 @@ fun ProfileDetailCard(
                     // Green Avatar Icon
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xFFDCFCE7),
+                        color = Brand.successContainer,
                         modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Filled.WifiProtectedSetup,
                                 contentDescription = null,
-                                tint = Color(0xFF10B981),
+                                tint = Brand.success,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -642,13 +643,13 @@ fun ProfileDetailCard(
                             fontFamily = CairoFontFamily,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A)
+                            color = Brand.textPrimary
                         )
                         Text(
                             text = "User Manager",
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
-                            color = Color(0xFF64748B)
+                            color = Brand.textMuted
                         )
                     }
                 }
@@ -666,7 +667,7 @@ fun ProfileDetailCard(
                         Icon(
                             imageVector = Icons.Filled.Edit,
                             contentDescription = "تعديل",
-                            tint = Color(0xFF10B981),
+                            tint = Brand.success,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -679,7 +680,7 @@ fun ProfileDetailCard(
                         Icon(
                             imageVector = Icons.Outlined.Delete,
                             contentDescription = "حذف",
-                            tint = Color(0xFFEF4444),
+                            tint = Brand.error,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -706,7 +707,7 @@ fun ProfileDetailCard(
                     )
                     InfoPill(
                         icon = Icons.Outlined.Palette,
-                        iconTint = Color(0xFF0284C7),
+                        iconTint = Brand.accent,
                         text = "${profile.templateName.ifBlank { profile.name }} قالب الطباعة",
                         modifier = Modifier.weight(1f)
                     )
@@ -719,13 +720,13 @@ fun ProfileDetailCard(
                 ) {
                     InfoPill(
                         icon = Icons.Filled.ArrowDownward,
-                        iconTint = Color(0xFF10B981),
+                        iconTint = Brand.success,
                         text = "${profile.downloadLimit.ifBlank { "بلا حدود" }} التحميل",
                         modifier = Modifier.weight(1f)
                     )
                     InfoPill(
                         icon = Icons.Outlined.MonetizationOn,
-                        iconTint = Color(0xFFF59E0B),
+                        iconTint = Brand.warning,
                         text = "${profile.price} السعر",
                         modifier = Modifier.weight(1f)
                     )
@@ -744,7 +745,7 @@ fun ProfileDetailCard(
                     )
                     InfoPill(
                         icon = Icons.Outlined.CalendarMonth,
-                        iconTint = Color(0xFF0C5A60),
+                        iconTint = Brand.primary,
                         text = "${profile.validity.ifBlank { "30 يوم" }} الصلاحية",
                         modifier = Modifier.weight(1f)
                     )
@@ -767,7 +768,7 @@ fun InfoPill(
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = Color(0xFFF0F9FF),
-        border = BorderStroke(1.dp, Color(0xFFE0F2FE)),
+        border = BorderStroke(1.dp, Brand.infoContainer),
         modifier = modifier.height(34.dp)
     ) {
         Row(
@@ -903,7 +904,7 @@ fun ProfileEditDialog(
                 )
 
                 // Preset Chips for Quick Validity
-                Text("خيارات سريعة للصلاحية:", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFF64748B))
+                Text("خيارات سريعة للصلاحية:", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -940,7 +941,7 @@ fun ProfileEditDialog(
                         onSave(prof)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
             ) {
                 Text("حفظ الباقة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             }

@@ -52,6 +52,7 @@ import com.example.data.repository.RouterOsV6AdviceGuard
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.util.CryptoManager
+import com.example.ui.theme.Brand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,14 +156,14 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     var applyStatus by remember { mutableStateOf<String?>(null) }
     var applyStatusIsError by remember { mutableStateOf(false) }
 
-    val background = if (darkMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val background = if (darkMode) Brand.textPrimary else Brand.surfaceSubtle
     val card = if (darkMode) Color(0xFF1E293B) else Color.White
-    val textColor = if (darkMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val subdued = if (darkMode) Color(0xFFCBD5E1) else Color(0xFF64748B)
-    val border = if (darkMode) Color(0xFF334155) else Color(0xFFE2E8F0)
-    val successColor = Color(0xFF059669)
-    val errorColor = Color(0xFFDC2626)
-    val warningColor = Color(0xFFB45309)
+    val textColor = if (darkMode) Brand.surfaceSubtle else Brand.textPrimary
+    val subdued = if (darkMode) Brand.borderStrong else Brand.textMuted
+    val border = if (darkMode) Color(0xFF334155) else Brand.border
+    val successColor = Brand.success
+    val errorColor = Brand.error
+    val warningColor = Brand.warning
     val accent = Color(0xFF0C8A80)
 
     val choices = remember {
@@ -643,7 +644,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         diagnosis?.let { result ->
                             DoctorSectionCard(title = "التشخيص والاقتراحات", icon = Icons.Filled.HealthAndSafety, card = card, textColor = textColor) {
                                 Text("توصيات مولدة من مزود AI وليست أوامر مؤكدة. لا يُطبق أي إصلاح تلقائيًا؛ تختار أنت ما تريد ثم تؤكد، مع نسخة احتياطية إلزامية. حاجز التوافق ليس مدققًا كاملًا، لذا راجع كل أمر.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = warningColor)
-                                Surface(color = if (darkMode) Color(0xFF0F172A) else Color(0xFFF1F5F9), shape = RoundedCornerShape(10.dp)) {
+                                Surface(color = if (darkMode) Brand.textPrimary else Brand.surfaceSubtle, shape = RoundedCornerShape(10.dp)) {
                                     SelectionContainer {
                                         Text(result, modifier = Modifier.fillMaxWidth().padding(12.dp), fontFamily = CairoFontFamily, fontSize = 12.sp, color = textColor, textAlign = TextAlign.Start)
                                     }
@@ -660,7 +661,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                     } else {
                                         suggestedFixes.forEachIndexed { index, fix ->
                                             val checked = index in selectedFixes
-                                            Surface(color = if (darkMode) Color(0xFF0F172A) else Color(0xFFF1F5F9), shape = RoundedCornerShape(12.dp)) {
+                                            Surface(color = if (darkMode) Brand.textPrimary else Brand.surfaceSubtle, shape = RoundedCornerShape(12.dp)) {
                                                 Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Checkbox(
@@ -947,7 +948,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             }
                         }
 
-                        Surface(color = if (darkMode) Color(0xFF1E293B) else Color(0xFFF1F5F9), shape = RoundedCornerShape(14.dp)) {
+                        Surface(color = if (darkMode) Color(0xFF1E293B) else Brand.surfaceSubtle, shape = RoundedCornerShape(14.dp)) {
                             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("الخصوصية والتوافق", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = textColor)
                                 Text("تُحفظ API Key والترويسات الحساسة مشفّرة عبر Android Keystore. يدعم التحليل واجهات chat-completions المتوافقة مع OpenAI؛ لا يعني إدخال URL وحده أن الموصل موجود أو متوافق.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
@@ -1142,10 +1143,10 @@ private fun RiskPill(risk: String) {
         else -> "غير محدد"
     }
     val color = when (risk) {
-        "low" -> Color(0xFF059669)
-        "medium" -> Color(0xFFB45309)
-        "high" -> Color(0xFFDC2626)
-        else -> Color(0xFF64748B)
+        "low" -> Brand.success
+        "medium" -> Brand.warning
+        "high" -> Brand.error
+        else -> Brand.textMuted
     }
     StatusPill(text = label, color = color)
 }

@@ -33,6 +33,7 @@ import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.components.RefreshableListContainer
+import com.example.ui.theme.Brand
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,8 +91,8 @@ fun PortsBandwidthScreen(
                                 Brush.horizontalGradient(
                                     listOf(
                                         Color(0xFF034E54),
-                                        Color(0xFF0C5A60),
-                                        Color(0xFF0284C7)
+                                        Brand.primary,
+                                        Brand.accent
                                     )
                                 )
                             )
@@ -155,7 +156,7 @@ fun PortsBandwidthScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(8.dp)
-                                            .background(Color(0xFF10B981), CircleShape)
+                                            .background(Brand.success, CircleShape)
                                     )
                                     Text(
                                         text = "مباشر 3s",
@@ -185,7 +186,7 @@ fun PortsBandwidthScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .background(Color(0xFFF1F5F9))
+                    .background(Brand.surfaceSubtle)
             ) {
                 LazyColumn(
                     modifier = Modifier
@@ -214,14 +215,14 @@ fun PortsBandwidthScreen(
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = Color(0xFF0C5A60)
+                                        color = Brand.primary
                                     )
                                     Text(
                                         text = "المنافذ: $activeCount / ${interfaces.size} نشطة",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF10B981)
+                                        color = Brand.success
                                     )
                                 }
 
@@ -234,7 +235,7 @@ fun PortsBandwidthScreen(
                                     // Total Download Box
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xFFE0F2FE),
+                                        color = Brand.infoContainer,
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp)) {
@@ -245,14 +246,14 @@ fun PortsBandwidthScreen(
                                                 Icon(
                                                     Icons.AutoMirrored.Filled.TrendingDown,
                                                     contentDescription = null,
-                                                    tint = Color(0xFF0284C7),
+                                                    tint = Brand.accent,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
                                                     text = "سرعة التنزيل (Rx)",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
-                                                    color = Color(0xFF0369A1)
+                                                    color = Brand.info
                                                 )
                                             }
                                             Text(
@@ -260,13 +261,13 @@ fun PortsBandwidthScreen(
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 18.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF0369A1)
+                                                color = Brand.info
                                             )
                                             Text(
                                                 text = "الحجم: ${formatBytes(totalRxBytes)}",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 10.sp,
-                                                color = Color(0xFF0284C7)
+                                                color = Brand.accent
                                             )
                                         }
                                     }
@@ -413,7 +414,7 @@ fun PortsBandwidthScreen(
                         )
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (target.running) Color(0xFFEF4444) else Color(0xFF10B981)
+                        containerColor = if (target.running) Brand.error else Brand.success
                     )
                 ) {
                     Text(
@@ -466,7 +467,7 @@ fun PortsBandwidthScreen(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text(if (isOperating) "جارٍ التصفير..." else "تصفير العدادات الآن", fontFamily = CairoFontFamily)
                 }
@@ -509,14 +510,14 @@ private fun PortCard(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (iface.running) Color(0xFFE0F2FE) else Color(0xFFFEE2E2),
+                        color = if (iface.running) Brand.infoContainer else Brand.errorContainer,
                         modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (iface.name.contains("wlan")) Icons.Filled.Wifi else Icons.Filled.Router,
                                 contentDescription = null,
-                                tint = if (iface.running) Color(0xFF0284C7) else Color(0xFFEF4444),
+                                tint = if (iface.running) Brand.accent else Brand.error,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -540,7 +541,7 @@ private fun PortCard(
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (iface.running) Color(0xFFDCFCE7) else Color(0xFFFEE2E2)
+                    color = if (iface.running) Brand.successContainer else Brand.errorContainer
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -550,7 +551,7 @@ private fun PortCard(
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
-                                .background(if (iface.running) Color(0xFF10B981) else Color(0xFFEF4444), CircleShape)
+                                .background(if (iface.running) Brand.success else Brand.error, CircleShape)
                         )
                         Text(
                             text = if (iface.running) "متصل وفعال" else "معطل / مفصول",
@@ -563,7 +564,7 @@ private fun PortCard(
                 }
             }
 
-            HorizontalDivider(color = Color(0xFFF1F5F9))
+            HorizontalDivider(color = Brand.surfaceSubtle)
 
             // Speeds & Data Stats
             Row(
@@ -573,7 +574,7 @@ private fun PortCard(
                 // Rx Box
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFF8FAFC),
+                    color = Brand.surfaceSubtle,
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -581,8 +582,8 @@ private fun PortCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.TrendingDown, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(16.dp))
-                            Text("تنزيل (Rx)", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFF0284C7))
+                            Icon(Icons.AutoMirrored.Filled.TrendingDown, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(16.dp))
+                            Text("تنزيل (Rx)", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.accent)
                         }
                         Text(
                             text = formatSpeed(iface.rxSpeedKbps),
@@ -602,7 +603,7 @@ private fun PortCard(
                 // Tx Box
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFF8FAFC),
+                    color = Brand.surfaceSubtle,
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -647,7 +648,7 @@ private fun PortCard(
                     fontFamily = CairoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    color = Color(0xFF0C5A60)
+                    color = Brand.primary
                 )
             }
 
@@ -662,7 +663,7 @@ private fun PortCard(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (iface.running) Color(0xFFDC2626) else Color(0xFF16A34A)
+                        contentColor = if (iface.running) Brand.error else Brand.success
                     )
                 ) {
                     Icon(

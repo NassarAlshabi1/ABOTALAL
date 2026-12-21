@@ -32,6 +32,7 @@ import com.example.ui.components.AppFeedback
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.ui.theme.Brand
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,9 +111,9 @@ fun SystemToolDetailScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(
-                                        Color(0xFF0F172A),
+                                        Brand.textPrimary,
                                         Color(0xFF1E293B),
-                                        Color(0xFF0C5A60)
+                                        Brand.primary
                                     )
                                 )
                             )
@@ -182,7 +183,7 @@ fun SystemToolDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .background(Color(0xFFF8FAFC))
+                    .background(Brand.surfaceSubtle)
             ) {
                 // If Ping tool is selected, show interactive Ping console
                 if (toolKey == "ping") {
@@ -224,7 +225,7 @@ fun SystemToolDetailScreen(
                                                 }
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60)),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
                                         enabled = !isPinging && pingTarget.isNotBlank()
                                     ) {
                                         if (isPinging) {
@@ -251,7 +252,7 @@ fun SystemToolDetailScreen(
                         // Terminal output
                         Card(
                             shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                            colors = CardDefaults.cardColors(containerColor = Brand.textPrimary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
@@ -261,7 +262,7 @@ fun SystemToolDetailScreen(
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = if (pingOutput.isBlank()) "بانتظار بدء الفحص..." else pingOutput,
-                                    color = Color(0xFFF1F5F9),
+                                    color = Brand.surfaceSubtle,
                                     fontSize = 12.sp,
                                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                                     modifier = Modifier.fillMaxWidth()
@@ -277,7 +278,7 @@ fun SystemToolDetailScreen(
                         text = "عرض قراءة فقط — لا إضافة أو تعديل أو حذف من هذه الشاشة",
                         fontFamily = CairoFontFamily,
                         fontSize = 11.sp,
-                        color = Color(0xFF64748B),
+                        color = Brand.textMuted,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                     OutlinedTextField(
@@ -298,7 +299,7 @@ fun SystemToolDetailScreen(
 
                     if (isLoading && itemsList.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = Color(0xFF0C5A60))
+                            CircularProgressIndicator(color = Brand.primary)
                         }
                     } else if (loadError != null && itemsList.isEmpty()) {
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -342,12 +343,12 @@ fun SystemToolDetailScreen(
                                                 fontFamily = CairoFontFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 14.sp,
-                                                color = Color(0xFF0F172A)
+                                                color = Brand.textPrimary
                                             )
                                             if (item.status.isNotBlank()) {
                                                 Surface(
                                                     shape = RoundedCornerShape(6.dp),
-                                                    color = if (item.isEnabled) Color(0xFFDCFCE7) else Color(0xFFFEE2E2)
+                                                    color = if (item.isEnabled) Brand.successContainer else Brand.errorContainer
                                                 ) {
                                                     Text(
                                                         text = item.status,
@@ -377,7 +378,7 @@ fun SystemToolDetailScreen(
                                                 text = item.extra,
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF64748B)
+                                                color = Brand.textMuted
                                             )
                                         }
                                     }

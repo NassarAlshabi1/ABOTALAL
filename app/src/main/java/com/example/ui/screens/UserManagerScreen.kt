@@ -51,6 +51,7 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.util.CardPrintAndExportHelper
 import com.example.ui.components.RefreshableListContainer
+import com.example.ui.theme.Brand
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -61,7 +62,7 @@ data class UserManagerMenuItem(
     val title: String,
     val icon: ImageVector,
     val gradientColors: List<Color>,
-    val iconTint: Color = Color(0xFF0C5A60)
+    val iconTint: Color = Brand.primary
 )
 
 data class GeneratedBatchRecord(
@@ -189,7 +190,7 @@ fun UserManagerScreen(
                 title = "إضافة كروت",
                 icon = Icons.Filled.ConfirmationNumber,
                 gradientColors = listOf(Color(0xFFD6EEF8), Color(0xFFB5DEF2)),
-                iconTint = Color(0xFF0284C7)
+                iconTint = Brand.accent
             ),
             UserManagerMenuItem(
                 id = 2,
@@ -203,7 +204,7 @@ fun UserManagerScreen(
                 title = "إدارة الباقات",
                 icon = Icons.AutoMirrored.Filled.Assignment,
                 gradientColors = listOf(Color(0xFFD6EFE5), Color(0xFFB6E3D1)),
-                iconTint = Color(0xFF059669)
+                iconTint = Brand.success
             ),
             UserManagerMenuItem(
                 id = 4,
@@ -245,14 +246,14 @@ fun UserManagerScreen(
                 title = "النسخ الاحتياطية",
                 icon = Icons.Filled.CloudDownload,
                 gradientColors = listOf(Color(0xFFDCEEF8), Color(0xFFBEDFF2)),
-                iconTint = Color(0xFF0284C7)
+                iconTint = Brand.accent
             ),
             UserManagerMenuItem(
                 id = 10,
                 title = "إضافة خدمة",
                 icon = Icons.Filled.AddCircleOutline,
-                gradientColors = listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0)),
-                iconTint = Color(0xFF475569)
+                gradientColors = listOf(Brand.surfaceSubtle, Brand.border),
+                iconTint = Brand.textSecondary
             )
         )
     }
@@ -301,7 +302,7 @@ fun UserManagerScreen(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                             contentDescription = "الرجوع",
-                                            tint = Color(0xFF0C5A60),
+                                            tint = Brand.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -310,7 +311,7 @@ fun UserManagerScreen(
                                 // Green Badge: متصل •
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (isConnected) Color(0xFFDCFCE7) else Color(0xFFF1F5F9)
+                                    color = if (isConnected) Brand.successContainer else Brand.surfaceSubtle
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -321,12 +322,12 @@ fun UserManagerScreen(
                                             modifier = Modifier
                                                 .size(7.dp)
                                                 .clip(CircleShape)
-                                                .background(if (isConnected) Color(0xFF16A34A) else Color(0xFF94A3B8))
+                                                .background(if (isConnected) Brand.success else Color(0xFF94A3B8))
                                         )
                                         Text(
                                             text = if (isConnected) "متصل" else "غير متصل",
                                             fontFamily = CairoFontFamily,
-                                            color = if (isConnected) Color(0xFF15803D) else Color(0xFF64748B),
+                                            color = if (isConnected) Color(0xFF15803D) else Brand.textMuted,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -338,7 +339,7 @@ fun UserManagerScreen(
                             Text(
                                 text = "نظام اليوزر مانجر",
                                 fontFamily = CairoFontFamily,
-                                color = Color(0xFF0C5A60),
+                                color = Brand.primary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp
@@ -362,7 +363,7 @@ fun UserManagerScreen(
                                         Icon(
                                             imageVector = Icons.Filled.PowerSettingsNew,
                                             contentDescription = "طاقة الراوتر",
-                                            tint = Color(0xFFEF4444),
+                                            tint = Brand.error,
                                             modifier = Modifier.size(19.dp)
                                         )
                                     }
@@ -400,7 +401,7 @@ fun UserManagerScreen(
                                         Icon(
                                             imageVector = if (isDarkMode) Icons.Filled.LightMode else Icons.Filled.NightlightRound,
                                             contentDescription = "الوضع الليلي",
-                                            tint = if (isDarkMode) Color(0xFFF59E0B) else Color(0xFF1E293B),
+                                            tint = if (isDarkMode) Brand.warning else Color(0xFF1E293B),
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -428,11 +429,11 @@ fun UserManagerScreen(
                                 }
                             }
                         }
-                        HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.8.dp)
+                        HorizontalDivider(color = Brand.border, thickness = 0.8.dp)
                     }
                 }
             },
-            containerColor = Color(0xFFF8FAFC)
+            containerColor = Brand.surfaceSubtle
         ) { innerPadding ->
             RefreshableListContainer(
                 isRefreshing = isPullRefreshing,
@@ -539,7 +540,7 @@ fun UserManagerScreen(
                                                 },
                                                 enabled = resumingJournalId == null && isConnected,
                                                 colors = ButtonDefaults.buttonColors(
-                                                    containerColor = Color(0xFF0C5A60)
+                                                    containerColor = Brand.primary
                                                 )
                                             ) {
                                                 Text(
@@ -584,21 +585,21 @@ fun UserManagerScreen(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 21.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A)
+                                color = Brand.textPrimary
                             )
                             Text(
                                 text = "إجراءات سريعة",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color(0xFF64748B)
+                                color = Brand.textMuted
                             )
                         }
 
                         // Summary pill
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFE0F2FE),
+                            color = Brand.infoContainer,
                             modifier = Modifier.padding(bottom = 2.dp)
                         ) {
                             Text(
@@ -606,7 +607,7 @@ fun UserManagerScreen(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0284C7),
+                                color = Brand.accent,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -728,7 +729,7 @@ fun UserManagerScreen(
                         text = "سجل الدفعات المولدة والكميات الصادرة:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Color(0xFF64748B)
+                        color = Brand.textMuted
                     )
                     if (legacyReconciliationCount > 0) {
                         Text(
@@ -737,7 +738,7 @@ fun UserManagerScreen(
                                 "الدفعات القديمة تظهر منفصلة في شاشة إضافة الكروت ولا تُدمج مع دفعات هذا الراوتر.",
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
-                            color = Color(0xFF92400E)
+                            color = Brand.onWarningContainer
                         )
                     }
 
@@ -758,12 +759,12 @@ fun UserManagerScreen(
                                 ) {
                                     Column {
                                         Text(text = "دفعة: ${batch.batchId} (${batch.prefix})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        Text(text = "الباقة: ${batch.profileName} | العدد: ${batch.count} كرت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFF64748B))
+                                        Text(text = "الباقة: ${batch.profileName} | العدد: ${batch.count} كرت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
                                         Text(text = "التاريخ: ${batch.date}", fontFamily = CairoFontFamily, fontSize = 10.sp, color = Color(0xFF94A3B8))
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = Color(0xFF0C5A60),
+                                        color = Brand.primary,
                                         modifier = Modifier.clickable(enabled = printingBatchId == null) {
                                             if (printingBatchId != null) return@clickable
                                             // REAL print: resolve the batch's actual cards and
@@ -829,7 +830,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showBatchReportsDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -855,7 +856,7 @@ fun UserManagerScreen(
                         text = "الجلسات النشطة المتصلة عبر اليوزر مانجر (من الراوتر مباشرة):",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Color(0xFF64748B)
+                        color = Brand.textMuted
                     )
 
                     // Real live sessions from $umBase/session/print — refreshed on open
@@ -876,11 +877,11 @@ fun UserManagerScreen(
                                 sessionsError ?: "",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
-                                color = Color(0xFFEF4444)
+                                color = Brand.error
                             )
                         }
                         liveSessions == null -> {
-                            Text("جاري تحميل الجلسات من الراوتر...", fontFamily = CairoFontFamily, fontSize = 12.sp, color = Color(0xFF64748B))
+                            Text("جاري تحميل الجلسات من الراوتر...", fontFamily = CairoFontFamily, fontSize = 12.sp, color = Brand.textMuted)
                         }
                         liveSessions!!.isEmpty() -> {
                             Text("لا توجد أجهزة متصلة حالياً.", fontFamily = CairoFontFamily)
@@ -890,7 +891,7 @@ fun UserManagerScreen(
                                 items(liveSessions!!) { session ->
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xFFF1F5F9),
+                                        color = Brand.surfaceSubtle,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -907,7 +908,7 @@ fun UserManagerScreen(
                                                         append("المدة: ${session.uptime}")
                                                         if (session.address.isNotBlank()) append("  |  IP: ${session.address}")
                                                     },
-                                                    fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFF64748B)
+                                                    fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted
                                                 )
                                             }
                                             Button(
@@ -917,7 +918,7 @@ fun UserManagerScreen(
                                                     }
                                                 },
                                                 enabled = session.id !in cuttingSessionIds,
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Brand.error),
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
@@ -964,7 +965,7 @@ fun UserManagerScreen(
                                         )
                                     },
                                     enabled = !cutting,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                                 ) {
                                     Text(if (cutting) "جارٍ القطع..." else "نعم، اقطع الجلسة", fontFamily = CairoFontFamily)
                                 }
@@ -982,7 +983,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showDeviceReportsDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -1037,7 +1038,7 @@ fun UserManagerScreen(
                         text = "حظر أو تجاوز أجهزة معينة عبر عنوان MAC أو IP:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Color(0xFF64748B)
+                        color = Brand.textMuted
                     )
 
                     OutlinedTextField(
@@ -1113,7 +1114,7 @@ fun UserManagerScreen(
                     }
 
                     bindingError?.let { error ->
-                        Text(error, fontFamily = CairoFontFamily, color = Color(0xFFEF4444), fontSize = 12.sp)
+                        Text(error, fontFamily = CairoFontFamily, color = Brand.error, fontSize = 12.sp)
                     }
                 }
             },
@@ -1140,7 +1141,7 @@ fun UserManagerScreen(
                     },
                     enabled = !isSubmittingBinding,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (bindingType == "bypassed") Color(0xFFEF4444) else Color(0xFF0C5A60)
+                        containerColor = if (bindingType == "bypassed") Brand.error else Brand.primary
                     )
                 ) {
                     Text(
@@ -1176,7 +1177,7 @@ fun UserManagerScreen(
                     Button(
                         onClick = { submitBinding() },
                         enabled = !isSubmittingBinding,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                     ) {
                         Text(
                             if (isSubmittingBinding) "جارٍ الإضافة..." else "أفهم الأثر، فعّل التجاوز",
@@ -1228,7 +1229,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showAdvancedDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("فهمت", fontFamily = CairoFontFamily)
                 }
@@ -1264,7 +1265,7 @@ fun UserManagerScreen(
                         text = "حفظ نسخة احتياطية من كروت وباقات وقواعد بيانات اليوزر مانجر لحمايتها:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Color(0xFF64748B)
+                        color = Brand.textMuted
                     )
 
                     Button(
@@ -1283,7 +1284,7 @@ fun UserManagerScreen(
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
                         enabled = !isGeneratingBackup
                     ) {
                         if (isGeneratingBackup) {
@@ -1340,7 +1341,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showAddServiceDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("فهمت", fontFamily = CairoFontFamily)
                 }
@@ -1402,7 +1403,7 @@ fun UserManagerScreen(
                         }
                     },
                     enabled = powerAction != null && !isPowerOperating,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                 ) {
                     Text(
                         when {
@@ -1488,7 +1489,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { feedbackMessage = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1544,7 +1545,7 @@ fun UserManagerCard(
                     fontFamily = CairoFontFamily,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A),
+                    color = Brand.textPrimary,
                     textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth()
                 )
