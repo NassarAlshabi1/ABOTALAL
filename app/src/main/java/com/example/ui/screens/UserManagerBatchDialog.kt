@@ -113,9 +113,14 @@ fun UserManagerBatchFullDialog(
     var showLinkTemplateDialog by remember { mutableStateOf(false) }
 
     // Section 2: مواصفات الكروت
-    val cardTypeOptions = listOf("كلمة سر فارغة", "اسم المستخدم = كلمة السر", "كلمة سر عشوائية منفصلة", "أرقام وحروف مدمجة")
+    // مطابق لأصنف الكرت في MKCards الأصلية (plan_options_form.py :: _open_password_style_picker):
+    // نفس اسم المستخدم / عشوائي / ثابت / كلمة سر فارغة
+    val cardTypeOptions = listOf("نفس اسم المستخدم", "عشوائي", "ثابت", "كلمة سر فارغة")
     var selectedCardType by rememberSaveable { mutableStateOf("كلمة سر فارغة") }
     var cardTypeDropdownExpanded by remember { mutableStateOf(false) }
+
+    // كلمة مرور ثابتة — batch_fixed_password (تظهر عند اختيار صنف «ثابت»)
+    var fixedPasswordInput by rememberSaveable { mutableStateOf("") }
 
     val namePatternOptions = listOf("ارقام فقط", "احرف وارقام", "احرف صغيرة فقط", "احرف كبيرة فقط")
     var selectedNamePattern by rememberSaveable { mutableStateOf("ارقام فقط") }
@@ -1015,6 +1020,19 @@ fun UserManagerBatchFullDialog(
                                                 shape = RoundedCornerShape(10.dp)
                                             )
                                         }
+
+                                        // كلمة مرور ثابتة — batch_fixed_password
+                                        // تظهر عند اختيار صنف الكرت «ثابت» كما في MKCards الأصلية
+                                        if (selectedCardType == "ثابت") {
+                                            OutlinedTextField(
+                                                value = fixedPasswordInput,
+                                                onValueChange = { fixedPasswordInput = it },
+                                                singleLine = true,
+                                                placeholder = { Text("كلمة مرور ثابتة لكل كروت الدفعة", fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1041,6 +1059,11 @@ fun UserManagerBatchFullDialog(
                                         val cleanSuffix = cardSuffixInput.toAsciiDigits()
                                         if (cleanPrefix.length + cleanSuffix.length + 3 > len) {
                                             AppFeedback.info("البادئة واللاحقة يجب أن تتركا مساحة لثلاثة أحرف عشوائية على الأقل ضمن الطول المحدد", long = true)
+                                            return@Button
+                                        }
+                                        // مطابق للأصل: err_batch_fixed_password_required
+                                        if (selectedCardType == "ثابت" && fixedPasswordInput.isBlank()) {
+                                            AppFeedback.info("أدخل كلمة المرور الثابتة، أو اختر كلمة مرور فارغة.", long = true)
                                             return@Button
                                         }
                                         val price = userManagerProfiles.firstOrNull { it.name == selectedProfileName }?.price ?: 0
@@ -1084,8 +1107,9 @@ fun UserManagerBatchFullDialog(
                                             if (!uniqueUsernames.add(uname)) continue
                                             val pwd = when (selectedCardType) {
                                                 "كلمة سر فارغة" -> ""
-                                                "اسم المستخدم = كلمة السر" -> uname
-                                                "أرقام وحروف مدمجة" -> generateRandomAlphaNumeric(6, excluded)
+                                                "نفس اسم المستخدم" -> uname
+                                                "عشوائي" -> generateRandomAlphaNumeric(6, excluded)
+                                                "ثابت" -> fixedPasswordInput.trim()
                                                 else -> String.format(Locale.US, "%04d", 1000 + secureRandom.nextInt(9000))
                                             }
                                             generatedUsers.add(
