@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths
+    xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="mkcards_cache_root"
+        path="." />
+    <cache-path
+        name="mkcards_shared_cache"
+        path="share/" />
+    <cache-path
+        name="mkcards_share_plus_cache"
+        path="share_plus/" />
+    <cache-path
+        name="mkcards_pdf_cache"
+        path="pdf/" />
+    <external-cache-path
+        name="mkcards_external_cache_root"
+        path="." />
+    <files-path
+        name="mkcards_exports"
+        path="exports/" />
+</paths>
