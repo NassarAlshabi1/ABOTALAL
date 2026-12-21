@@ -1,10 +1,10 @@
 package com.alqursan.mkcards.i18n
 
 // ============================================================
-// نصوص الواجهة المستخرجة حرفياً من جدول i18n الداخلي لتطبيق
-// MKCards v2.0.1 (build 26111103) بعد فك التشفير
-// مجموعة الشاشات: إنشاء الكروت + المعاينة + الباقات + الأساس
-// الكتالوج الكامل: aali/MKCards_v2.0.1_كتالوج_النصوص.csv (3322 نصاً)
+// نصوص الواجهة المستخرجة حرفياً من كتالوج i18n الداخلي لتطبيق
+// MKCards v2.0.1 (build 26111103) بعد فك التشفير — 3322 نصاً
+// الكتالوج الكامل: aali/MKCards_v2.0.1_كتالوج_النصوص.csv
+// + مفاتيح متحقق منها مباشرة من بايت كود الشاشات (verify_keys2)
 // ============================================================
 object MkStrings {
     const val APP_NAME = "MKCards"
@@ -1037,4 +1037,32 @@ object MkStrings {
 
     // ---- yes ----
     const val yes = "نعم" // yes
+
+    // ---- verified screen keys (bytecode-checked) ----
+    const val borderColor = "لون الاطار" // border_color
+    const val borderWidth = "حجم الاطار (مم)" // border_width
+    const val cardInspectionAction = "فحص الكرت" // card_inspection_action
+    const val cardInspectionAddress = "عنوان الاستخدام" // card_inspection_address
+    const val cardInspectionAddresses = "عناوين الاستخدام ({count})" // card_inspection_addresses
+    const val cardInspectionAgain = "فحص آخر" // card_inspection_again
+    const val cardInspectionArchiveTitle = "بيانات من الأرشيف" // card_inspection_archive_title
+    const val cardInspectionCardNumber = "اسم المستخدم / التسلسل" // card_inspection_card_number
+    const val cardInspectionCopyCustomer = "نسخ للعميل" // card_inspection_copy_customer
+    const val cardInspectionLoading = "جارٍ جلب تفاصيل الكرت…" // card_inspection_loading
+    const val cardInspectionNumberRequired = "أدخل اسم مستخدم أو رقماً تسلسلياً صحيحاً." // card_inspection_number_required
+    const val cardInspectionOnline = "متصل الآن" // card_inspection_online
+    const val cardInspectionPrompt = "أدخل اسم المستخدم أو الرقم التسلسلي للاطلاع على تفاصيل الكرت واستهلاكه." // card_inspection_prompt
+    const val cardInspectionTitle = "فحص كرت" // card_inspection_title
+    const val cardInspectionUnableTitle = "تعذر فحص هذا الكرت" // card_inspection_unable_title
+    const val cardInspectionUnavailable = "غير متاح" // card_inspection_unavailable
+    const val cardInspectionUnlimited = "غير محدود" // card_inspection_unlimited
+    const val createBatch = "إنشاء دفعة" // create_batch
+    const val decrease = "نقصان" // decrease
+    const val errNumberInvalid = "رقم غير صالح: {field}" // err_number_invalid
+    const val increase = "زيادة" // increase
+    const val new = "جديد" // new
+    const val preview = "معاينة" // preview
+    const val provision = "تفعيل" // provision
+    const val renderPdfFailed = "تعذر تجهيز ملف الطباعة." // render_pdf_failed
+    const val working = "جارٍ التنفيذ…" // working
 }
