@@ -56,6 +56,8 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.feature.print.CardPrintAndExportHelper
 import com.example.domain.cards.CredentialStrength
+import com.example.domain.cards.SampleCardPreview
+import com.example.ui.components.LiveCardPreview
 import com.example.ui.viewmodel.DesignsViewModel
 import com.example.core.routeros.toAsciiDigits
 import com.example.ui.theme.Brand
@@ -1636,6 +1638,25 @@ fun UserManagerBatchFullDialog(
                                         )
                                     }
                                 }
+                            }
+
+                            // Live shape-only preview: updates with every
+                            // spec change, never a real credential.
+                            item {
+                                val sample = SampleCardPreview.sample(
+                                    prefix = cardPrefixInput.trim(),
+                                    suffix = cardSuffixInput.trim(),
+                                    totalLength = nameLengthInput.toAsciiDigits().toIntOrNull()
+                                        ?: CredentialStrength.UM_DEFAULT_NAME_LENGTH,
+                                    namePattern = selectedNamePattern,
+                                    cardType = selectedCardType,
+                                )
+                                LiveCardPreview(
+                                    username = sample.username,
+                                    password = sample.passwordDisplay,
+                                    profile = selectedProfileName,
+                                    previewOnly = true,
+                                )
                             }
 
                             // Parallel creation sessions + live progress/cancel.

@@ -4,6 +4,8 @@ import com.example.data.model.UserManagerUser
 import com.example.domain.cards.BatchCredentialChange
 import com.example.domain.cards.CardFilter
 import com.example.domain.cards.CardImport
+import com.example.domain.cards.CredentialStrength
+import com.example.domain.cards.SampleCardPreview
 import com.example.feature.print.SpreadsheetExport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -162,5 +164,21 @@ class CardManageParityTest {
             CardFilter.apply(users, sort = CardFilter.Sort.EXPIRED_FIRST).map { it.username },
         )
         assertEquals(listOf("10d", "30d"), CardFilter.profilesOf(users))
+    }
+
+    @Test
+    fun samplePreview_isShapeOnlyAndHonest() {
+        val sample = SampleCardPreview.sample(
+            prefix = "net-", suffix = "", totalLength = 9,
+            namePattern = "ارقام فقط",
+            cardType = CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT,
+        )
+        assertEquals(9, sample.username.length)
+        assertTrue(sample.username.startsWith("net-"))
+        assertEquals("••••", sample.passwordDisplay)
+        val empty = SampleCardPreview.sample(
+            "", "", 9, "احرف وارقام", CredentialStrength.UM_CARD_TYPE_EMPTY,
+        )
+        assertEquals("", empty.passwordDisplay)
     }
 }
