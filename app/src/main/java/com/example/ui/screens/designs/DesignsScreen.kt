@@ -1415,8 +1415,11 @@ fun DesignsScreen(
 // 🧩 المكونات المساعدة (Dropdowns, Cards, Fields, Pad, Preview)
 // ============================================================
 
-private const val MAX_BACKGROUND_BYTES = 5L * 1024L * 1024L
-private const val MAX_BACKGROUND_DIMENSION = 4096
+// internal, not private: copyBackgroundToAppStorage lives in
+// DesignsComponents.kt (same package) after the giant-file split, and a
+// file-private top-level const is invisible across files.
+internal const val MAX_BACKGROUND_BYTES = 5L * 1024L * 1024L
+internal const val MAX_BACKGROUND_DIMENSION = 4096
 
 /**
  * Copies a background image into app-private storage with hard limits:

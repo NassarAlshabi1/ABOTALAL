@@ -149,19 +149,55 @@ class MikroTikNativeApiSessionTest {
 
     @Test
     fun `reply past the overall deadline times out explicitly`() {
-        val api = apiWith(
-            listOf("!done"),
-            listOf("!re", "=name=a"),
-            listOf("!done")
+        // The deadline is computed when the command executes, so sleeping
+        // before executeStrict proves nothing and an in-memory reply can
+        // complete inside 1 ms. Delay the reply itself instead: once armed
+        // (after login), the first read blocks far past the 1 ms deadline,
+        // and the loop's next deadline check must fire deterministically.
+        val stream = SlowReplyInputStream(
+            sentences(
+                listOf("!done"),
+                listOf("!re", "=name=a"),
+                listOf("!done")
+            )
         )
+        val api = MikroTikNativeApi(stream, ByteArrayOutputStream())
         assertTrue(api.login("admin", "1234").first)
         api.commandDeadlineMs = 1
-        Thread.sleep(5)
+        stream.delayNextReadMs = 250
         try {
             api.executeStrict("/interface/print")
             fail("reply past the overall deadline must not succeed")
         } catch (e: IOException) {
             assertTrue(e.message!!.contains("المهلة الإجمالية"))
         }
+    }
+
+    /** Delegating stream whose next read can be made to block once. */
+    private class SlowReplyInputStream(
+        private val delegate: ByteArrayInputStream
+    ) : java.io.InputStream() {
+        @Volatile var delayNextReadMs: Long = 0
+
+        private fun maybeDelay() {
+            val delay = delayNextReadMs
+            if (delay > 0) {
+                delayNextReadMs = 0
+                Thread.sleep(delay)
+            }
+        }
+
+        override fun read(): Int {
+            maybeDelay()
+            return delegate.read()
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            maybeDelay()
+            return delegate.read(b, off, len)
+        }
+
+        override fun available(): Int = delegate.available()
+        override fun close() = delegate.close()
     }
 }
