@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicLong
 import com.example.core.routeros.MikroTikNativeApi
 import com.example.core.routeros.RouterOsSupport
 import com.example.core.routeros.RouterOsVoucherSession
+import com.example.core.routeros.toExistingVoucherUser
 import com.example.data.ai.AiDoctorDiagnostics
 import com.example.data.ai.AiFix
 import com.example.data.ai.AiFixGuard
@@ -4267,7 +4268,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر", emptyList()) }
             return
         }
         val (generation, capturedApi) = session
