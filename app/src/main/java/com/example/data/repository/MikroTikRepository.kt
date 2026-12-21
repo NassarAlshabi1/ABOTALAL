@@ -60,6 +60,19 @@ import com.example.domain.cards.ParallelCard
 import com.example.domain.cards.ParallelCardStatus
 import com.example.domain.cards.ParallelVoucherEngine
 import com.example.domain.cards.CardOutboxState
+import com.example.domain.operations.LocalBatchCard
+import com.example.domain.operations.LocalMaintenanceResult
+import com.example.domain.operations.LocalMaintenanceSchedule
+import com.example.domain.operations.OperationsSyncState
+import com.example.domain.operations.RouterHealthInput
+import com.example.domain.operations.RouterHealthPolicy
+import com.example.domain.operations.RouterHealthSnapshot
+import com.example.domain.operations.SyncConflicts
+import com.example.domain.operations.SyncOutcome
+import com.example.domain.operations.SyncPlan
+import com.example.domain.operations.SyncScope
+import com.example.domain.operations.SyncSection
+import com.example.domain.operations.SyncSectionResult
 import com.example.data.outbox.CardOutboxScheduler
 
 
@@ -1581,6 +1594,586 @@ class MikroTikRepository(
         }
     }
 
+    // ==========================================
+    // OPERATIONS CENTER: SYNC + HEALTH + LOCAL MAINTENANCE
+    // Sequential reads on the one authenticated session. This is the safe
+    // weak-router adaptation of a full/partial sync dashboard: no parallel
+    // sessions, no cloud protocol, and a section that was not read can
+    // never turn the whole run into a claimed success.
+    // ==========================================
+
+    private val _operationsSyncState = MutableStateFlow(OperationsSyncState())
+    val operationsSyncState: StateFlow<OperationsSyncState> =
+        _operationsSyncState.asStateFlow()
+
+    private val _routerHealth = MutableStateFlow<RouterHealthSnapshot?>(null)
+    val routerHealth: StateFlow<RouterHealthSnapshot?> = _routerHealth.asStateFlow()
+
+    private val operationsSyncInFlight = AtomicBoolean(false)
+
+    @Volatile
+    private var operationsSyncJob: Job? = null
+
+    @Volatile
+    private var operationsSyncCancelRequested = false
+
+    private class OperationsSectionException(
+        message: String,
+        val transportFailure: Boolean,
+    ) : Exception(message)
+
+    private fun operationsPrefs() =
+        context.getSharedPreferences("operations_center", Context.MODE_PRIVATE)
+
+    private fun operationsRouterPrefsKey(routerKey: String, suffix: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(routerKey.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return "$suffix:$digest"
+    }
+
+    fun lastOperationsSyncAt(connection: RouterConnection?): Long {
+        if (connection == null) return 0L
+        val routerKey = runCatching { RouterIdentity.of(connection) }.getOrNull()
+            ?: return 0L
+        return operationsPrefs().getLong(
+            operationsRouterPrefsKey(routerKey, "last_sync_success"), 0L,
+        )
+    }
+
+    fun isOperationsSyncRunning(): Boolean = operationsSyncInFlight.get()
+
+    /**
+     * Cooperative cancel: the blocking read already on the socket settles,
+     * then no further section starts and nothing else is published. Reads
+     * are never interrupted mid-sentence on a weak router.
+     */
+    fun cancelOperationsSync(): Boolean {
+        if (!operationsSyncInFlight.get()) return false
+        operationsSyncCancelRequested = true
+        return true
+    }
+
+    private fun confirmedOperationsRows(
+        api: MikroTikNativeApi,
+        command: String,
+        vararg params: String,
+    ): List<Map<String, String>> {
+        val rows = confirmedRows(api, command, *params)
+            ?: throw OperationsSectionException(
+                api.lastError ?: "لم يُرجع الراوتر نتيجة مؤكدة لـ$command",
+                transportFailure = !api.lastErrorWasTrap(),
+            )
+        return rows
+    }
+
+    private fun operationsTransportFailure(api: MikroTikNativeApi, e: Exception): Boolean =
+        e is OperationsSectionException && e.transportFailure ||
+            e is IOException && !api.lastErrorWasTrap()
+
+    /**
+     * Full or partial sync. Sections run one at a time on the captured
+     * session; a transport failure stops the run (protecting a struggling
+     * router), while a section-level !trap is recorded and later sections
+     * still get their chance. Local batches are only compared, never
+     * rewritten, so sync cannot duplicate or resurrect cards.
+     */
+    fun syncOperations(
+        scope: SyncScope,
+        onComplete: (OperationsSyncState) -> Unit = {},
+    ) {
+        val session = captureSession()
+        val connection = _currentConnection.value
+        if (session == null || connection == null) {
+            val failed = OperationsSyncState(
+                scope = scope,
+                outcome = SyncOutcome.FAILED,
+                finishedAtEpochMs = System.currentTimeMillis(),
+                lastSuccessAtEpochMs = lastOperationsSyncAt(connection),
+                messageAr = "غير متصل بالراوتر؛ لم تبدأ المزامنة",
+            )
+            _operationsSyncState.value = failed
+            repositoryScope.launch(Dispatchers.Main) { onComplete(failed) }
+            return
+        }
+        if (batchInFlight.get() || credentialInFlight.get()) {
+            val failed = _operationsSyncState.value.copy(
+                scope = scope,
+                outcome = SyncOutcome.FAILED,
+                finishedAtEpochMs = System.currentTimeMillis(),
+                messageAr = "عملية كروت جارية حالياً؛ انتظر انتهاءها قبل المزامنة",
+            )
+            _operationsSyncState.value = failed
+            repositoryScope.launch(Dispatchers.Main) { onComplete(failed) }
+            return
+        }
+        if (!operationsSyncInFlight.compareAndSet(false, true)) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onComplete(_operationsSyncState.value)
+            }
+            return
+        }
+        operationsSyncCancelRequested = false
+        val (generation, api) = session
+        val routerKey = runCatching { RouterIdentity.of(connection) }.getOrNull()
+        if (routerKey == null) {
+            operationsSyncInFlight.set(false)
+            val failed = OperationsSyncState(
+                scope = scope, outcome = SyncOutcome.FAILED,
+                finishedAtEpochMs = System.currentTimeMillis(),
+                messageAr = "هوية الراوتر غير صالحة؛ لم تبدأ المزامنة",
+            )
+            _operationsSyncState.value = failed
+            repositoryScope.launch(Dispatchers.Main) { onComplete(failed) }
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        val previousLastSuccess = lastOperationsSyncAt(connection)
+        _operationsSyncState.value = OperationsSyncState(
+            scope = scope,
+            outcome = SyncOutcome.RUNNING,
+            startedAtEpochMs = startedAt,
+            lastSuccessAtEpochMs = previousLastSuccess,
+            messageAr = "جارية ${scope.labelAr} بجلسة واحدة…",
+        )
+        operationsSyncJob = launchSessionBound(generation) {
+            val results = mutableListOf<SyncSectionResult>()
+            var conflicts: List<SyncConflict> = emptyList()
+            var cancelled = false
+            try {
+                for (section in SyncPlan.sections(scope)) {
+                    if (operationsSyncCancelRequested || !isActive) {
+                        cancelled = true
+                        break
+                    }
+                    requireCurrent(generation)
+                    _operationsSyncState.value = _operationsSyncState.value.copy(
+                        currentSection = section,
+                        results = results.toList(),
+                        messageAr = "جارٍ قراءة ${section.labelAr}…",
+                    )
+                    try {
+                        val count = when (section) {
+                            SyncSection.UM_PROFILES -> {
+                                val profiles = fetchUmProfilesFresh(api)
+                                requireCurrent(generation)
+                                publishUmProfiles(connection, profiles)
+                                profiles.size
+                            }
+                            SyncSection.UM_CARDS -> {
+                                val users = applyRouterExpiry(
+                                    api, mapUserManagerRows(fetchUmUserRowsFresh(api)),
+                                )
+                                requireCurrent(generation)
+                                _userManagerUsers.value = users
+                                cacheUserManagerSnapshot(connection, users)
+                                users.size
+                            }
+                            SyncSection.HOTSPOT_PROFILES -> {
+                                var rows = confirmedRows(api, "/ip/hotspot/user/profile/print")
+                                if (rows.isNullOrEmpty()) {
+                                    val fallback = confirmedRows(api, "/ip/hotspot/profile/print")
+                                    if (fallback != null) rows = fallback
+                                }
+                                val confirmed = rows ?: throw OperationsSectionException(
+                                    api.lastError ?: "تعذرت قراءة باقات Hotspot",
+                                    transportFailure = !api.lastErrorWasTrap(),
+                                )
+                                val profiles = confirmed.map {
+                                    HotspotProfile(
+                                        name = it["name"] ?: "default",
+                                        sharedUsers = it["shared-users"] ?: "1",
+                                        rateLimit = it["rate-limit"] ?: "unlimited",
+                                        keepaliveTimeout = it["keepalive-timeout"] ?: "2m",
+                                    )
+                                }
+                                requireCurrent(generation)
+                                _hotspotProfiles.value = profiles
+                                cacheDao.replaceHotspotProfiles(
+                                    routerKey,
+                                    profiles.map {
+                                        CachedHotspotProfile(
+                                            routerKey = routerKey, name = it.name,
+                                            routerHost = connection.host,
+                                            sharedUsers = it.sharedUsers,
+                                            rateLimit = it.rateLimit,
+                                            keepaliveTimeout = it.keepaliveTimeout,
+                                        )
+                                    },
+                                )
+                                profiles.size
+                            }
+                            SyncSection.HOTSPOT_CARDS -> {
+                                val rows = printWithProplist(
+                                    api, "/ip/hotspot/user/print",
+                                    ".id,name,password,profile,comment,disabled,bytes-in,bytes-out",
+                                )
+                                val users = mapHotspotRows(rows)
+                                requireCurrent(generation)
+                                _hotspotUsers.value = users
+                                cacheHotspotSnapshot(connection, users)
+                                users.size
+                            }
+                            SyncSection.ACTIVE_SESSIONS -> {
+                                val hotspotRows = confirmedOperationsRows(
+                                    api, "/ip/hotspot/active/print",
+                                    ".proplist=.id,user,address,mac-address,uptime,bytes-in,bytes-out",
+                                )
+                                val active = hotspotRows.map {
+                                    HotspotActive(
+                                        id = it[".id"] ?: UUID.randomUUID().toString(),
+                                        user = it["user"] ?: "unknown",
+                                        address = it["address"] ?: "",
+                                        macAddress = it["mac-address"] ?: "",
+                                        uptime = it["uptime"] ?: "",
+                                        bytesIn = it["bytes-in"]?.toLongOrNull() ?: 0L,
+                                        bytesOut = it["bytes-out"]?.toLongOrNull() ?: 0L,
+                                    )
+                                }
+                                // UM sessions are counted read-only; a trap on
+                                // this optional menu must not erase the
+                                // confirmed Hotspot sessions above.
+                                val umCount = runCatching {
+                                    api.executeStrict(
+                                        "$umBase/session/print",
+                                        ".proplist=.id,user,address,uptime",
+                                    ).size
+                                }.getOrElse { e ->
+                                    if (!api.lastErrorWasTrap()) throw e
+                                    0
+                                }
+                                requireCurrent(generation)
+                                _activeHotspot.value = active
+                                active.size + umCount
+                            }
+                            SyncSection.SYSTEM -> {
+                                val resource = confirmedOperationsRows(
+                                    api, "/system/resource/print",
+                                ).firstOrNull() ?: throw OperationsSectionException(
+                                    "لم يُرجع الراوتر بيانات الموارد", false,
+                                )
+                                val interfaces = confirmedOperationsRows(
+                                    api, "/interface/print",
+                                    ".proplist=.id,name,type,rx-byte,tx-byte,running",
+                                ).map {
+                                    val rx = it["rx-byte"]?.toLongOrNull() ?: 0L
+                                    val tx = it["tx-byte"]?.toLongOrNull() ?: 0L
+                                    val name = it["name"] ?: "ether1"
+                                    val (rxSpeed, txSpeed) = speedFromDelta(name, rx, tx)
+                                    InterfaceStats(
+                                        name = name, type = it["type"] ?: "ether",
+                                        rxByte = rx, txByte = tx,
+                                        rxSpeedKbps = rxSpeed, txSpeedKbps = txSpeed,
+                                        running = it["running"] == "true",
+                                    )
+                                }
+                                requireCurrent(generation)
+                                _interfaces.value = interfaces
+                                val totalMem = resource["total-memory"]?.toLongOrNull() ?: 0L
+                                val freeMem = resource["free-memory"]?.toLongOrNull() ?: 0L
+                                _routerStats.value = RouterStats(
+                                    cpuUsage = resource["cpu-load"]?.toIntOrNull() ?: 0,
+                                    totalMemoryBytes = totalMem,
+                                    freeMemoryBytes = freeMem,
+                                    boardName = resource["board-name"] ?: "-",
+                                    version = resource["version"] ?: "-",
+                                    uptime = resource["uptime"] ?: "-",
+                                    activeHotspotUsers = _activeHotspot.value.size,
+                                    activeUserManagerUsers =
+                                        _userManagerUsers.value.count { it.active },
+                                    totalInterfaces = interfaces.size.coerceAtLeast(1),
+                                )
+                                cacheDao.insertStats(
+                                    CachedRouterStats(
+                                        routerKey = routerKey, routerHost = connection.host,
+                                        cpuUsage = resource["cpu-load"]?.toIntOrNull() ?: 0,
+                                        totalMemoryBytes = totalMem,
+                                        freeMemoryBytes = freeMem,
+                                        boardName = resource["board-name"] ?: "-",
+                                        version = resource["version"] ?: "-",
+                                        uptime = resource["uptime"] ?: "-",
+                                        activeHotspotUsers = _activeHotspot.value.size,
+                                        activeUserManagerUsers =
+                                            _userManagerUsers.value.count { it.active },
+                                        totalInterfaces = interfaces.size.coerceAtLeast(1),
+                                        lastSyncTime = System.currentTimeMillis(),
+                                    ),
+                                )
+                                interfaces.size
+                            }
+                            SyncSection.LOCAL_BATCHES -> {
+                                val dao = generatedBatchDao
+                                    ?: throw OperationsSectionException(
+                                        "سجل الدفعات المحلي غير متاح", false,
+                                    )
+                                val batches = dao.getForRouter(routerKey).first()
+                                val localCards = batches.flatMap { batch ->
+                                    batch.toCards().map { card ->
+                                        LocalBatchCard(batch.batchId, card.username, card.profile)
+                                    }
+                                }
+                                val stale = credentialStaleDao?.observeAll()?.first()
+                                    ?.map { it.batchId }?.toSet().orEmpty()
+                                conflicts = SyncConflicts.detect(
+                                    localCards = localCards,
+                                    routerProfilesByUsername = _userManagerUsers.value
+                                        .associate { it.username to it.profile },
+                                    staleBatchIds = stale,
+                                )
+                                batches.size
+                            }
+                        }
+                        requireCurrent(generation)
+                        results += SyncSectionResult(section, true, count)
+                    } catch (e: CancellationException) {
+                        cancelled = true
+                        break
+                    } catch (e: StaleSessionException) {
+                        throw e
+                    } catch (e: Exception) {
+                        results += SyncSectionResult(
+                            section, false,
+                            message = e.message ?: "تعذرت قراءة ${section.labelAr}",
+                        )
+                        // A struggling transport gets no more sections;
+                        // a section trap does not block the rest.
+                        if (operationsTransportFailure(api, e)) break
+                    }
+                    _operationsSyncState.value = _operationsSyncState.value.copy(
+                        results = results.toList(),
+                        conflicts = conflicts,
+                    )
+                }
+            } catch (_: StaleSessionException) {
+                // Logout/re-login owns the state now; publish nothing.
+                operationsSyncInFlight.set(false)
+                return@launchSessionBound
+            } finally {
+                operationsSyncInFlight.set(false)
+                operationsSyncJob = null
+            }
+            if (!sessionGuard.isActive(generation)) return@launchSessionBound
+            val total = SyncPlan.sections(scope).size
+            val outcome = SyncPlan.outcome(
+                completed = results.count { it.success },
+                failed = results.count { !it.success },
+                total = total,
+                cancelled = cancelled || operationsSyncCancelRequested,
+            )
+            val finishedAt = System.currentTimeMillis()
+            val lastSuccess = if (outcome == SyncOutcome.SUCCESS) {
+                operationsPrefs().edit()
+                    .putLong(
+                        operationsRouterPrefsKey(routerKey, "last_sync_success"),
+                        finishedAt,
+                    )
+                    .putString(
+                        operationsRouterPrefsKey(routerKey, "last_sync_scope"),
+                        scope.name,
+                    )
+                    .apply()
+                finishedAt
+            } else {
+                previousLastSuccess
+            }
+            val finalState = OperationsSyncState(
+                scope = scope,
+                outcome = outcome,
+                currentSection = null,
+                results = results.toList(),
+                conflicts = conflicts,
+                startedAtEpochMs = startedAt,
+                finishedAtEpochMs = finishedAt,
+                lastSuccessAtEpochMs = lastSuccess,
+                messageAr = when (outcome) {
+                    SyncOutcome.SUCCESS ->
+                        "اكتملت ${scope.labelAr}: ${results.sumOf { it.count }} عنصراً، " +
+                            "و${conflicts.size} تعارض للمراجعة"
+                    SyncOutcome.PARTIAL ->
+                        "اكتملت المزامنة جزئياً: نجح ${results.count { it.success }} " +
+                            "من $total أقسام؛ لم تُعلن ناجحة كاملة"
+                    SyncOutcome.CANCELLED ->
+                        "أُلغيت المزامنة بعد ${results.size} من $total أقسام"
+                    else -> "فشلت المزامنة؛ بقيت البيانات السابقة كما هي"
+                },
+            )
+            _operationsSyncState.value = finalState
+            insertActivityLog(
+                "مزامنة العمليات",
+                "${scope.labelAr}: ${outcome.labelAr}، أقسام ناجحة " +
+                    "${results.count { it.success }}/$total، تعارضات ${conflicts.size}",
+                connection.host,
+            )
+            deliverIfCurrent(generation) { onComplete(finalState) }
+        }
+    }
+
+    /**
+     * Read-only router health check on the captured session: resources,
+     * storage, connection-tracking table, optional temperature and backup
+     * count. Optional menus that trap are reported as unread, never as
+     * healthy zeroes.
+     */
+    fun fetchRouterHealth(
+        onSuccess: (RouterHealthSnapshot) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val session = captureSession()
+        val connection = _currentConnection.value
+        if (session == null || connection == null) {
+            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            return
+        }
+        val (generation, api) = session
+        launchSessionBound(generation) {
+            try {
+                val resource = confirmedOperationsRows(
+                    api, "/system/resource/print",
+                ).firstOrNull() ?: throw IOException("لم يُرجع الراوتر بيانات الموارد")
+                val totalMem = resource["total-memory"]?.toLongOrNull() ?: 0L
+                val freeMem = resource["free-memory"]?.toLongOrNull() ?: 0L
+                val totalStorage = resource["total-hdd-space"]?.toLongOrNull() ?: 0L
+                val freeStorage = resource["free-hdd-space"]?.toLongOrNull() ?: 0L
+
+                var connectionEntries: Long? = null
+                var connectionMax: Long? = null
+                runCatching {
+                    val tracking = api.executeStrict(
+                        "/ip/firewall/connection/tracking/print",
+                        ".proplist=enabled,max-entries,total-entries",
+                    ).firstOrNull()
+                    connectionEntries = tracking?.get("total-entries")?.toLongOrNull()
+                    connectionMax = tracking?.get("max-entries")?.toLongOrNull()
+                }.onFailure { e ->
+                    if (!api.lastErrorWasTrap()) throw e
+                }
+                if (connectionEntries == null) {
+                    // Older v6 minors may not expose total-entries; counting
+                    // the table itself is exact but heavier, so it is only
+                    // a fallback and still one sequential read.
+                    runCatching {
+                        connectionEntries = api.executeStrict(
+                            "/ip/firewall/connection/print", ".proplist=.id",
+                        ).size.toLong()
+                    }.onFailure { e ->
+                        if (!api.lastErrorWasTrap()) throw e
+                    }
+                }
+
+                var temperature: Double? = null
+                runCatching {
+                    val healthRows = api.executeStrict("/system/health/print")
+                    temperature = healthRows.firstNotNullOfOrNull { row ->
+                        row["temperature"]?.toDoubleOrNull()
+                            ?: row["value"]?.toDoubleOrNull()?.takeIf {
+                                row["name"]?.contains("temperature", true) == true
+                            }
+                    }
+                }.onFailure { e ->
+                    if (!api.lastErrorWasTrap()) throw e
+                }
+
+                var backupCount: Int? = null
+                runCatching {
+                    backupCount = api.executeStrict(
+                        "/file/print", ".proplist=name",
+                    ).count { (it["name"] ?: "").endsWith(".backup") }
+                }.onFailure { e ->
+                    if (!api.lastErrorWasTrap()) throw e
+                }
+
+                val pending = (batchJournalDao?.incomplete()?.first()?.size ?: 0) +
+                    (cardOutboxDao?.pending()?.first()?.size ?: 0) +
+                    (credentialJournalDao?.incomplete()?.first()?.size ?: 0)
+                val input = RouterHealthInput(
+                    cpuPercent = resource["cpu-load"]?.toIntOrNull(),
+                    memoryUsedPercent = RouterHealthPolicy.usedPercent(totalMem, freeMem),
+                    storageUsedPercent =
+                        RouterHealthPolicy.usedPercent(totalStorage, freeStorage),
+                    connectionTablePercent = if (
+                        connectionEntries != null && connectionMax != null
+                    ) {
+                        RouterHealthPolicy.ratioPercent(connectionEntries, connectionMax)
+                    } else null,
+                    temperatureCelsius = temperature,
+                    expiredCards = _userManagerUsers.value.count { it.isConfirmedExpired },
+                    pendingOperations = pending,
+                    backupCount = backupCount,
+                )
+                requireCurrent(generation)
+                val snapshot = RouterHealthSnapshot(
+                    input = input,
+                    health = RouterHealthPolicy.assess(input),
+                    checkedAtEpochMs = System.currentTimeMillis(),
+                    boardName = resource["board-name"] ?: "",
+                    version = resource["version"] ?: "",
+                    uptime = resource["uptime"] ?: "",
+                    totalMemoryBytes = totalMem,
+                    freeMemoryBytes = freeMem,
+                    totalStorageBytes = totalStorage,
+                    freeStorageBytes = freeStorage,
+                    connectionEntries = connectionEntries,
+                    connectionMaxEntries = connectionMax,
+                )
+                _routerHealth.value = snapshot
+                insertActivityLog(
+                    "فحص صحة الراوتر",
+                    "الحالة: ${snapshot.health.level.labelAr}، معالج " +
+                        "${input.cpuPercent?.toString() ?: "غير مقروء"}٪، جدول اتصالات " +
+                        "${input.connectionTablePercent?.toString() ?: "غير مقروء"}٪",
+                    connection.host,
+                )
+                deliverIfCurrent(generation) { onSuccess(snapshot) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: StaleSessionException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) {
+                    onError(e.message ?: "تعذر فحص صحة الراوتر")
+                }
+            }
+        }
+    }
+
+    /**
+     * Local-only maintenance: bounded activity logs, finished journals
+     * past retention, and temporary credential export/preview cache.
+     * Incomplete journals/outbox rows are never deleted here, and no
+     * router command is sent, so this is safe to schedule in background.
+     */
+    suspend fun runLocalMaintenance(
+        retentionDays: Int = 90,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): LocalMaintenanceResult {
+        val cutoff = LocalMaintenanceSchedule.retentionCutoff(nowEpochMs, retentionDays)
+        val prunedLogs = activityLogDao.pruneOlderThan(cutoff) +
+            activityLogDao.pruneBeyondNewest(ActivityLogRetention.MAX_ROWS)
+        val prunedJournals = batchJournalDao?.pruneFinishedBefore(cutoff) ?: 0
+        val prunedCredential = credentialJournalDao?.pruneFinishedBefore(cutoff) ?: 0
+        var deletedCache = 0
+        listOf("exports", "previews", "voucher_export").forEach { dirName ->
+            val dir = java.io.File(context.cacheDir, dirName)
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && file.delete()) deletedCache++
+            }
+        }
+        val result = LocalMaintenanceResult(
+            prunedLogs = prunedLogs,
+            prunedFinishedJournals = prunedJournals,
+            prunedCredentialJournals = prunedCredential,
+            deletedCacheFiles = deletedCache,
+            finishedAtEpochMs = nowEpochMs,
+        )
+        operationsPrefs().edit()
+            .putLong("local_maintenance_last_run", nowEpochMs)
+            .apply()
+        return result
+    }
+
+    fun localMaintenanceLastRunAt(): Long =
+        operationsPrefs().getLong("local_maintenance_last_run", 0L)
+
     // Synchronize Database flow matching Screenshot 5
     fun syncDatabase(
         onProgress: (current: Int, total: Int, stepName: String) -> Unit,
@@ -1842,6 +2435,8 @@ class MikroTikRepository(
         }
         credentialCancelRequested = true
         credentialJob?.cancel()
+        operationsSyncCancelRequested = true
+        _routerHealth.value = null
         cancelCardBatch()
         stopRealtimeTicker()
         rejectPendingTlsTrust()

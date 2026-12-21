@@ -10,7 +10,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.BatchJournalEntity
 import com.example.data.local.CardOutboxEntity
+import com.example.data.maintenance.LocalMaintenanceScheduler
 import com.example.data.outbox.CardOutboxScheduler
+import com.example.domain.operations.OperationsSyncState
+import com.example.domain.operations.RouterHealthSnapshot
+import com.example.domain.operations.SyncScope
 import com.example.domain.cards.CardOutboxPolicy
 import com.example.domain.cards.CardOutboxState
 import com.example.data.local.GeneratedBatchEntity
@@ -901,6 +905,56 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         onResult: (Boolean, String) -> Unit
     ) {
         repository.testConnection(host, port, username, password, useSsl, onResult)
+    }
+
+    /* Operations center: full/partial sync, health, local maintenance */
+    val operationsSyncState: StateFlow<OperationsSyncState> =
+        repository.operationsSyncState
+    val routerHealth: StateFlow<RouterHealthSnapshot?> = repository.routerHealth
+
+    private val _localMaintenanceSettings =
+        MutableStateFlow(LocalMaintenanceScheduler.settings(application))
+    val localMaintenanceSettings: StateFlow<LocalMaintenanceScheduler.Settings> =
+        _localMaintenanceSettings.asStateFlow()
+
+    fun lastOperationsSyncAt(): Long =
+        repository.lastOperationsSyncAt(currentConnection.value)
+
+    fun syncOperations(
+        scope: SyncScope,
+        onComplete: (OperationsSyncState) -> Unit = {},
+    ) {
+        repository.syncOperations(scope, onComplete)
+    }
+
+    fun cancelOperationsSync(): Boolean = repository.cancelOperationsSync()
+
+    fun fetchRouterHealth(
+        onSuccess: (RouterHealthSnapshot) -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        repository.fetchRouterHealth(onSuccess, onError)
+    }
+
+    fun runLocalMaintenanceNow(onDone: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val message = try {
+                repository.runLocalMaintenance().messageAr
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "تعذرت الصيانة المحلية: ${e.message ?: "خطأ غير معروف"}"
+            }
+            _localMaintenanceSettings.value =
+                LocalMaintenanceScheduler.settings(getApplication())
+            launch(Dispatchers.Main) { onDone(message) }
+        }
+    }
+
+    fun setLocalMaintenanceSchedule(enabled: Boolean, intervalDays: Int) {
+        _localMaintenanceSettings.value = LocalMaintenanceScheduler.apply(
+            getApplication(), enabled, intervalDays,
+        )
     }
 
     /* Sync Database */

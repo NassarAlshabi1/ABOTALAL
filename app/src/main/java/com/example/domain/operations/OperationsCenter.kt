@@ -301,3 +301,49 @@ object LocalMaintenanceSchedule {
     fun retentionCutoff(nowEpochMs: Long, retentionDays: Int): Long =
         nowEpochMs - retentionDays.coerceIn(7, 365) * DAY_MS
 }
+
+data class OperationsSyncState(
+    val scope: SyncScope? = null,
+    val outcome: SyncOutcome = SyncOutcome.IDLE,
+    val currentSection: SyncSection? = null,
+    val results: List<SyncSectionResult> = emptyList(),
+    val conflicts: List<SyncConflict> = emptyList(),
+    val startedAtEpochMs: Long = 0L,
+    val finishedAtEpochMs: Long = 0L,
+    val lastSuccessAtEpochMs: Long = 0L,
+    val messageAr: String = "",
+) {
+    val totalSections: Int get() = scope?.let { SyncPlan.sections(it).size } ?: 0
+    val completedSections: Int get() = results.count { it.success }
+    val failedSections: Int get() = results.count { !it.success }
+    val progress: Float get() = SyncPlan.fraction(results.size, totalSections)
+    val running: Boolean get() = outcome == SyncOutcome.RUNNING
+}
+
+data class RouterHealthSnapshot(
+    val input: RouterHealthInput,
+    val health: RouterHealth,
+    val checkedAtEpochMs: Long,
+    val boardName: String = "",
+    val version: String = "",
+    val uptime: String = "",
+    val totalMemoryBytes: Long = 0L,
+    val freeMemoryBytes: Long = 0L,
+    val totalStorageBytes: Long = 0L,
+    val freeStorageBytes: Long = 0L,
+    val connectionEntries: Long? = null,
+    val connectionMaxEntries: Long? = null,
+)
+
+data class LocalMaintenanceResult(
+    val prunedLogs: Int,
+    val prunedFinishedJournals: Int,
+    val prunedCredentialJournals: Int,
+    val deletedCacheFiles: Int,
+    val finishedAtEpochMs: Long,
+) {
+    val messageAr: String
+        get() = "حُذف $prunedLogs سجل نشاط قديم، و$prunedFinishedJournals سجل دفعة منتهٍ، " +
+            "و$prunedCredentialJournals سجل تعديل منتهٍ، و$deletedCacheFiles ملف تصدير/معاينة مؤقت. " +
+            "لم تُمس العمليات المعلقة."
+}
