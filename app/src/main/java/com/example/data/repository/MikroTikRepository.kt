@@ -67,6 +67,7 @@ import com.example.domain.operations.OperationsSyncState
 import com.example.domain.operations.RouterHealthInput
 import com.example.domain.operations.RouterHealthPolicy
 import com.example.domain.operations.RouterHealthSnapshot
+import com.example.domain.operations.SyncConflict
 import com.example.domain.operations.SyncConflicts
 import com.example.domain.operations.SyncOutcome
 import com.example.domain.operations.SyncPlan

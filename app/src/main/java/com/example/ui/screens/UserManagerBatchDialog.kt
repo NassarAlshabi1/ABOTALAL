@@ -2862,7 +2862,6 @@ fun UserManagerBatchFullDialog(
                                     passwordFloorBits =
                                         CredentialStrength.MIN_RECOMMENDED_BITS
                                 ) == true
-                                    passwordWeak
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (weak) Color(0xFFFFFBEB) else Color(0xFFF0FDF4),
