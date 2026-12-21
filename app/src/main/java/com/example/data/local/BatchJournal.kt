@@ -222,3 +222,179 @@ interface MaintenanceStateDao {
     @Query("DELETE FROM maintenance_state WHERE id = 1")
     suspend fun clear()
 }
+
+// ---------------------------------------------------------------------
+// Credential-change journal (batch password change / username-edge rename)
+// ---------------------------------------------------------------------
+
+/** Which bulk credential edit a [CredentialChangeJournalEntity] records. */
+enum class CredentialChangeKind { PASSWORD, RENAME }
+
+/**
+ * One item of a credential-change journal. [newPassword] is the NEW
+ * credential for PASSWORD items (empty for RENAME): it must survive an
+ * app kill mid-batch, so it lives only inside the AES-GCM-encrypted
+ * [CredentialChangeJournalEntity.itemsJson] at rest, exactly like batch
+ * journal cards. Never log an item; toString redacts the password.
+ */
+data class CredentialChangeItem(
+    val oldName: String,
+    val newName: String = "",
+    val newPassword: String = "",
+    /** [com.example.domain.cards.BatchCredentialChange.ItemStatus] name. */
+    val status: String = "PENDING",
+    val error: String = "",
+) {
+    override fun toString(): String =
+        "CredentialChangeItem(oldName=$oldName, newName=$newName, " +
+            "newPassword=***, status=$status, error=$error)"
+}
+
+/** Serializes credential-change items; plaintext JSON in memory only,
+ *  ciphertext in Room via [BatchJournalCardsConverter]. Never log it. */
+fun encodeCredentialChangeItems(items: List<CredentialChangeItem>): StoredCardsJson {
+    val arr = JSONArray()
+    items.forEach { item ->
+        arr.put(JSONObject().apply {
+            put("oldName", item.oldName)
+            put("newName", item.newName)
+            put("newPassword", item.newPassword)
+            put("status", item.status)
+            put("error", item.error)
+        })
+    }
+    return StoredCardsJson(arr.toString())
+}
+
+fun decodeCredentialChangeItems(json: StoredCardsJson): List<CredentialChangeItem> = try {
+    val arr = JSONArray(json.plain)
+    (0 until arr.length()).map { i ->
+        val o = arr.getJSONObject(i)
+        CredentialChangeItem(
+            oldName = o.optString("oldName"),
+            newName = o.optString("newName"),
+            newPassword = o.optString("newPassword"),
+            status = o.optString("status", "PENDING"),
+            error = o.optString("error"),
+        )
+    }
+} catch (e: Exception) {
+    // A corrupt credential journal must never look like "nothing pending":
+    // changed passwords would silently vanish. Fail named instead.
+    throw IllegalStateException(
+        "بيانات سجل تغيير الاعتماد تالفة ولا يمكن قراءتها؛ لم تُخفَ أي عملية", e
+    )
+}
+
+/**
+ * Write-ahead journal + outbox bookkeeping for ONE bulk credential edit,
+ * inserted BEFORE the first router write and updated as items settle, so
+ * killing the app mid-batch leaves the exact new credentials and per-card
+ * outcomes reconcilable instead of unknown changed passwords.
+ *
+ * Deliberately NOT layered on `card_outbox`: that table's pending rows are
+ * auto-resumed as card CREATION batches, and a credential edit resumed as
+ * creation would write the wrong thing. This row carries its own
+ * state/attempts instead. Background work never authenticates from it;
+ * resume is manual, on the same router identity, through the repository.
+ *
+ * state: IN_PROGRESS while running; COMPLETED when every item applied;
+ * PARTIAL otherwise (failed/unknown/not-attempted remain resumable).
+ */
+@Entity(
+    tableName = "credential_change_journal",
+    indices = [
+        Index(value = ["routerKey", "state", "createdAt"]),
+        Index(value = ["state", "createdAt"]),
+    ]
+)
+@TypeConverters(BatchJournalCardsConverter::class)
+data class CredentialChangeJournalEntity(
+    @PrimaryKey val operationId: String,
+    /** Stable router identity (host+port+username); resume only matches this. */
+    val routerKey: String,
+    val routerHost: String = "",
+    /** [CredentialChangeKind] name. */
+    val kind: String = CredentialChangeKind.PASSWORD.name,
+    val state: String = "IN_PROGRESS",
+    val attempts: Int = 0,
+    val lastError: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** Item JSON incl. new passwords: ciphertext at rest, plaintext in memory. */
+    val itemsJson: StoredCardsJson = StoredCardsJson.EMPTY,
+) {
+    fun items(): List<CredentialChangeItem> = decodeCredentialChangeItems(itemsJson)
+    val isIncomplete: Boolean get() = state != "COMPLETED"
+    override fun toString(): String =
+        "CredentialChangeJournalEntity(operationId=$operationId, kind=$kind, " +
+            "state=$state, attempts=$attempts, items=***)"
+}
+
+@Dao
+interface CredentialChangeJournalDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(journal: CredentialChangeJournalEntity)
+
+    @Query("SELECT * FROM credential_change_journal WHERE operationId = :operationId")
+    suspend fun byId(operationId: String): CredentialChangeJournalEntity?
+
+    /** ALL incomplete credential edits regardless of router: an interrupted
+     *  edit on another router must stay visible for reconciliation. */
+    @Query(
+        "SELECT * FROM credential_change_journal WHERE state != 'COMPLETED' " +
+            "ORDER BY createdAt DESC"
+    )
+    fun incomplete(): kotlinx.coroutines.flow.Flow<List<CredentialChangeJournalEntity>>
+
+    @Query(
+        "SELECT * FROM credential_change_journal WHERE state != 'COMPLETED' " +
+            "AND routerKey = :routerKey ORDER BY createdAt DESC"
+    )
+    suspend fun incompleteForRouter(routerKey: String): List<CredentialChangeJournalEntity>
+
+    @Query("DELETE FROM credential_change_journal WHERE operationId = :operationId")
+    suspend fun deleteById(operationId: String)
+
+    /** Retention: finished journals older than the cutoff are pruned;
+     *  incomplete rows are never auto-deleted — they need reconciliation. */
+    @Query(
+        "DELETE FROM credential_change_journal WHERE state = 'COMPLETED' " +
+            "AND updatedAt < :cutoffMs"
+    )
+    suspend fun pruneFinishedBefore(cutoffMs: Long): Int
+}
+
+/**
+ * Marks a generated-batch record whose frozen cards may no longer match
+ * the router (an ambiguous credential write, or a record update that
+ * failed). Reprint/export of a marked batch requires an explicit
+ * verification confirmation instead of silently printing stale
+ * credentials. Cleared only by explicit user verification or when a
+ * later confirmed update rewrites the record.
+ */
+@Entity(
+    tableName = "batch_credential_stale",
+    indices = [Index(value = ["routerKey", "markedAt"])]
+)
+data class BatchCredentialStaleEntity(
+    @PrimaryKey val batchId: String,
+    val routerKey: String,
+    val markedAt: Long = System.currentTimeMillis(),
+    val reason: String = "",
+)
+
+@Dao
+interface BatchCredentialStaleDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(stale: BatchCredentialStaleEntity)
+
+    @Query("SELECT * FROM batch_credential_stale ORDER BY markedAt DESC")
+    fun observeAll(): kotlinx.coroutines.flow.Flow<List<BatchCredentialStaleEntity>>
+
+    @Query("SELECT * FROM batch_credential_stale WHERE routerKey = :routerKey")
+    suspend fun forRouter(routerKey: String): List<BatchCredentialStaleEntity>
+
+    @Query("DELETE FROM batch_credential_stale WHERE batchId = :batchId")
+    suspend fun deleteById(batchId: String)
+}

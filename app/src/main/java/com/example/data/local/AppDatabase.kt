@@ -24,9 +24,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MaintenanceStateEntity::class,
         CardOutboxEntity::class,
         DistributorEntity::class,
-        LedgerEntryEntity::class
+        LedgerEntryEntity::class,
+        CredentialChangeJournalEntity::class,
+        BatchCredentialStaleEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -39,6 +41,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun maintenanceStateDao(): MaintenanceStateDao
     abstract fun cardOutboxDao(): CardOutboxDao
     abstract fun distributorDao(): DistributorDao
+    abstract fun credentialChangeJournalDao(): CredentialChangeJournalDao
+    abstract fun batchCredentialStaleDao(): BatchCredentialStaleDao
 
     companion object {
         private const val DB_NAME = "netcraft_db"
@@ -391,6 +395,81 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v13 → v14: credential-change journal (batch password/rename
+         *  write-ahead record, items AES-GCM encrypted like batch journal
+         *  cards) + stale generated-batch marks. Purely additive; no
+         *  existing table is touched and no credential moves. */
+        internal val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // v13 ledger amounts were whole units; v14 reads minor units
+                // (1/100). Convert once only: the journal table's absence
+                // marks a database that has not run this migration yet, so
+                // a repeated migrate() cannot multiply amounts again.
+                val alreadyMigrated = db.query(
+                    "SELECT name FROM sqlite_master WHERE type='table' " +
+                        "AND name='credential_change_journal'"
+                ).use { it.moveToFirst() }
+                val ledgerExists = db.query(
+                    "SELECT name FROM sqlite_master WHERE type='table' " +
+                        "AND name='distributor_ledger_entries'"
+                ).use { it.moveToFirst() }
+                if (!alreadyMigrated && ledgerExists) {
+                    db.execSQL(
+                        "UPDATE `distributor_ledger_entries` SET `amount` = `amount` * 100"
+                    )
+                }
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `credential_change_journal` (
+                        `operationId` TEXT NOT NULL,
+                        `routerKey` TEXT NOT NULL,
+                        `routerHost` TEXT NOT NULL DEFAULT '',
+                        `kind` TEXT NOT NULL DEFAULT 'PASSWORD',
+                        `state` TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+                        `attempts` INTEGER NOT NULL DEFAULT 0,
+                        `lastError` TEXT NOT NULL DEFAULT '',
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `itemsJson` TEXT NOT NULL DEFAULT '[]',
+                        PRIMARY KEY(`operationId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_credential_change_journal_routerKey_state_createdAt` " +
+                        "ON `credential_change_journal` (`routerKey`, `state`, `createdAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_credential_change_journal_state_createdAt` " +
+                        "ON `credential_change_journal` (`state`, `createdAt`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `batch_credential_stale` (
+                        `batchId` TEXT NOT NULL,
+                        `routerKey` TEXT NOT NULL,
+                        `markedAt` INTEGER NOT NULL,
+                        `reason` TEXT NOT NULL DEFAULT '',
+                        PRIMARY KEY(`batchId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_batch_credential_stale_routerKey_markedAt` " +
+                        "ON `batch_credential_stale` (`routerKey`, `markedAt`)"
+                )
+                OperationTelemetry.record(
+                    event = OperationTelemetry.Event.STORAGE_MIGRATION,
+                    operation = OperationTelemetry.Operation.DATABASE_MIGRATION,
+                    outcome = OperationTelemetry.Outcome.SUCCESS,
+                    storageVersion = 14
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -401,7 +480,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations going forward. v1/v2 databases predate schema
                     // tracking (they were always rebuilt destructively), so only
                     // those two legacy versions keep the destructive fallback.
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                     .fallbackToDestructiveMigrationFrom(false, 1, 2)
                     .build()
                 INSTANCE = instance

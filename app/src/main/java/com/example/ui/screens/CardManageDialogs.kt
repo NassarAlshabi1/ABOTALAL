@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.domain.cards.BatchCredentialChange
 import com.example.domain.cards.CardImport
@@ -41,9 +47,13 @@ fun CardImportPreviewDialog(
     result: CardImport.Result,
     onDismiss: () -> Unit,
     onConfirm: (List<CardImport.ImportedCard>) -> Unit,
+    batchIdentity: String = "",
+    sessionCount: Int = 1,
 ) {
     var weakConfirmed by remember { mutableStateOf(false) }
+    var largeConfirmed by remember { mutableStateOf(false) }
     val needsWeak = result.requiresWeakConfirmation && !weakConfirmed
+    val needsLargeAck = result.isLargeImport && !largeConfirmed
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("معاينة استيراد الكروت", fontWeight = FontWeight.Bold) },
@@ -54,6 +64,10 @@ fun CardImportPreviewDialog(
             ) {
                 CardStepHeader(1, "مراجعة الملف", "لا يُنشأ أي كرت قبل تأكيدك")
                 result.fatalErrorAr?.let { CardWarningBanner(it) }
+                result.warningsAr.forEach { CardWarningBanner(it) }
+                if (batchIdentity.isNotBlank()) {
+                    Text("هوية دفعة الاستيراد: $batchIdentity")
+                }
                 CardSummaryStrip(
                     listOf(
                         CardSummaryItem("مقبول", result.accepted.size.toString()),
@@ -62,7 +76,43 @@ fun CardImportPreviewDialog(
                     )
                 )
                 result.accepted.firstOrNull()?.let { first ->
-                    LiveCardPreview(first.username, first.password, first.profile, previewOnly = true)
+                    // The real password never renders in preview: a
+                    // screenshot/shoulder-surf must not hand out a live
+                    // credential before the card is even created/sold.
+                    LiveCardPreview(
+                        first.username,
+                        if (first.password.isEmpty()) "" else "••••••",
+                        first.profile,
+                        previewOnly = true,
+                    )
+                    Text("كلمة المرور مخفية في المعاينة عمداً؛ تُكتب على الراوتر كما في الملف")
+                    val profiles = result.accepted.map { it.profile }.distinct()
+                    Text(
+                        "الباقات: ${profiles.take(5).joinToString("، ")}" +
+                            if (profiles.size > 5) " و${profiles.size - 5} أخرى" else ""
+                    )
+                }
+                if (result.accepted.size >= 500) {
+                    CardWarningBanner(
+                        "استيراد كبير (${result.accepted.size} كرتاً) بـ$sessionCount جلسة متوازية: " +
+                            "راوتر ضعيف المعالج قد يبطؤ أو يقطع الجلسات. قلّل الجلسات من إعدادات " +
+                            "التوليد أو قسّم الملف إن لاحظت بطئاً؛ الانقطاع يُستأنف من سجل الدفعة دون تكرار."
+                    )
+                }
+                if (result.isLargeImport) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable {
+                                largeConfirmed = !largeConfirmed
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = largeConfirmed,
+                            onCheckedChange = { largeConfirmed = it },
+                        )
+                        Text("أفهم حمل الاستيراد الكبير على الراوتر وأريد المتابعة")
+                    }
                 }
                 if (result.rejected.isNotEmpty()) {
                     Text("أسباب الرفض (أول 10):", fontWeight = FontWeight.Bold)
@@ -75,7 +125,13 @@ fun CardImportPreviewDialog(
                         "${result.weakCount} كرتاً باعتماد ضعيف (كلمة مرور فارغة أو تساوي الاسم " +
                             "أو أقصر من 6): من يعرف اسم المستخدم قد يدخل بسهولة."
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable {
+                                weakConfirmed = !weakConfirmed
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         androidx.compose.material3.Checkbox(
                             checked = weakConfirmed,
                             onCheckedChange = { weakConfirmed = it },
@@ -90,7 +146,7 @@ fun CardImportPreviewDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = result.accepted.isNotEmpty() && !needsWeak,
+                enabled = result.accepted.isNotEmpty() && !needsWeak && !needsLargeAck,
                 onClick = { onConfirm(result.accepted) },
             ) { Text("إنشاء ${result.accepted.size} كرتاً على الراوتر") }
         },
@@ -131,10 +187,15 @@ fun BatchPasswordDialog(
                 CardStepHeader(1, "اختر وضع كلمة المرور", "يُطبق على الكروت المحددة فقط")
                 labels.forEach { (value, label) ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = mode == value,
+                                role = Role.RadioButton,
+                            ) { mode = value },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = mode == value, onClick = { mode = value })
+                        RadioButton(selected = mode == value, onClick = null)
                         Text(label)
                     }
                 }
@@ -144,6 +205,8 @@ fun BatchPasswordDialog(
                         onValueChange = { fixed = it },
                         label = { Text("كلمة المرور الموحدة") },
                         singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -192,10 +255,15 @@ fun BatchEdgeRenameDialog(
                 CardStepHeader(1, "اختر العملية والحافة", "تُفحص التصادمات قبل أي كتابة")
                 labels.forEach { (value, label) ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = operation == value,
+                                role = Role.RadioButton,
+                            ) { operation = value },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = operation == value, onClick = { operation = value })
+                        RadioButton(selected = operation == value, onClick = null)
                         Text(label)
                     }
                 }

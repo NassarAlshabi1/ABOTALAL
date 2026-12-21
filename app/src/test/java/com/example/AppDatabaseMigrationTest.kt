@@ -25,9 +25,12 @@ import org.robolectric.annotation.Config
  * transforms of existing tables); MIGRATION_5_6 rebuilds two existing tables
  * to change a column's type, so its test seeds pre-migration rows itself
  * before calling migrate(). Testing migrate() directly — instead of going
- * through Room's full open/upgrade path, which would need exported
- * historical schema JSON this project doesn't generate (exportSchema =
- * false) — is a faithful, lower-friction equivalent.
+ * through Room's full open/upgrade path — exportSchema is on and
+ * room.schemaLocation points at app/schemas, but no schema JSON baseline
+ * is committed yet, so MigrationTestHelper cannot validate against one;
+ * the first CI compile that generates app/schemas/.../13.json should
+ * commit it and add a helper-based test. Until then these direct tests
+ * assert the exact table/column/index shape Room will validate.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -236,6 +239,132 @@ class AppDatabaseMigrationTest {
         db.query("SELECT COUNT(*) FROM router_connections").use { c ->
             c.moveToFirst()
             assertEquals(1, c.getInt(0))
+        }
+        db.close()
+    }
+
+    @Test
+    fun `migration 12 to 13 is idempotent and matches entity shape exactly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = newInMemoryDb(context)
+
+        AppDatabase.MIGRATION_12_13.migrate(db)
+        AppDatabase.MIGRATION_12_13.migrate(db) // IF NOT EXISTS: must not throw
+
+        fun columns(table: String): Map<String, Pair<String, Int>> {
+            val result = mutableMapOf<String, Pair<String, Int>>()
+            db.query("PRAGMA table_info($table)").use { c ->
+                val nameIdx = c.getColumnIndex("name")
+                val typeIdx = c.getColumnIndex("type")
+                val notNullIdx = c.getColumnIndex("notnull")
+                while (c.moveToNext()) {
+                    result[c.getString(nameIdx)] =
+                        c.getString(typeIdx) to c.getInt(notNullIdx)
+                }
+            }
+            return result
+        }
+
+        // Column name -> (declared type, notnull). Amounts/cardCount are
+        // INTEGER in SQLite whether Kotlin sees Int or Long, so the Long
+        // minor-unit change needs no table rebuild.
+        assertEquals(
+            mapOf(
+                "id" to ("TEXT" to 1), "name" to ("TEXT" to 1),
+                "phone" to ("TEXT" to 1), "note" to ("TEXT" to 1),
+                "createdAtEpochMs" to ("INTEGER" to 1),
+                "archived" to ("INTEGER" to 1),
+            ),
+            columns("distributors"),
+        )
+        assertEquals(
+            mapOf(
+                "id" to ("TEXT" to 1), "distributorId" to ("TEXT" to 1),
+                "type" to ("TEXT" to 1), "amount" to ("INTEGER" to 1),
+                "cardCount" to ("INTEGER" to 1), "note" to ("TEXT" to 1),
+                "idempotencyKey" to ("TEXT" to 1),
+                "createdAtEpochMs" to ("INTEGER" to 1),
+            ),
+            columns("distributor_ledger_entries"),
+        )
+
+        // Both indexes exist, and the idempotency one is unique.
+        val indexes = mutableMapOf<String, Int>()
+        db.query("PRAGMA index_list(distributor_ledger_entries)").use { c ->
+            val nameIdx = c.getColumnIndex("name")
+            val uniqueIdx = c.getColumnIndex("unique")
+            while (c.moveToNext()) indexes[c.getString(nameIdx)] = c.getInt(uniqueIdx)
+        }
+        assertEquals(
+            1,
+            indexes["index_distributor_ledger_entries_idempotencyKey"],
+        )
+        assertEquals(
+            0,
+            indexes["index_distributor_ledger_entries_distributorId_createdAtEpochMs"],
+        )
+
+        // Defaults: a minimal insert gets phone/note/archived/cardCount.
+        db.execSQL(
+            "INSERT INTO distributors (id, name, createdAtEpochMs) " +
+                "VALUES ('d1', 'موزع', 1)"
+        )
+        db.execSQL(
+            "INSERT INTO distributor_ledger_entries " +
+                "(id, distributorId, type, amount, idempotencyKey, createdAtEpochMs) " +
+                "VALUES ('e1', 'd1', 'OPENING_CREDIT', 1050, 'opening:d1', 1)"
+        )
+        db.query(
+            "SELECT archived, (SELECT cardCount FROM distributor_ledger_entries " +
+                "WHERE id = 'e1') FROM distributors WHERE id = 'd1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+            assertEquals(0, c.getInt(1))
+        }
+        db.close()
+    }
+
+    @Test
+    fun `migration 13 to 14 creates credential journal and stale marks`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = newInMemoryDb(context)
+        db.execSQL("CREATE TABLE IF NOT EXISTS router_connections (host TEXT PRIMARY KEY)")
+        db.execSQL("INSERT INTO router_connections (host) VALUES ('192.168.88.1')")
+        // v13 ledger amounts are whole units; v14 reads minor units.
+        db.execSQL(
+            "CREATE TABLE distributor_ledger_entries " +
+                "(id TEXT PRIMARY KEY, amount INTEGER NOT NULL)"
+        )
+        db.execSQL("INSERT INTO distributor_ledger_entries (id, amount) VALUES ('e1', 500)")
+
+        AppDatabase.MIGRATION_13_14.migrate(db)
+        // Idempotent: additive IF NOT EXISTS only.
+        AppDatabase.MIGRATION_13_14.migrate(db)
+
+        assertTrue(tableExists(db, "credential_change_journal"))
+        assertTrue(tableExists(db, "batch_credential_stale"))
+        db.execSQL(
+            "INSERT INTO credential_change_journal " +
+                "(operationId, routerKey, kind, state, createdAt, updatedAt, itemsJson) " +
+                "VALUES ('CRED-1', 'rk', 'PASSWORD', 'PARTIAL', 1, 2, 'enc:v2:x')"
+        )
+        db.query(
+            "SELECT state, attempts FROM credential_change_journal " +
+                "WHERE operationId = 'CRED-1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("PARTIAL", c.getString(0))
+            assertEquals(0, c.getInt(1))
+        }
+        db.query("SELECT COUNT(*) FROM router_connections").use { c ->
+            c.moveToFirst()
+            assertEquals(1, c.getInt(0))
+        }
+        // Converted exactly once despite the repeated migrate() above.
+        db.query("SELECT amount FROM distributor_ledger_entries WHERE id = 'e1'").use { c ->
+            c.moveToFirst()
+            assertEquals(50000, c.getInt(0))
         }
         db.close()
     }

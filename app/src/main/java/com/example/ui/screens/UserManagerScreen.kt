@@ -76,7 +76,11 @@ data class GeneratedBatchRecord(
     val cards: List<UserManagerUser> = emptyList(),
     /** First print time (epoch ms); 0 = never printed. Reprint needs
      *  explicit confirmation: cards may already be sold (B24). */
-    val printedAtEpochMs: Long = 0L
+    val printedAtEpochMs: Long = 0L,
+    /** True when a credential edit left this record possibly stale
+     *  (ambiguous write): reprint/export needs explicit verification
+     *  confirmation, never silent stale credentials. */
+    val credentialsStale: Boolean = false
 )
 
 /**
@@ -85,11 +89,45 @@ data class GeneratedBatchRecord(
  * only for records created before cards were tracked.
  */
 fun GeneratedBatchRecord.resolveCards(routerUsers: List<UserManagerUser>): List<UserManagerUser> {
-    if (cards.isNotEmpty()) return cards
+    if (cards.isNotEmpty()) {
+        // Reconcile the frozen record with live router state: a card whose
+        // password changed since the batch was recorded must print/export
+        // the CURRENT credential, not the frozen one. A frozen username
+        // absent from a non-empty live list was renamed/deleted — printing
+        // it would sell a credential that does not log in, so it is
+        // excluded (credentialDrift names it for the warning gate). With
+        // no live list (not synced yet) the frozen record is all we have.
+        if (routerUsers.isEmpty()) return cards
+        val liveByName = routerUsers.associateBy { it.username }
+        return cards.mapNotNull { frozen ->
+            val live = liveByName[frozen.username] ?: return@mapNotNull null
+            frozen.copy(
+                password = live.password,
+                profile = live.profile.ifBlank { frozen.profile },
+                active = live.active,
+            )
+        }
+    }
     if (prefix.isBlank()) return emptyList()
     return routerUsers
         .filter { it.username.startsWith(prefix) && (profileName.isBlank() || it.profile == profileName) }
         .take(count.coerceAtLeast(0))
+}
+
+/**
+ * Usernames in this batch whose frozen credential no longer matches the
+ * live router list (password changed, or card renamed/deleted). Empty
+ * when there is no live list to compare against. Print/export gates on
+ * this (plus [GeneratedBatchRecord.credentialsStale]) so stale paper is
+ * never produced silently.
+ */
+fun GeneratedBatchRecord.credentialDrift(routerUsers: List<UserManagerUser>): List<String> {
+    if (cards.isEmpty() || routerUsers.isEmpty()) return emptyList()
+    val liveByName = routerUsers.associateBy { it.username }
+    return cards.filter { frozen ->
+        val live = liveByName[frozen.username]
+        live == null || live.password != frozen.password
+    }.map { it.username }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -140,6 +178,15 @@ fun UserManagerScreen(
     val legacyReconciliationCount by viewModel.legacyReconciliationCount.collectAsState()
     val incompleteJournals by viewModel.incompleteBatchJournals.collectAsState()
     val cardOutbox by viewModel.cardOutbox.collectAsState()
+    val staleBatchIds by viewModel.repository.staleBatchIds
+        .collectAsStateWithLifecycle(initialValue = emptySet())
+    val incompleteCredentialChanges by viewModel.repository
+        .incompleteCredentialChanges
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val credentialProgress by viewModel.repository.credentialChangeProgress
+        .collectAsStateWithLifecycle()
+    var resumingCredentialId by remember { mutableStateOf<String?>(null) }
+    var stalePrintConfirmedId by remember { mutableStateOf<String?>(null) }
 
     // toCards() throws on unreadable stored cards instead of returning an
     // empty list. A current-router batch that fails to parse is EXCLUDED
@@ -147,7 +194,7 @@ fun UserManagerScreen(
     // print cards that are not part of the batch) and the failure is shown.
     // A legacy batch is kept with no cards so it can still be deleted from
     // the reconciliation section, where printing is already impossible.
-    val batchMapping = remember(batchHistory, legacyBatchHistory) {
+    val batchMapping = remember(batchHistory, legacyBatchHistory, staleBatchIds) {
         var readError: String? = null
         fun mapRecords(
             entities: List<GeneratedBatchEntity>,
@@ -169,7 +216,8 @@ fun UserManagerScreen(
                 pricePerCard = e.pricePerCard,
                 prefix = e.prefix,
                 cards = cards,
-                printedAtEpochMs = e.printedAtEpochMs
+                printedAtEpochMs = e.printedAtEpochMs,
+                credentialsStale = e.batchId in staleBatchIds
             )
         }
         Triple(
@@ -462,6 +510,117 @@ fun UserManagerScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (credentialProgress != null || incompleteCredentialChanges.isNotEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFFFFF7ED),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFED7AA)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "عمليات تغيير اعتماد دفعة",
+                                    fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp, color = Color(0xFF9A3412)
+                                )
+                                credentialProgress?.let { progress ->
+                                    Text(
+                                        "${progress.kindLabelAr}: عولج ${progress.done} من ${progress.total} كرتاً (${progress.operationId})",
+                                        fontFamily = CairoFontFamily, fontSize = 12.sp,
+                                        color = Color(0xFF7C2D12)
+                                    )
+                                    LinearProgressIndicator(
+                                        progress = {
+                                            if (progress.total == 0) 0f
+                                            else progress.done.toFloat() / progress.total
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.repository.cancelCredentialChange()
+                                        }
+                                    ) {
+                                        Text(
+                                            "إيقاف بعد الكرت الحالي (تبقى قابلة للاستئناف)",
+                                            fontFamily = CairoFontFamily, fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                                incompleteCredentialChanges.forEach { journal ->
+                                    val items = runCatching { journal.items() }
+                                        .getOrElse {
+                                            Text(
+                                                "${journal.operationId} — بيانات هذه العملية تالفة؛ راجع كروت الراوتر يدوياً قبل أي طباعة.",
+                                                fontFamily = CairoFontFamily, fontSize = 12.sp,
+                                                color = Color(0xFFB91C1C)
+                                            )
+                                            return@forEach
+                                        }
+                                    val applied = items.count { it.status == "APPLIED" }
+                                    val kindLabel = if (journal.kind == "RENAME") {
+                                        "حواف أسماء"
+                                    } else {
+                                        "تغيير كلمات مرور"
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            "$kindLabel — طُبّق $applied من ${items.size} (${journal.operationId})" +
+                                                if (journal.lastError.isNotBlank()) {
+                                                    "\n${journal.lastError}"
+                                                } else {
+                                                    ""
+                                                },
+                                            fontFamily = CairoFontFamily, fontSize = 12.sp,
+                                            color = Color(0xFF7C2D12)
+                                        )
+                                        Text(
+                                            "الاستئناف على الراوتر نفسه يعيد قراءة حالته أولاً، ولا يعيد تطبيق الناجحين ولا يولّد كلمات جديدة؛ كلمات المرور الجديدة محفوظة مشفرة في السجل.",
+                                            fontFamily = CairoFontFamily, fontSize = 11.sp,
+                                            color = Color(0xFF7C2D12)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                if (resumingCredentialId != null) return@Button
+                                                resumingCredentialId = journal.operationId
+                                                viewModel.repository.resumeCredentialChange(
+                                                    operationId = journal.operationId,
+                                                    onSuccess = { count ->
+                                                        resumingCredentialId = null
+                                                        feedbackMessage =
+                                                            "اكتمل استئناف $kindLabel على $count كرتاً."
+                                                    },
+                                                    onError = { err ->
+                                                        resumingCredentialId = null
+                                                        feedbackMessage = err
+                                                    }
+                                                )
+                                            },
+                                            enabled = resumingCredentialId == null &&
+                                                credentialProgress == null && isConnected,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Brand.primary
+                                            )
+                                        ) {
+                                            Text(
+                                                if (resumingCredentialId == journal.operationId) {
+                                                    "جارٍ الاستئناف..."
+                                                } else {
+                                                    "استئناف دون إعادة الناجحين"
+                                                },
+                                                fontFamily = CairoFontFamily, fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (incompleteJournals.isNotEmpty()) {
                     item {
                         Surface(
@@ -808,6 +967,15 @@ fun UserManagerScreen(
                                     Column {
                                         Text(text = "دفعة: ${batch.batchId} (${batch.prefix})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         Text(text = "الباقة: ${batch.profileName} | العدد: ${batch.count} كرت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
+                                        if (batch.credentialsStale ||
+                                            batch.credentialDrift(userManagerUsers).isNotEmpty()
+                                        ) {
+                                            Text(
+                                                text = "⚠️ اعتماد هذه الدفعة تغيّر أو غير مؤكد؛ الطباعة تحتاج تأكيد تحقق وستستخدم اعتماد الراوتر الحالي لا السجل القديم",
+                                                fontFamily = CairoFontFamily, fontSize = 11.sp,
+                                                color = Brand.onWarningContainer
+                                            )
+                                        }
                                         Text(text = "التاريخ: ${batch.date}", fontFamily = CairoFontFamily, fontSize = 10.sp, color = Color(0xFF94A3B8))
                                     }
                                     Surface(
@@ -815,6 +983,26 @@ fun UserManagerScreen(
                                         color = Brand.primary,
                                         modifier = Modifier.clickable(enabled = printingBatchId == null) {
                                             if (printingBatchId != null) return@clickable
+                                            // Stale/drifted credentials never print
+                                            // silently: first click warns and names
+                                            // the drift, second click (after the
+                                            // user verified on the router) prints
+                                            // with live-reconciled credentials.
+                                            val drift = batch.credentialDrift(userManagerUsers)
+                                            if ((batch.credentialsStale || drift.isNotEmpty()) &&
+                                                stalePrintConfirmedId != batch.batchId
+                                            ) {
+                                                stalePrintConfirmedId = batch.batchId
+                                                feedbackMessage =
+                                                    "تحذير: اعتماد دفعة ${batch.batchId} تغيّر منذ تسجيلها" +
+                                                        if (drift.isNotEmpty()) {
+                                                            " (كروت مختلفة/مفقودة: ${drift.take(10).joinToString("، ")})"
+                                                        } else {
+                                                            " وسجلها موسوم قديماً غير مؤكد"
+                                                        } +
+                                                        ". تحقق من الراوتر، ثم اضغط طباعة مجدداً للطباعة باعتماد الراوتر الحالي لا القديم."
+                                                return@clickable
+                                            }
                                             // REAL print: resolve the batch's actual cards and
                                             // send them to the printer — no fake "prepared file" message.
                                             val cardsToPrint = batch.resolveCards(userManagerUsers)
@@ -847,6 +1035,10 @@ fun UserManagerScreen(
                                                         )
                                                         // Only after the handoff returns: the
                                                         // system print dialog owns the rest.
+                                                        stalePrintConfirmedId = null
+                                                        if (batch.credentialsStale) {
+                                                            viewModel.repository.clearStaleBatch(batch.batchId)
+                                                        }
                                                         feedbackMessage = "تم تسليم ${cardsToPrint.size} كرت إلى نظام الطباعة؛ أكمل من نافذة الطباعة."
                                                     } catch (e: Exception) {
                                                         feedbackMessage = "تعذر بدء الطباعة: ${e.message ?: "خطأ غير معروف"}"

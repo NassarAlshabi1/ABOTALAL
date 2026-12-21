@@ -23,7 +23,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -66,7 +69,9 @@ class MikroTikRepository(
     private val cacheDao: com.example.data.local.CacheDao,
     private val batchJournalDao: BatchJournalDao? = null,
     private val generatedBatchDao: GeneratedBatchDao? = null,
-    private val cardOutboxDao: CardOutboxDao? = null
+    private val cardOutboxDao: CardOutboxDao? = null,
+    private val credentialChangeJournalDao: CredentialChangeJournalDao? = null,
+    private val batchCredentialStaleDao: BatchCredentialStaleDao? = null
 ) {
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -281,6 +286,82 @@ class MikroTikRepository(
         val job = batchJob ?: return false
         job.cancel()
         return true
+    }
+
+    // --- Bulk credential change (passwords / username edges) ---
+    // Exactly one credential edit at a time, and never overlapping a card
+    // creation batch: both write the same UM user table, and interleaving
+    // them would make fresh-name validation and journal outcomes lie.
+    private val credentialInFlight = AtomicBoolean(false)
+
+    @Volatile
+    private var credentialJob: Job? = null
+
+    @Volatile
+    private var credentialCancelRequested = false
+
+    /** Live progress of a running bulk credential edit, if any. */
+    data class CredentialChangeProgress(
+        val operationId: String,
+        val kindLabelAr: String,
+        val done: Int,
+        val total: Int,
+    )
+
+    private val _credentialChangeProgress =
+        MutableStateFlow<CredentialChangeProgress?>(null)
+    val credentialChangeProgress: StateFlow<CredentialChangeProgress?> =
+        _credentialChangeProgress.asStateFlow()
+
+    fun isCredentialChangeInFlight(): Boolean = credentialInFlight.get()
+
+    /**
+     * Requests a cooperative stop: the item currently being written
+     * settles (applied/failed/unknown), remaining items are journaled
+     * NOT_ATTEMPTED, and the operation stays resumable. A blocking socket
+     * write is never interrupted mid-sentence. False when none is running.
+     */
+    fun cancelCredentialChange(): Boolean {
+        if (!credentialInFlight.get()) return false
+        credentialCancelRequested = true
+        return true
+    }
+
+    // The ViewModel predates these DAOs; resolving through the AppDatabase
+    // singleton (the same instance the ViewModel opened) keeps production
+    // wired without a constructor change at every call site. Tests inject
+    // explicit DAOs. Null means unavailable: credential edits then refuse
+    // BEFORE any router write rather than running unjournaled.
+    private val credentialJournalDao: CredentialChangeJournalDao? by lazy {
+        credentialChangeJournalDao ?: runCatching {
+            AppDatabase.getDatabase(context).credentialChangeJournalDao()
+        }.getOrNull()
+    }
+
+    private val credentialStaleDao: BatchCredentialStaleDao? by lazy {
+        batchCredentialStaleDao ?: runCatching {
+            AppDatabase.getDatabase(context).batchCredentialStaleDao()
+        }.getOrNull()
+    }
+
+    /** Incomplete credential edits (all routers), for the resume banner. */
+    val incompleteCredentialChanges: Flow<List<CredentialChangeJournalEntity>> by lazy {
+        credentialJournalDao?.incomplete() ?: flowOf(emptyList())
+    }
+
+    /** Batch ids whose frozen record may not match the router. */
+    val staleBatchIds: Flow<Set<String>> by lazy {
+        credentialStaleDao?.observeAll()?.map { rows ->
+            rows.map { it.batchId }.toSet()
+        } ?: flowOf(emptySet())
+    }
+
+    /** Clears a stale mark after the user explicitly verified the batch
+     *  against the router (reprint confirmation). */
+    fun clearStaleBatch(batchId: String) {
+        repositoryScope.launch {
+            runCatching { credentialStaleDao?.deleteById(batchId) }
+        }
     }
 
     private val isTickerRunning = AtomicBoolean(false)
@@ -1370,8 +1451,89 @@ class MikroTikRepository(
         }
     }
 
-    /** Fast card-only sync used right before bulk voucher generation: one API
-     *  call, delta Room write, no full-database delays. */
+    /**
+     * Reads [command] with a `.proplist` so a weak router returns only the
+     * fields the caller maps. A !trap (unknown property on this RouterOS
+     * minor) falls back ONCE to the full print; a transport failure does
+     * not — re-asking a struggling router would only add load, and the
+     * caller must treat the state as unverified. Throws on failure.
+     */
+    private fun printWithProplist(
+        api: MikroTikNativeApi,
+        command: String,
+        proplist: String,
+    ): List<Map<String, String>> {
+        val rows = api.execute(command, ".proplist=$proplist")
+        val error = api.lastError ?: return rows
+        if (!api.lastErrorWasTrap()) throw IOException(error)
+        return api.executeStrict(command)
+    }
+
+    /** Fresh UM user rows (only mapped fields) or throws. */
+    private fun fetchUmUserRowsFresh(api: MikroTikNativeApi): List<Map<String, String>> =
+        printWithProplist(
+            api, "$umBase/user/print",
+            ".id,username,password,actual-profile,disabled,uptime-used,comment",
+        )
+
+    /**
+     * Fresh UM profiles INCLUDING price, with limitation fields merged the
+     * same way syncDatabase maps them, or throws. Generation must price
+     * and validate the profile from this read, never from a stale list.
+     */
+    private fun fetchUmProfilesFresh(api: MikroTikNativeApi): List<UserManagerProfile> {
+        val rows = printWithProplist(
+            api, "$umBase/profile/print",
+            ".id,name,name-for-users,price,validity,starts-at,override-shared-users",
+        )
+        val limitations = if (rows.isEmpty()) emptyMap()
+            else umReadProfileLimitations(api)
+        return rows.map { profile ->
+            val name = profile["name"] ?: profile["name-for-users"] ?: "default"
+            val lim = limitations[name] ?: emptyMap()
+            UserManagerProfile(
+                name = name,
+                validity = profile["validity"] ?: profile["starts-at"] ?: "30d",
+                price = profile["price"]?.toDoubleOrNull()?.toInt() ?: 0,
+                downloadLimit = lim["download-limit"] ?: lim["transfer-limit"]
+                    ?: lim["rate-limit-rx"] ?: profile["download-limit"] ?: "unlimited",
+                uptimeLimit = lim["uptime-limit"] ?: lim["uptime"]
+                    ?: profile["uptime-limit"] ?: "unlimited",
+                templateName = name,
+                sharedUsers = profile["override-shared-users"]?.toIntOrNull() ?: 1,
+            )
+        }
+    }
+
+    /** Persists a fresh profile snapshot (state + Room cache). */
+    private suspend fun publishUmProfiles(
+        connection: RouterConnection,
+        profiles: List<UserManagerProfile>,
+    ) {
+        _userManagerProfiles.value = profiles
+        cacheDao.replaceUserManagerProfiles(
+            RouterIdentity.of(connection),
+            profiles.map {
+                CachedUserManagerProfile(
+                    routerKey = RouterIdentity.of(connection),
+                    name = it.name,
+                    routerHost = connection.host,
+                    validity = it.validity,
+                    price = it.price,
+                    sharedUsers = it.sharedUsers,
+                    downloadLimit = it.downloadLimit,
+                    uptimeLimit = it.uptimeLimit,
+                    templateName = it.templateName,
+                )
+            },
+        )
+    }
+
+    /** Fast sync used right before bulk generation/import and credential
+     *  edits: fresh users AND (for UM) profiles+price, delta Room writes,
+     *  no full-database delays. A failed read stops the caller outright —
+     *  generating or validating against stale data burns names on
+     *  predictable duplicates and prices batches from an old price. */
     fun syncVoucherCards(useUserManager: Boolean, onComplete: () -> Unit, onError: (String) -> Unit) {
         // Capture the session at acceptance time: a queued operation must
         // never run on, or publish into, a later login's router.
@@ -1391,16 +1553,22 @@ class MikroTikRepository(
             }
             try {
                 if (useUserManager) {
-                    val rows = confirmedRows(api, "$umBase/user/print")
-                        ?: throw IOException(api.lastError ?: "تعذرت قراءة كروت User Manager من الراوتر")
-                    val users = mapUserManagerRows(rows)
+                    // Users and profiles+price from the SAME fresh read:
+                    // the caller validates the chosen profile and prices
+                    // the batch from these values, not a stale snapshot.
+                    val users = mapUserManagerRows(fetchUmUserRowsFresh(api))
+                    val profiles = fetchUmProfilesFresh(api)
                     requireCurrent(generation)
                     // Confirmed empty clears stale cards from state and cache.
                     _userManagerUsers.value = users
                     cacheUserManagerSnapshot(connection, users)
+                    requireCurrent(generation)
+                    publishUmProfiles(connection, profiles)
                 } else {
-                    val rows = confirmedRows(api, "/ip/hotspot/user/print")
-                        ?: throw IOException(api.lastError ?: "تعذرت قراءة كروت الهوتسبوت من الراوتر")
+                    val rows = printWithProplist(
+                        api, "/ip/hotspot/user/print",
+                        ".id,name,password,profile,comment,disabled,bytes-in,bytes-out",
+                    )
                     val users = mapHotspotRows(rows)
                     requireCurrent(generation)
                     _hotspotUsers.value = users
@@ -1672,6 +1840,8 @@ class MikroTikRepository(
                 }
             }
         }
+        credentialCancelRequested = true
+        credentialJob?.cancel()
         cancelCardBatch()
         stopRealtimeTicker()
         rejectPendingTlsTrust()
@@ -1718,6 +1888,8 @@ class MikroTikRepository(
      *  change) instead of living exactly as long as the process. */
     fun shutdown() {
         sessionGuard.invalidate()
+        credentialCancelRequested = true
+        credentialJob?.cancel()
         cancelCardBatch()
         rejectPendingTlsTrust()
         stopRealtimeTicker()
@@ -2042,9 +2214,24 @@ class MikroTikRepository(
 
     /** Reads v6 profile limitations through the profile -> limitation link table. */
     private fun umReadProfileLimitations(api: MikroTikNativeApi): Map<String, Map<String, String>> {
-        val limitationRows = api.execute("/tool/user-manager/profile/limitation/print")
-            .associateBy { it["name"] ?: "" }
-        return api.execute("/tool/user-manager/profile/profile-limitation/print")
+        // A !trap here means this RouterOS minor does not expose the
+        // limitation menus as expected: limits stay unknown (empty map),
+        // as before. A transport failure is NOT tolerated or retried —
+        // the caller must treat the profile state as unverified.
+        fun readToleratingTrap(command: String, proplist: String) =
+            try {
+                printWithProplist(api, command, proplist)
+            } catch (e: IOException) {
+                if (api.lastErrorWasTrap()) emptyList() else throw e
+            }
+        val limitationRows = readToleratingTrap(
+            "/tool/user-manager/profile/limitation/print",
+            "name,download-limit,transfer-limit,rate-limit-rx,uptime-limit,uptime",
+        ).associateBy { it["name"] ?: "" }
+        return readToleratingTrap(
+            "/tool/user-manager/profile/profile-limitation/print",
+            "profile,limitation",
+        )
             .mapNotNull { link ->
                 val profile = link["profile"] ?: return@mapNotNull null
                 val limitation = link["limitation"] ?: return@mapNotNull null
@@ -2154,10 +2341,9 @@ class MikroTikRepository(
     // after a timeout, so callers may need to verify router state. Detect
     // "likely still running on the router, not a real failure" by message
     // content instead of exception type.
-    private fun isLikelyRouterTimeout(e: Exception?): Boolean {
-        val msg = e?.message?.lowercase() ?: return false
-        return msg.contains("انتهت مهلة") || msg.contains("timeout") || msg.contains("timed out")
-    }
+    private fun isLikelyRouterTimeout(e: Exception?): Boolean =
+        com.example.domain.cards.BatchCredentialChange
+            .isAmbiguousTimeoutMessage(e?.message)
 
     // Adds one user-manager user through the RouterOS v6 legacy menu:
     // `/tool/user-manager/user/add customer= username= password=`.
@@ -2426,122 +2612,711 @@ class MikroTikRepository(
     }
 
     /**
-     * Bulk password change for existing UM cards (plan validated by
-     * BatchCredentialChange before this is called). Sequential on the one
-     * captured session — a weak router never sees parallel writes here.
-     * Partial failure is reported with the exact done/total; the activity
-     * log records counts only, never a password.
+     * Bulk password change for existing UM cards. The plan is re-validated
+     * against a FRESH router read, journaled (new passwords encrypted)
+     * before the first write, then executed sequentially on the captured
+     * session. A !trap fails that card and continues; any ambiguous
+     * transport failure (timeout/EOF/!fatal) or a session change stops
+     * the batch with the rest NOT_ATTEMPTED. Partial results name every
+     * card that did not apply and stay resumable from the journal without
+     * regenerating passwords or re-applying successes.
      */
     fun bulkChangeUserManagerPasswords(
         changes: List<com.example.domain.cards.BatchCredentialChange.PasswordChange>,
         onSuccess: (Int) -> Unit,
         onError: (String) -> Unit
     ) {
-        val session = captureSession()
-        if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
-            return
-        }
-        val (generation, capturedApi) = session
-        val capturedConnection = _currentConnection.value
-        launchSessionBound(generation) {
-            val api: MikroTikNativeApi? = capturedApi
-            if (api == null) {
-                deliverIfCurrent(generation) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launchSessionBound
+        com.example.domain.cards.BatchCredentialChange
+            .validatePasswordChanges(changes)?.let { error ->
+                repositoryScope.launch(Dispatchers.Main) { onError(error) }
+                return
             }
-            val idsByUsername = umResolveUserIds(api, changes.map { it.username })
-            val succeeded = mutableMapOf<String, String>()
-            var firstErr: String? = null
-            changes.forEach { change ->
-                try {
-                    umWrite(api, "user/set", mapOf(
-                        "numbers" to (idsByUsername[change.username] ?: change.username),
-                        "password" to change.newPassword
-                    ))
-                    succeeded[change.username] = change.newPassword
-                } catch (e: Exception) {
-                    if (firstErr == null) firstErr = e.message
-                }
-            }
-            if (succeeded.isNotEmpty()) {
-                requireCurrent(generation)
-                _userManagerUsers.update { list ->
-                    list.map { u -> succeeded[u.username]?.let { u.copy(password = it) } ?: u }
-                }
-                capturedConnection?.let { connection ->
-                    val updated = _userManagerUsers.value.filter { it.username in succeeded }
-                    if (updated.isNotEmpty()) {
-                        cacheDao.insertUserManagerUsers(updated.map { toCachedUserManagerUser(it, connection) })
-                    }
-                }
-            }
-            insertActivityLog("تغيير كلمات مرور دفعة", "تم تغيير كلمة مرور ${succeeded.size} من ${changes.size} كرت في اليوزر مانجر", capturedConnection?.host ?: "")
-            deliverIfCurrent(generation) {
-                if (succeeded.size == changes.size) onSuccess(succeeded.size)
-                else onError("غُيّرت كلمة مرور ${succeeded.size} من ${changes.size}. خطأ: ${firstErr ?: "غير معروف"}")
-            }
-        }
+        launchCredentialChange(
+            kind = CredentialChangeKind.PASSWORD,
+            initialItems = changes.map {
+                com.example.domain.cards.BatchCredentialChange.ItemOutcome(
+                    oldName = it.username, newPassword = it.newPassword,
+                )
+            },
+            resumeOperationId = null,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
     }
 
     /**
-     * Bulk username-edge rename (prefix/suffix add/remove), plan validated
-     * against every existing name before any write. Sequential, one session.
-     * Renaming a logged-in card can drop its session — the UI warns first.
+     * Bulk username-edge rename (prefix/suffix add/remove). Same journal /
+     * fresh-validation / stop-on-ambiguity contract as
+     * [bulkChangeUserManagerPasswords]; additionally the rename order is
+     * recomputed against fresh names so chains execute safely and cyclic
+     * or colliding plans are refused before any write. Renaming a
+     * logged-in card can drop its session — the UI warns first.
      */
     fun bulkRenameUserManagerUsers(
         renames: List<com.example.domain.cards.BatchCredentialChange.Rename>,
         onSuccess: (Int) -> Unit,
         onError: (String) -> Unit
     ) {
-        val session = captureSession()
-        if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+        com.example.domain.cards.BatchCredentialChange
+            .validateRenames(renames)?.let { error ->
+                repositoryScope.launch(Dispatchers.Main) { onError(error) }
+                return
+            }
+        launchCredentialChange(
+            kind = CredentialChangeKind.RENAME,
+            initialItems = renames.map {
+                com.example.domain.cards.BatchCredentialChange.ItemOutcome(
+                    oldName = it.oldName, newName = it.newName,
+                )
+            },
+            resumeOperationId = null,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+    }
+
+    /**
+     * Resumes an incomplete credential edit from its encrypted journal on
+     * the SAME router identity. Already-applied items are never rewritten;
+     * unknown password items re-apply the SAME journaled password
+     * (idempotent), unknown renames reconcile against fresh names first
+     * (already-renamed counts as applied without a write).
+     */
+    fun resumeCredentialChange(
+        operationId: String,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        launchCredentialChange(
+            kind = null,
+            initialItems = emptyList(),
+            resumeOperationId = operationId,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+    }
+
+    private fun launchCredentialChange(
+        kind: CredentialChangeKind?,
+        initialItems: List<com.example.domain.cards.BatchCredentialChange.ItemOutcome>,
+        resumeOperationId: String?,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        fun deliverError(message: String) {
+            repositoryScope.launch(Dispatchers.Main) { onError(message) }
+        }
+        if (batchInFlight.get()) {
+            deliverError(
+                "دفعة إنشاء كروت جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً " +
+                    "حتى لا تتداخل الكتابات على جدول الكروت نفسه"
+            )
             return
         }
-        val (generation, capturedApi) = session
-        val capturedConnection = _currentConnection.value
-        launchSessionBound(generation) {
-            val api: MikroTikNativeApi? = capturedApi
-            if (api == null) {
-                deliverIfCurrent(generation) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launchSessionBound
+        if (!credentialInFlight.compareAndSet(false, true)) {
+            deliverError("عملية تغيير اعتماد دفعة جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
+            return
+        }
+        val session = captureSession()
+        val connection = _currentConnection.value
+        if (session == null || connection == null) {
+            credentialInFlight.set(false)
+            deliverError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر")
+            return
+        }
+        val (generation, api) = session
+        credentialCancelRequested = false
+        val job = repositoryScope.launch {
+            try {
+                runCredentialChange(
+                    kind = kind,
+                    initialItems = initialItems,
+                    resumeOperationId = resumeOperationId,
+                    generation = generation,
+                    api = api,
+                    connection = connection,
+                    onSuccess = onSuccess,
+                    onError = onError,
+                )
+            } catch (e: CancellationException) {
+                // runCredentialChange finalises its journal in
+                // NonCancellable before rethrowing a disconnect-cancel.
+                throw e
+            } catch (e: Exception) {
+                deliverError(e.message ?: "تعذرت عملية تغيير الاعتماد")
+            } finally {
+                credentialInFlight.set(false)
+                _credentialChangeProgress.value = null
+                if (credentialJob === coroutineContext[Job]) credentialJob = null
             }
-            val idsByUsername = umResolveUserIds(api, renames.map { it.oldName })
-            val succeeded = mutableMapOf<String, String>()
-            var firstErr: String? = null
-            renames.forEach { rename ->
-                try {
-                    umWrite(api, "user/set", mapOf(
-                        "numbers" to (idsByUsername[rename.oldName] ?: rename.oldName),
-                        "name" to rename.newName
-                    ))
-                    succeeded[rename.oldName] = rename.newName
-                } catch (e: Exception) {
-                    if (firstErr == null) firstErr = e.message
-                }
+        }
+        credentialJob = job
+    }
+
+    private suspend fun runCredentialChange(
+        kind: CredentialChangeKind?,
+        initialItems: List<com.example.domain.cards.BatchCredentialChange.ItemOutcome>,
+        resumeOperationId: String?,
+        generation: Long,
+        api: MikroTikNativeApi,
+        connection: RouterConnection,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val change = com.example.domain.cards.BatchCredentialChange
+        fun deliverError(message: String) {
+            repositoryScope.launch(Dispatchers.Main) { onError(message) }
+        }
+        val dao = credentialJournalDao
+        if (dao == null) {
+            deliverError(
+                "سجل تغيير الاعتماد غير متاح محلياً؛ لم يُكتب أي كرت على " +
+                    "الراوتر حتى لا تتغير كلمات مرور دون سجل قابل للاستئناف"
+            )
+            return
+        }
+        val routerKey = RouterIdentity.of(connection)
+
+        // Resolve the journal + items (resume loads the encrypted record;
+        // a new operation mints its id now but persists only after fresh
+        // validation, still before the first router write).
+        var journal: CredentialChangeJournalEntity
+        var resolvedKind: CredentialChangeKind
+        var items: MutableList<com.example.domain.cards.BatchCredentialChange.ItemOutcome>
+        if (resumeOperationId != null) {
+            val loaded = runCatching { dao.byId(resumeOperationId) }.getOrNull()
+            if (loaded == null) {
+                deliverError("لم يُعثر على سجل عملية تغيير الاعتماد $resumeOperationId")
+                return
             }
-            if (succeeded.isNotEmpty()) {
-                requireCurrent(generation)
-                _userManagerUsers.update { list ->
-                    list.map { u -> succeeded[u.username]?.let { u.copy(username = it) } ?: u }
-                }
-                capturedConnection?.let { connection ->
-                    cacheDao.deleteUserManagerUsers(
-                        RouterIdentity.of(connection), succeeded.keys.toList()
+            if (loaded.state == "COMPLETED") {
+                deliverError("عملية تغيير الاعتماد $resumeOperationId مكتملة أصلاً")
+                return
+            }
+            if (loaded.routerKey != routerKey) {
+                deliverError(
+                    "عملية تغيير الاعتماد $resumeOperationId تخص راوتراً آخر؛ " +
+                        "اتصل بذلك الراوتر لاستئنافها حتى لا تُكتب كروتها هنا"
+                )
+                return
+            }
+            resolvedKind = runCatching {
+                CredentialChangeKind.valueOf(loaded.kind)
+            }.getOrElse {
+                deliverError("سجل عملية تغيير الاعتماد $resumeOperationId بنوع غير معروف؛ لم يُكتب أي كرت")
+                return
+            }
+            journal = loaded.copy(
+                state = "IN_PROGRESS",
+                attempts = loaded.attempts + 1,
+                updatedAt = System.currentTimeMillis(),
+            )
+            items = runCatching { loaded.items() }.getOrElse { e ->
+                deliverError(e.message ?: "تعذر قراءة سجل تغيير الاعتماد")
+                return
+            }.map { item ->
+                com.example.domain.cards.BatchCredentialChange.ItemOutcome(
+                    oldName = item.oldName,
+                    newName = item.newName,
+                    newPassword = item.newPassword,
+                    status = runCatching {
+                        com.example.domain.cards.BatchCredentialChange
+                            .ItemStatus.valueOf(item.status)
+                    }.getOrDefault(
+                        com.example.domain.cards.BatchCredentialChange.ItemStatus.PENDING
+                    ),
+                    error = item.error,
+                )
+            }.toMutableList()
+            if (items.isEmpty()) {
+                deliverError("سجل عملية تغيير الاعتماد $resumeOperationId لا يحوي كروتاً")
+                return
+            }
+        } else {
+            resolvedKind = kind ?: CredentialChangeKind.PASSWORD
+            items = initialItems.toMutableList()
+            journal = CredentialChangeJournalEntity(
+                operationId = "CRED-${UUID.randomUUID()}",
+                routerKey = routerKey,
+                routerHost = connection.host,
+                kind = resolvedKind.name,
+                state = "IN_PROGRESS",
+                attempts = 1,
+            )
+        }
+        val kindLabelAr = when (resolvedKind) {
+            CredentialChangeKind.PASSWORD -> "تغيير كلمات مرور دفعة"
+            CredentialChangeKind.RENAME -> "حواف أسماء دفعة"
+        }
+        _credentialChangeProgress.value = CredentialChangeProgress(
+            operationId = journal.operationId,
+            kindLabelAr = kindLabelAr,
+            done = items.count {
+                it.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.APPLIED
+            },
+            total = items.size,
+        )
+
+        suspend fun persistJournal(state: String, lastError: String = ""): Boolean {
+            journal = journal.copy(
+                state = state,
+                lastError = lastError,
+                updatedAt = System.currentTimeMillis(),
+                itemsJson = encodeCredentialChangeItems(items.map { item ->
+                    CredentialChangeItem(
+                        oldName = item.oldName,
+                        newName = item.newName,
+                        newPassword = item.newPassword,
+                        status = item.status.name,
+                        error = item.error,
                     )
-                    val updated = _userManagerUsers.value.filter { it.username in succeeded.values }
-                    if (updated.isNotEmpty()) {
-                        cacheDao.insertUserManagerUsers(updated.map { toCachedUserManagerUser(it, connection) })
+                }),
+            )
+            return runCatching { dao.upsert(journal) }.isSuccess
+        }
+
+        // 1) Fresh router read before any write. Names, ids and the rename
+        // field all come from THIS read, never a stale local list.
+        val freshRows = try {
+            fetchUmUserRowsFresh(api)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            deliverError(
+                "تعذر التحقق من كروت الراوتر قبل $kindLabelAr: " +
+                    "${e.message ?: "خطأ غير معروف"}؛ لم يُكتب أي كرت"
+            )
+            return
+        }
+        if (!sessionGuard.isActive(generation)) {
+            deliverError(
+                "تغيّرت جلسة الاتصال أثناء التحقق قبل $kindLabelAr؛ لم يُكتب أي كرت"
+            )
+            return
+        }
+        val freshUsers = mapUserManagerRows(freshRows)
+        _userManagerUsers.value = freshUsers
+        runCatching { cacheUserManagerSnapshot(connection, freshUsers) }
+        val freshNames = freshRows.mapNotNull {
+            (it["username"] ?: it["name"])?.takeIf { name -> name.isNotBlank() }
+        }.toSet()
+        val idsByName = freshRows.mapNotNull { row ->
+            val name = row["username"] ?: row["name"]
+            val id = row[".id"]
+            if (name != null && id != null) name to id else null
+        }.toMap()
+        // RouterOS v6 UM user property is `username`: the v6 export shows
+        // `add customer=... username=...`, creation here already writes
+        // username=, and the API rename example is
+        // `/tool/user-manager/user/set =.id=... =username=<new>`. Verify
+        // against the fresh row keys before writing; only a router that
+        // reports `name` and never `username` gets `name`.
+        val renameField = when {
+            freshRows.any { it.containsKey("username") } -> "username"
+            freshRows.any { it.containsKey("name") } -> "name"
+            else -> "username"
+        }
+
+        // 2) Reconcile / re-validate against the fresh names.
+        val isResume = resumeOperationId != null
+        when (resolvedKind) {
+            CredentialChangeKind.PASSWORD -> {
+                items = items.map { item ->
+                    when {
+                        item.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.APPLIED -> item
+                        item.oldName !in freshNames -> item.copy(
+                            status = com.example.domain.cards.BatchCredentialChange.ItemStatus.FAILED,
+                            error = "غير موجود على الراوتر عند المزامنة الطازجة",
+                        )
+                        // Resume re-applies the SAME journaled password:
+                        // idempotent whether or not the lost reply applied.
+                        else -> item.copy(status = com.example.domain.cards.BatchCredentialChange.ItemStatus.PENDING, error = "")
+                    }
+                }.toMutableList()
+            }
+            CredentialChangeKind.RENAME -> {
+                if (!isResume) {
+                    val missing = items.filter { it.oldName !in freshNames }
+                    if (missing.isNotEmpty()) {
+                        deliverError(
+                            "$kindLabelAr: كروت غير موجودة على الراوتر عند " +
+                                "المزامنة الطازجة: " +
+                                missing.joinToString("، ") { it.oldName } +
+                                "؛ لم يُكتب أي كرت، حدّث القائمة ثم أعد الخطة"
+                        )
+                        return
+                    }
+                    val ordered = change.orderRenamesSafely(
+                        items.map {
+                            com.example.domain.cards.BatchCredentialChange.Rename(
+                                it.oldName, it.newName,
+                            )
+                        },
+                        freshNames,
+                    )
+                    if (ordered == null) {
+                        val staying = freshNames - items.map { it.oldName }.toSet()
+                        val colliding = items.filter { it.newName in staying }
+                        deliverError(
+                            if (colliding.isNotEmpty()) {
+                                "$kindLabelAr: الأسماء الجديدة موجودة أصلاً على " +
+                                    "الراوتر عند المزامنة الطازجة: " +
+                                    colliding.joinToString("، ") {
+                                        "${it.oldName} ← ${it.newName}"
+                                    } + "؛ لم يُكتب أي كرت"
+                            } else {
+                                "$kindLabelAr: خطة إعادة التسمية دورية أو " +
+                                    "متصادمة عند المزامنة الطازجة؛ لم يُكتب أي كرت"
+                            }
+                        )
+                        return
+                    }
+                    val byOld = items.associateBy { it.oldName }
+                    items = ordered.mapNotNull { byOld[it.oldName] }.toMutableList()
+                } else {
+                    items = items.map { item ->
+                        if (item.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.APPLIED) return@map item
+                        val oldExists = item.oldName in freshNames
+                        val newExists = item.newName in freshNames
+                        when {
+                            oldExists && !newExists ->
+                                item.copy(status = com.example.domain.cards.BatchCredentialChange.ItemStatus.PENDING, error = "")
+                            !oldExists && newExists -> item.copy(
+                                status = com.example.domain.cards.BatchCredentialChange.ItemStatus.APPLIED,
+                                error = "",
+                            )
+                            oldExists && newExists -> item.copy(
+                                status = com.example.domain.cards.BatchCredentialChange.ItemStatus.FAILED,
+                                error = "الاسم القديم والجديد موجودان معاً على " +
+                                    "الراوتر؛ لم يُستبدل أي كرت",
+                            )
+                            else -> item.copy(
+                                status = com.example.domain.cards.BatchCredentialChange.ItemStatus.FAILED,
+                                error = "الاسم القديم والجديد غير موجودين على الراوتر",
+                            )
+                        }
+                    }.toMutableList()
+                    val pending = items.filter { it.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.PENDING }
+                    if (pending.isNotEmpty()) {
+                        val ordered = change.orderRenamesSafely(
+                            pending.map {
+                                com.example.domain.cards.BatchCredentialChange.Rename(
+                                    it.oldName, it.newName,
+                                )
+                            },
+                            freshNames,
+                        )
+                        if (ordered == null) {
+                            items = items.map { item ->
+                                if (item.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.PENDING) {
+                                    item.copy(
+                                        status = com.example.domain.cards.BatchCredentialChange.ItemStatus.FAILED,
+                                        error = "خطة الاستئناف دورية أو متصادمة " +
+                                            "عند المزامنة الطازجة",
+                                    )
+                                } else item
+                            }.toMutableList()
+                        } else {
+                            val byOld = items.associateBy { it.oldName }
+                            val settled = items.filter {
+                                it.status != com.example.domain.cards.BatchCredentialChange.ItemStatus.PENDING
+                            }
+                            items = (settled + ordered.mapNotNull {
+                                byOld[it.oldName]
+                            }).toMutableList()
+                        }
                     }
                 }
             }
-            insertActivityLog("حواف أسماء دفعة", "أُعيدت تسمية ${succeeded.size} من ${renames.size} كرت في اليوزر مانجر", capturedConnection?.host ?: "")
-            deliverIfCurrent(generation) {
-                if (succeeded.size == renames.size) onSuccess(succeeded.size)
-                else onError("أُعيدت تسمية ${succeeded.size} من ${renames.size}. خطأ: ${firstErr ?: "غير معروف"}")
+        }
+
+        // 3) Write-ahead journal BEFORE the first router write. If it
+        // cannot be persisted, nothing is written: changed passwords
+        // without a journal are exactly the unrecoverable case.
+        if (!persistJournal("IN_PROGRESS")) {
+            deliverError(
+                "تعذر حفظ سجل $kindLabelAr محلياً؛ لم يُكتب أي كرت على " +
+                    "الراوتر. تحقق من مساحة التخزين ثم أعد المحاولة"
+            )
+            return
+        }
+
+        // 4) Sequential execution on the captured session only.
+        var journalWriteFailed = false
+        var lastPersistMs = System.currentTimeMillis()
+        var stopReason: String? = null
+        var cancelled = false
+        fun markRemainingNotAttempted(fromIndex: Int, reason: String) {
+            for (i in fromIndex until items.size) {
+                if (items[i].status == com.example.domain.cards.BatchCredentialChange.ItemStatus.PENDING) {
+                    items[i] = items[i].copy(
+                        status = com.example.domain.cards.BatchCredentialChange.ItemStatus.NOT_ATTEMPTED, error = reason,
+                    )
+                }
             }
         }
+        var index = 0
+        while (index < items.size) {
+            val item = items[index]
+            if (item.status != com.example.domain.cards.BatchCredentialChange.ItemStatus.PENDING) {
+                index++
+                continue
+            }
+            if (credentialCancelRequested) {
+                stopReason = "أُلغيت العملية قبل إكمالها"
+                markRemainingNotAttempted(index, "أُلغيت قبل المحاولة")
+                break
+            }
+            if (!sessionGuard.isActive(generation)) {
+                stopReason = "تغيّرت جلسة الاتصال أثناء العملية"
+                markRemainingNotAttempted(index, "تغيّرت الجلسة قبل المحاولة")
+                break
+            }
+            try {
+                when (resolvedKind) {
+                    CredentialChangeKind.PASSWORD -> umWrite(
+                        api, "user/set",
+                        mapOf(
+                            "numbers" to (idsByName[item.oldName] ?: item.oldName),
+                            "password" to item.newPassword,
+                        ),
+                    )
+                    CredentialChangeKind.RENAME -> umWrite(
+                        api, "user/set",
+                        mapOf(
+                            "numbers" to (idsByName[item.oldName] ?: item.oldName),
+                            renameField to item.newName,
+                        ),
+                    )
+                }
+                items[index] = item.copy(status = com.example.domain.cards.BatchCredentialChange.ItemStatus.APPLIED, error = "")
+            } catch (e: CancellationException) {
+                // Disconnect cancelled us around a blocking write: its
+                // outcome is unknown, never a confirmed failure.
+                items[index] = item.copy(
+                    status = com.example.domain.cards.BatchCredentialChange.ItemStatus.UNKNOWN,
+                    error = "انقطعت الجلسة أثناء الكتابة؛ قد تكون طُبّقت",
+                )
+                markRemainingNotAttempted(index + 1, "انقطعت الجلسة قبل المحاولة")
+                stopReason = "انقطعت جلسة الاتصال أثناء العملية"
+                cancelled = true
+                break
+            } catch (e: Exception) {
+                val status = change.classifyWriteFailure(api.lastErrorWasTrap())
+                items[index] = item.copy(
+                    status = status,
+                    error = (e.message ?: "خطأ غير معروف").take(200),
+                )
+                if (status == com.example.domain.cards.BatchCredentialChange.ItemStatus.UNKNOWN) {
+                    // Ambiguous: RouterOS may have applied it. Stop —
+                    // pressing a weak router further would under-count
+                    // reality and risk compounding the divergence.
+                    markRemainingNotAttempted(
+                        index + 1, "أُوقفت العملية بعد نتيجة غامضة",
+                    )
+                    stopReason = "أُوقفت العملية بعد مهلة/انقطاع غامض التنفيذ"
+                    break
+                }
+                // Confirmed !trap: this card failed, the rest may proceed.
+            }
+            _credentialChangeProgress.value = CredentialChangeProgress(
+                operationId = journal.operationId,
+                kindLabelAr = kindLabelAr,
+                done = items.count {
+                    it.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.APPLIED ||
+                        it.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.FAILED
+                },
+                total = items.size,
+            )
+            val now = System.currentTimeMillis()
+            if (now - lastPersistMs >= 250) {
+                lastPersistMs = now
+                if (!persistJournal("IN_PROGRESS")) journalWriteFailed = true
+            }
+            index++
+        }
+
+        // 5) Finalise even when cancelled/session-changed: journal, batch
+        // records, stale marks and an honest named result.
+        withContext(NonCancellable) {
+            val applied = items.filter { it.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.APPLIED }
+            val complete = applied.size == items.size
+            val summary = change.resultSummaryAr(
+                kindLabelAr, items, journal.operationId,
+            )
+            val journalOk = persistJournal(
+                if (complete) "COMPLETED" else "PARTIAL",
+                lastError = if (complete) "" else summary.take(500),
+            )
+            // Reflect applied items in state (only into the same session)
+            // and in the old router's cache (keyed by router identity, so
+            // it stays truthful even after a session change).
+            val appliedByOld = applied.associateBy { it.oldName }
+            fun applyTo(user: UserManagerUser): UserManagerUser {
+                val hit = appliedByOld[user.username] ?: return user
+                return when (resolvedKind) {
+                    CredentialChangeKind.PASSWORD ->
+                        user.copy(password = hit.newPassword)
+                    CredentialChangeKind.RENAME ->
+                        user.copy(username = hit.newName)
+                }
+            }
+            if (sessionGuard.isActive(generation)) {
+                _userManagerUsers.update { list -> list.map(::applyTo) }
+            }
+            runCatching {
+                cacheUserManagerSnapshot(connection, freshUsers.map(::applyTo))
+            }
+            val recordNote = runCatching {
+                reconcileGeneratedBatchRecords(
+                    routerKey = routerKey,
+                    kind = resolvedKind,
+                    items = items,
+                    operationId = journal.operationId,
+                )
+            }.getOrElse {
+                " تحذير: تعذر تحديث سجل الدفعات المحلي بعد تغيير الاعتماد؛ " +
+                    "تحقق من الكروت على الراوتر قبل إعادة طباعة أي دفعة."
+            }
+            insertActivityLog(
+                kindLabelAr,
+                "طُبّقت على ${applied.size} من ${items.size} كرت " +
+                    "(${journal.operationId})" +
+                    (stopReason?.let { " — $it" } ?: ""),
+                connection.host,
+            )
+            val headline = stopReason?.let { "$it. " } ?: ""
+            val journalNote = if (!journalOk || journalWriteFailed) {
+                " تحذير: تعذر تحديث سجل العملية محلياً أثناء التنفيذ؛ " +
+                    "تحقق من الكروت على الراوتر قبل أي محاولة جديدة."
+            } else ""
+            // The result must reach the user even if the session changed
+            // (it is feedback about the old operation, clearly labelled);
+            // no router state is published into the new session above.
+            repositoryScope.launch(Dispatchers.Main) {
+                if (complete) onSuccess(applied.size)
+                else onError(headline + summary + recordNote + journalNote)
+            }
+            if (cancelled) throw CancellationException("credential change cancelled")
+        }
+    }
+
+    /**
+     * Brings generated-batch records in line with a credential edit:
+     * confirmed items rewrite the frozen cards (so reprint/export show the
+     * NEW credential, printed-at preserved); unknown items mark their
+     * batches stale so reprint/export demands explicit verification
+     * instead of silently printing possibly-old credentials. Returns an
+     * Arabic note for the result message (empty when nothing to warn).
+     */
+    private suspend fun reconcileGeneratedBatchRecords(
+        routerKey: String,
+        kind: CredentialChangeKind,
+        items: List<com.example.domain.cards.BatchCredentialChange.ItemOutcome>,
+        operationId: String,
+    ): String {
+        val change = com.example.domain.cards.BatchCredentialChange
+        val batchDao = generatedBatchDao
+            ?: return " تحذير: سجل الدفعات غير متاح لتحديثه بعد تغيير الاعتماد؛" +
+                " تحقق من الكروت على الراوتر قبل إعادة طباعة أي دفعة."
+        val applied = items.filter { it.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.APPLIED }
+        val unknown = items.filter { it.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.UNKNOWN }
+        if (applied.isEmpty() && unknown.isEmpty()) return ""
+        val batches = batchDao.getForRouter(routerKey).first()
+        val staleDao = credentialStaleDao
+        val existingStale = staleDao?.forRouter(routerKey)
+            ?.associateBy { it.batchId } ?: emptyMap()
+        var staleMarked = 0
+        var recordsUpdated = 0
+        for (batch in batches) {
+            val cards = runCatching { batch.toCards() }.getOrNull() ?: continue
+            val appliedHits = applied.filter { hit ->
+                cards.any { it.username == hit.oldName }
+            }
+            val unknownHits = unknown.filter { hit ->
+                cards.any {
+                    it.username == hit.oldName ||
+                        (kind == CredentialChangeKind.RENAME &&
+                            it.username == hit.newName)
+                }
+            }
+            if (appliedHits.isNotEmpty()) {
+                val byOld = appliedHits.associateBy { it.oldName }
+                val newCards = cards.map { card ->
+                    val hit = byOld[card.username] ?: return@map card
+                    when (kind) {
+                        CredentialChangeKind.PASSWORD ->
+                            card.copy(password = hit.newPassword)
+                        CredentialChangeKind.RENAME ->
+                            card.copy(username = hit.newName)
+                    }
+                }
+                batchDao.update(
+                    batch.copy(
+                        cardsJson = StoredCardsJson(encodeBatchCardsJson(newCards)),
+                    )
+                )
+                recordsUpdated++
+            }
+            if (unknownHits.isNotEmpty()) {
+                staleDao?.upsert(
+                    BatchCredentialStaleEntity(
+                        batchId = batch.batchId,
+                        routerKey = routerKey,
+                        reason = "op:$operationId names:" +
+                            unknownHits.joinToString(",") { it.oldName },
+                    )
+                )
+                staleMarked++
+            } else if (appliedHits.isNotEmpty()) {
+                // Clear a stale mark only when every name it was raised
+                // for is now confirmed applied; a mark from another
+                // operation on other cards of this batch must survive.
+                val stale = existingStale[batch.batchId]
+                val staleNames = stale?.reason
+                    ?.substringAfter("names:", "")
+                    ?.split(",")
+                    ?.filter { it.isNotBlank() }
+                    ?.toSet()
+                    .orEmpty()
+                if (stale != null && staleNames.isNotEmpty() &&
+                    staleNames.all { name -> applied.any { it.oldName == name } }
+                ) {
+                    staleDao?.deleteById(batch.batchId)
+                }
+            }
+        }
+        return buildString {
+            if (recordsUpdated > 0) {
+                append(
+                    " حُدّث سجل $recordsUpdated دفعة بالاعتماد الجديد، " +
+                        "فإعادة طباعتها تطبع الجديد لا القديم."
+                )
+            }
+            if (staleMarked > 0) {
+                append(
+                    " وُسمت $staleMarked دفعة بأن سجلها قديم غير مؤكد؛ " +
+                        "لن تُطبع أو تُصدَّر إلا بعد تأكيد تحقق صريح."
+                )
+            }
+        }
+    }
+
+    /** Same card JSON shape GeneratedBatchEntity.fromCards writes. */
+    private fun encodeBatchCardsJson(cards: List<UserManagerUser>): String {
+        val arr = JSONArray()
+        cards.forEach { user ->
+            arr.put(JSONObject().apply {
+                put("username", user.username)
+                put("password", user.password)
+                put("profile", user.profile)
+                put("comment", user.comment)
+                put("active", user.active)
+                put("uptimeUsed", user.uptimeUsed)
+                put("serialNumber", user.serialNumber)
+            })
+        }
+        return arr.toString()
     }
 
     fun deleteUserManagerUser(username: String, onSuccess: () -> Unit, onError: (String) -> Unit)  {
@@ -3027,7 +3802,9 @@ class MikroTikRepository(
         connection: RouterConnection
     ): BatchPrefetch = when (mode) {
         CardBatchMode.USER_MANAGER -> {
-            val profiles = api.executeStrict("/tool/user-manager/profile/print")
+            val profiles = printWithProplist(
+                api, "/tool/user-manager/profile/print", "name",
+            )
                 .mapNotNull { it["name"]?.takeIf { name -> name.isNotBlank() } }
                 .toSet()
             if (profiles.isEmpty()) {
@@ -3036,7 +3813,10 @@ class MikroTikRepository(
                         "user-manager وإنشاء باقة أولاً. لم يُنشأ أي كرت"
                 )
             }
-            val existing = api.executeStrict("/tool/user-manager/user/print")
+            val existing = printWithProplist(
+                api, "/tool/user-manager/user/print",
+                ".id,username,password,actual-profile",
+            )
                 .mapNotNull { row ->
                     val name = row["name"] ?: row["username"]
                     if (name != null && name in usernames) {
@@ -3048,7 +3828,9 @@ class MikroTikRepository(
             BatchPrefetch(existing, profiles, umResolveCustomer(api, RouterIdentity.of(connection)))
         }
         CardBatchMode.HOTSPOT -> {
-            val profiles = api.executeStrict("/ip/hotspot/user/profile/print")
+            val profiles = printWithProplist(
+                api, "/ip/hotspot/user/profile/print", "name",
+            )
                 .mapNotNull { it["name"]?.takeIf { name -> name.isNotBlank() } }
                 .toSet()
             if (profiles.isEmpty()) {
@@ -3056,7 +3838,9 @@ class MikroTikRepository(
                     "الراوتر لم يرجع أي باقات هوتسبوت؛ أنشئ باقة أولاً. لم يُنشأ أي كرت"
                 )
             }
-            val existing = api.executeStrict("/ip/hotspot/user/print")
+            val existing = printWithProplist(
+                api, "/ip/hotspot/user/print", ".id,name,password,profile",
+            )
                 .mapNotNull { row ->
                     val name = row["name"]
                     if (name != null && name in usernames) {
@@ -3120,6 +3904,13 @@ class MikroTikRepository(
         }
         if (validationError != null) {
             deliverError(validationError)
+            return
+        }
+        if (credentialInFlight.get()) {
+            deliverError(
+                "عملية تغيير اعتماد دفعة جارية حالياً؛ انتظر انتهاءها أو ألغها " +
+                    "أولاً حتى لا تتداخل الكتابات على جدول الكروت نفسه"
+            )
             return
         }
         if (!batchInFlight.compareAndSet(false, true)) {

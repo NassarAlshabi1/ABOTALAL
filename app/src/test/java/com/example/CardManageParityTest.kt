@@ -117,7 +117,9 @@ class CardManageParityTest {
             edge = "X",
         )
         assertFalse(add.isExecutable)
-        assertEquals(1, add.renames.size)
+        // A non-executable plan carries no renames, so no caller can
+        // accidentally execute the valid-looking subset.
+        assertTrue(add.renames.isEmpty())
         assertTrue(add.errorsAr.any { it.contains("موجود أصلاً") })
 
         val remove = BatchCredentialChange.planEdgeRename(

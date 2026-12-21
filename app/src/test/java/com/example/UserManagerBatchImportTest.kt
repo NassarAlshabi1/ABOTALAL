@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Import parsing (empty password vs legacy user=password) and the
+ * Import parsing (empty password, never silent user=password) and the
  * 4-digit password generator shape.
  */
 class UserManagerBatchImportTest {
@@ -28,8 +28,10 @@ class UserManagerBatchImportTest {
                 "TK1001" to "4829",
                 "TK1002" to "",
                 "TK1003" to "",
-                // Bare username keeps the legacy user=password convention.
-                "TK1004" to "TK1004"
+                // Bare username is an EMPTY password (confirmed in the UI
+                // via parseImportedBatchUsersDetailed), never silently
+                // user=password.
+                "TK1004" to ""
             ),
             parsed
         )
