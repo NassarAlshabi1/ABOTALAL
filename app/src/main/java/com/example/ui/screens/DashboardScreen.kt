@@ -62,6 +62,12 @@ fun DashboardScreen(
     val userManagerUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
     val profiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
     val activeHotspot by viewModel.activeHotspot.collectAsStateWithLifecycle()
+    val hotspotProfiles by viewModel.hotspotProfiles.collectAsStateWithLifecycle()
+    val batchHistory by viewModel.batchHistory.collectAsStateWithLifecycle()
+    val distributors by viewModel.distributors.collectAsStateWithLifecycle()
+    val incompleteJournals by viewModel.incompleteBatchJournals.collectAsStateWithLifecycle()
+    val cardOutbox by viewModel.cardOutbox.collectAsStateWithLifecycle()
+    val operationsSyncState by viewModel.operationsSyncState.collectAsStateWithLifecycle()
     val profilePrices = remember(profiles) { profiles.associate { it.name to it.price } }
     val cardsAccountValue = userManagerUsers.sumOf { profilePrices[it.profile] ?: 0 }
     val formattedCardsAccountValue = String.format(Locale.getDefault(), "%,d", cardsAccountValue)
@@ -254,7 +260,7 @@ fun DashboardScreen(
                             shape = CircleShape,
                             color = Color.White.copy(alpha = 0.15f),
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(48.dp)
                                 .clickable { doRefresh() }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -435,6 +441,175 @@ fun DashboardScreen(
                         footer = stringResource(R.string.stat_remaining_cards_footer, hotspotUsers.size),
                         onClick = { navigateToTab(1) }
                     )
+                }
+            }
+        }
+
+        // 3.5 لوحة التشغيل: مزامنة وصيانة وإجراءات سريعة وتنبيهات
+        item {
+            val pendingOperations = incompleteJournals.size +
+                cardOutbox.count { it.state != "DONE" && it.state != "CANCELLED" }
+            val expiredCards = userManagerUsers.count { it.isConfirmedExpired }
+            val lastSyncAt = maxOf(
+                operationsSyncState.lastSuccessAtEpochMs,
+                viewModel.lastOperationsSyncAt(),
+            )
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(elevation = 2.dp, shape = RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(18.dp)),
+                shape = RoundedCornerShape(18.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, cardBorderColor)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "لوحة التشغيل والمزامنة",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textPrimary
+                            )
+                            Text(
+                                "آخر مزامنة ناجحة: " +
+                                    if (lastSyncAt > 0L) {
+                                        java.text.SimpleDateFormat(
+                                            "yyyy/MM/dd HH:mm", Locale.US
+                                        ).format(java.util.Date(lastSyncAt))
+                                    } else "لا يوجد بعد",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 12.sp,
+                                color = textSecondary
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Brand.primary,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { navigateToTab(8) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Sync,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    "المزامنة والصيانة",
+                                    fontFamily = CairoFontFamily,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatCardItem(
+                            modifier = Modifier.weight(1f),
+                            title = "الدفعات",
+                            icon = Icons.Filled.Layers,
+                            iconTint = Brand.accent,
+                            iconBackground = Brand.infoContainer,
+                            value = "${batchHistory.size}",
+                            footer = "سجل محلي لهذا الراوتر",
+                            onClick = { navigateToTab(2) }
+                        )
+                        StatCardItem(
+                            modifier = Modifier.weight(1f),
+                            title = "الموزعون",
+                            icon = Icons.Filled.People,
+                            iconTint = Brand.success,
+                            iconBackground = Brand.successContainer,
+                            value = "${distributors.size}",
+                            footer = "دفتر محلي",
+                            onClick = { navigateToTab(2) }
+                        )
+                        StatCardItem(
+                            modifier = Modifier.weight(1f),
+                            title = "الباقات",
+                            icon = Icons.Filled.Category,
+                            iconTint = Brand.warning,
+                            iconBackground = Brand.warningContainer,
+                            value = "${profiles.size + hotspotProfiles.size}",
+                            footer = "UM + Hotspot",
+                            onClick = { navigateToTab(8) }
+                        )
+                    }
+                    if (pendingOperations > 0 || expiredCards > 0 ||
+                        operationsSyncState.conflicts.isNotEmpty()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Warning,
+                                contentDescription = null,
+                                tint = Brand.warning,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                "$pendingOperations عملية معلقة • $expiredCards كرت منتهٍ مؤكد • " +
+                                    "${operationsSyncState.conflicts.size} تعارض للمراجعة",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ServiceCard(
+                            modifier = Modifier.weight(1f),
+                            title = "إنشاء كروت",
+                            icon = Icons.Filled.AddCircle,
+                            backgroundColor = Brand.infoContainer,
+                            contentColor = Brand.accent,
+                            onClick = { navigateToTab(2) }
+                        )
+                        ServiceCard(
+                            modifier = Modifier.weight(1f),
+                            title = "استيراد كروت",
+                            icon = Icons.Filled.UploadFile,
+                            backgroundColor = Brand.successContainer,
+                            contentColor = Brand.success,
+                            onClick = { navigateToTab(2) }
+                        )
+                        ServiceCard(
+                            modifier = Modifier.weight(1f),
+                            title = "طباعة وتصاميم",
+                            icon = Icons.Filled.Print,
+                            backgroundColor = Brand.warningContainer,
+                            contentColor = Brand.warning,
+                            onClick = { navigateToTab(5) }
+                        )
+                        ServiceCard(
+                            modifier = Modifier.weight(1f),
+                            title = "صيانة ونسخ",
+                            icon = Icons.Filled.Build,
+                            backgroundColor = Brand.primaryContainer,
+                            contentColor = Brand.primary,
+                            onClick = { navigateToTab(8) }
+                        )
+                    }
                 }
             }
         }

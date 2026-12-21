@@ -614,6 +614,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     5 -> 5 // DesignsScreen
                                     6 -> 6 // ToolsScreen
                                     7 -> 7 // CloudScreen
+                                    8 -> 8 // OperationsCenterScreen
                                     else -> 0
                                 }
                             }
@@ -645,6 +646,10 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                             onBack = { currentTab = 0 }
                         )
                         7 -> CloudScreen(
+                            viewModel = viewModel,
+                            onBack = { currentTab = 0 }
+                        )
+                        8 -> OperationsCenterScreen(
                             viewModel = viewModel,
                             onBack = { currentTab = 0 }
                         )
