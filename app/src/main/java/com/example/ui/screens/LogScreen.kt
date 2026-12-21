@@ -52,6 +52,8 @@ import com.example.core.security.DiagnosticLogLine
 import com.example.core.security.DiagnosticReportBuilder
 import com.example.core.security.DiagnosticReportInput
 import com.example.core.security.DiagnosticTemplateLine
+import com.example.ui.components.designsystem.EmptyState
+import com.example.ui.components.designsystem.LoadingState
 import com.example.ui.theme.Brand
 import java.text.SimpleDateFormat
 import java.util.*
@@ -475,20 +477,13 @@ fun LogScreen(
                             }
                         }
                         routerLogs == null && routerLogsLoading -> {
-                            Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator()
-                            }
+                            LoadingState(modifier = Modifier.fillMaxSize().weight(1f))
                         }
                         filteredRouterLogs.isEmpty() -> {
-                            Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-                                Text(
-                                    "لا توجد سجلات من الراوتر تطابق البحث",
-                                    fontFamily = CairoFontFamily,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                                    textAlign = TextAlign.Center
-                                )
-                            }
+                            EmptyState(
+                                message = "لا توجد سجلات من الراوتر تطابق البحث",
+                                modifier = Modifier.fillMaxSize().weight(1f)
+                            )
                         }
                         else -> {
                             LazyColumn(
