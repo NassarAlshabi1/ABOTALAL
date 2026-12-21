@@ -651,6 +651,9 @@ internal fun RouterNeighborsPanel(
     interfaces: List<InterfaceStats>?,
     neighbors: List<DashboardNeighbor>?,
     onOpenTools: () -> Unit,
+    neighborsLoading: Boolean = false,
+    neighborsUpdatedAtEpochMs: Long = 0L,
+    onRefreshNeighbors: () -> Unit = {},
 ) {
     val colors = netCraftColors()
     var interfacePage by remember(interfaces) { mutableStateOf(0) }
@@ -731,24 +734,46 @@ internal fun RouterNeighborsPanel(
             when {
                 neighbors == null -> {
                     DashboardEmptyText(
-                        "بيانات الجيران غير محمّلة في الشاشة الرئيسية؛ " +
-                            "يمكن عرضها من أداة الأجهزة المجاورة في قسم الأدوات.",
+                        "بيانات الجيران غير محمّلة بعد؛ تُقرأ من الراوتر " +
+                            "عند التحديث اليدوي فقط حفاظاً على راوتر ضعيف.",
                     )
-                    TextButton(
-                        onClick = onOpenTools,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(
-                            "فتح قسم الأدوات",
-                            fontFamily = CairoFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onRefreshNeighbors,
+                            enabled = !neighborsLoading,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                if (neighborsLoading) "جارٍ القراءة..."
+                                else "تحديث الجيران الآن",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        TextButton(
+                            onClick = onOpenTools,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                "فتح قسم الأدوات",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
-                neighbors.isEmpty() -> DashboardEmptyText(
-                    "لا أجهزة مجاورة مكتشفة حالياً.",
-                )
+                neighbors.isEmpty() -> {
+                    DashboardEmptyText(
+                        "لا أجهزة مجاورة مكتشفة عند آخر قراءة يدوية.",
+                    )
+                    NeighborsRefreshRow(
+                        loading = neighborsLoading,
+                        updatedAtEpochMs = neighborsUpdatedAtEpochMs,
+                        onRefresh = onRefreshNeighbors,
+                    )
+                }
                 else -> {
                     val page = DashboardPager.page(neighbors, neighborPage)
                     page.items.forEach { neighbor ->
@@ -793,7 +818,126 @@ internal fun RouterNeighborsPanel(
                         total = page.total,
                         onPageChange = { neighborPage = it },
                     )
+                    NeighborsRefreshRow(
+                        loading = neighborsLoading,
+                        updatedAtEpochMs = neighborsUpdatedAtEpochMs,
+                        onRefresh = onRefreshNeighbors,
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NeighborsRefreshRow(
+    loading: Boolean,
+    updatedAtEpochMs: Long,
+    onRefresh: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedButton(
+            onClick = onRefresh,
+            enabled = !loading,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(
+                if (loading) "جارٍ القراءة..." else "تحديث يدوي",
+                fontFamily = CairoFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        if (updatedAtEpochMs > 0L) {
+            Text(
+                text = "آخر قراءة: " + java.text.SimpleDateFormat(
+                    "HH:mm:ss", Locale.US,
+                ).format(java.util.Date(updatedAtEpochMs)),
+                fontFamily = CairoFontFamily,
+                fontSize = 11.sp,
+                color = netCraftColors().textSecondary,
+            )
+        }
+    }
+}
+
+/**
+ * Read-only card check (UM + Hotspot) from the dashboard. The callback
+ * performs exact-name restricted reads; this panel only collects the
+ * name and renders the named result.
+ */
+@Composable
+internal fun CardCheckPanel(
+    onCheck: (String, (String) -> Unit, (String) -> Unit) -> Unit,
+) {
+    val colors = netCraftColors()
+    var name by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.cardBg,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = 1.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DashboardPanelTitle(
+                title = "فحص كرت",
+                subtitle = "قراءة فقط من User Manager وHotspot دون كلمة المرور ودون أي كتابة",
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("اسم الكرت", fontFamily = CairoFontFamily) },
+                    singleLine = true,
+                    enabled = !checking,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        if (checking || name.isBlank()) return@Button
+                        checking = true
+                        result = null
+                        onCheck(
+                            name.trim(),
+                            { summary ->
+                                checking = false
+                                result = summary
+                            },
+                            { error ->
+                                checking = false
+                                result = error
+                            },
+                        )
+                    },
+                    enabled = !checking && name.isNotBlank(),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        if (checking) "جارٍ الفحص..." else "فحص",
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            result?.let { text ->
+                Text(
+                    text = text,
+                    fontFamily = CairoFontFamily,
+                    fontSize = 12.sp,
+                    color = colors.textPrimary,
+                )
             }
         }
     }

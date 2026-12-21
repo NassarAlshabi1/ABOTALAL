@@ -83,6 +83,10 @@ fun DashboardScreen(
     val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
     val interfaces by viewModel.interfaces.collectAsStateWithLifecycle()
     val distributorEntries by viewModel.distributorEntries.collectAsStateWithLifecycle()
+    val neighbors by viewModel.neighbors.collectAsStateWithLifecycle()
+    val neighborsUpdatedAt by viewModel.neighborsUpdatedAtEpochMs
+        .collectAsStateWithLifecycle()
+    var neighborsLoading by remember { mutableStateOf(false) }
     var lastRefreshAtEpochMs by remember { mutableStateOf(0L) }
 
     // Home snapshot: every derived number is computed once here, keyed on the
@@ -646,13 +650,44 @@ fun DashboardScreen(
             )
         }
 
-        // 3.6 واجهات الراوتر مرقّمة، والجيران بصدق: لا بيانات جيران في
-        // حالة الشاشة، فتظهر غير متاحة مع طريق للأداة بدل أجهزة مخترعة.
+        // 3.58 فحص كرت قراءة فقط (UM + Hotspot)
+        item {
+            CardCheckPanel(
+                onCheck = { name, onResult, onError ->
+                    viewModel.checkCard(
+                        username = name,
+                        onSuccess = { onResult(it.summaryAr()) },
+                        onError = onError,
+                    )
+                },
+            )
+        }
+
+        // 3.6 واجهات الراوتر مرقّمة، والجيران حقيقيون بقراءة مقيدة عند
+        // التحديث اليدوي فقط (لا استطلاع تلقائي على راوتر ضعيف).
         item {
             RouterNeighborsPanel(
                 interfaces = if (isConnected) interfaces else null,
-                neighbors = null,
+                neighbors = if (isConnected) neighbors else null,
                 onOpenTools = { navigateToTab(6) },
+                neighborsLoading = neighborsLoading,
+                neighborsUpdatedAtEpochMs = neighborsUpdatedAt,
+                onRefreshNeighbors = {
+                    if (!neighborsLoading) {
+                        neighborsLoading = true
+                        viewModel.fetchNeighbors(
+                            onSuccess = { count ->
+                                neighborsLoading = false
+                                refreshResultMessage =
+                                    "قُرئت بيانات $count جهازاً مجاوراً من الراوتر"
+                            },
+                            onError = { error ->
+                                neighborsLoading = false
+                                refreshResultMessage = error
+                            },
+                        )
+                    }
+                },
             )
         }
 

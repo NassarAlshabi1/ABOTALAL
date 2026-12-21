@@ -1096,6 +1096,23 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         repository.shutdownRouter(onSuccess, onError)
     }
 
+    val neighbors = repository.neighbors
+    val neighborsUpdatedAtEpochMs = repository.neighborsUpdatedAtEpochMs
+
+    /** Manual-only neighbours fetch (never auto-polled). */
+    fun fetchNeighbors(onSuccess: (Int) -> Unit = {}, onError: (String) -> Unit = {}) {
+        repository.fetchNeighbors(onSuccess, onError)
+    }
+
+    /** Read-only UM + Hotspot card check; never writes or reads passwords. */
+    fun checkCard(
+        username: String,
+        onSuccess: (com.example.domain.cards.CardCheck.Result) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        repository.checkCard(username, onSuccess, onError)
+    }
+
     fun refreshAllData(onComplete: (String?) -> Unit = {}) {
         repository.refreshData(onComplete)
     }

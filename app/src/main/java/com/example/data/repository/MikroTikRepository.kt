@@ -128,6 +128,16 @@ class MikroTikRepository(
     private val _interfaces = MutableStateFlow<List<InterfaceStats>>(emptyList())
     val interfaces: StateFlow<List<InterfaceStats>> = _interfaces.asStateFlow()
 
+    /** Discovered neighbours; null until a manual fetch succeeds (the
+     *  dashboard must say "not loaded", never invent devices). */
+    private val _neighbors =
+        MutableStateFlow<List<com.example.domain.operations.DashboardNeighbor>?>(null)
+    val neighbors: StateFlow<List<com.example.domain.operations.DashboardNeighbor>?> =
+        _neighbors.asStateFlow()
+    private val _neighborsUpdatedAtEpochMs = MutableStateFlow(0L)
+    val neighborsUpdatedAtEpochMs: StateFlow<Long> =
+        _neighborsUpdatedAtEpochMs.asStateFlow()
+
     private val _operationStatus = MutableStateFlow<String?>(null)
     val operationStatus: StateFlow<String?> = _operationStatus.asStateFlow()
 
@@ -2464,6 +2474,8 @@ class MikroTikRepository(
         _userManagerUsers.value = emptyList()
         _userManagerProfiles.value = emptyList()
         _interfaces.value = emptyList()
+        _neighbors.value = null
+        _neighborsUpdatedAtEpochMs.value = 0L
         _cloudInfo.value = MikroTikCloudInfo()
         _cloudBackups.value = emptyList()
         // Abort (terminal) rather than async close: any operation still
@@ -6038,6 +6050,158 @@ class MikroTikRepository(
     /** Searches user-manager users ON THE ROUTER with `?`-query words
      *  (`?name~x`, `?username~x`, `?profile~x`, `?comment~x`) so huge card
      *  databases don't have to be synced to the phone first. */
+    /**
+     * Read-only card check in BOTH menus with exact-name queries and
+     * restricted proplists that exclude passwords. Nothing is written,
+     * no state list is replaced, and a failed read is an error — never
+     * reported as "card not found".
+     */
+    fun checkCard(
+        username: String,
+        onSuccess: (com.example.domain.cards.CardCheck.Result) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val name = username.trim()
+        val nameError = com.example.core.routeros.RouterOsInputValidation
+            .searchQueryError(name)
+            ?: if (name.any { it.isWhitespace() }) {
+                "اسم الكرت لا يقبل مسافة"
+            } else {
+                null
+            }
+        if (nameError != null) {
+            repositoryScope.launch(Dispatchers.Main) { onError(nameError) }
+            return
+        }
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
+            }
+            return
+        }
+        val (generation, api) = session
+        launchSessionBound(generation) {
+            try {
+                // UM: v6 query property is `username`; only a trap (unknown
+                // property on another minor) falls back to `name`.
+                var umRows = confirmedRows(
+                    api, "$umBase/user/print",
+                    "?username=$name",
+                    ".proplist=.id,username,actual-profile,profile,disabled,uptime-used,comment",
+                )
+                if (umRows == null && api.lastErrorWasTrap()) {
+                    umRows = confirmedRows(
+                        api, "$umBase/user/print",
+                        "?name=$name",
+                        ".proplist=.id,name,actual-profile,profile,disabled,uptime-used,comment",
+                    )
+                }
+                val umRow = umRows?.firstOrNull {
+                    (it["username"] ?: it["name"]) == name
+                } ?: if (umRows == null) {
+                    throw IOException(
+                        "تعذر قراءة User Manager للفحص: " +
+                            (api.lastError ?: "خطأ غير معروف")
+                    )
+                } else {
+                    null
+                }
+                val hotspotRows = confirmedRows(
+                    api, "/ip/hotspot/user/print",
+                    "?name=$name",
+                    ".proplist=.id,name,profile,disabled,limit-uptime,uptime,bytes-in,bytes-out,comment",
+                ) ?: throw IOException(
+                    "تعذر قراءة Hotspot للفحص: " +
+                        (api.lastError ?: "خطأ غير معروف")
+                )
+                val hotspotRow = hotspotRows.firstOrNull { it["name"] == name }
+                // Live sessions only when the card exists; a failed active
+                // read leaves the count unknown instead of failing the
+                // whole check or inventing zero.
+                val activeRows = if (hotspotRow == null) {
+                    null
+                } else {
+                    confirmedRows(
+                        api, "/ip/hotspot/active/print",
+                        "?user=$name",
+                        ".proplist=.id,user,address,uptime",
+                    )?.filter { it["user"] == name }
+                }
+                requireCurrent(generation)
+                val result = com.example.domain.cards.CardCheck.Result(
+                    name = name,
+                    findings = listOf(
+                        com.example.domain.cards.CardCheck
+                            .fromUmRow(name, umRow),
+                        com.example.domain.cards.CardCheck
+                            .fromHotspotRow(name, hotspotRow, activeRows),
+                    ),
+                    checkedAtEpochMs = System.currentTimeMillis(),
+                )
+                deliverIfCurrent(generation) { onSuccess(result) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) {
+                    onError(e.message ?: "تعذر فحص الكرت على الراوتر")
+                }
+            }
+        }
+    }
+
+    /**
+     * Manual-only neighbours read (weak-router conservative: never part
+     * of auto-refresh). Restricted proplist, real rows only; a failed
+     * read keeps the previous data and reports the error.
+     */
+    fun fetchNeighbors(
+        onSuccess: (Int) -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
+            }
+            return
+        }
+        val (generation, api) = session
+        launchSessionBound(generation) {
+            try {
+                val rows = printWithProplist(
+                    api, "/ip/neighbor/print",
+                    "identity,address,interface,mac-address,platform,version",
+                )
+                requireCurrent(generation)
+                val neighbors = rows.map { row ->
+                    com.example.domain.operations.DashboardNeighbor(
+                        identity = row["identity"] ?: "",
+                        address = row["address"] ?: "",
+                        interfaceName = row["interface"] ?: "",
+                        macAddress = row["mac-address"] ?: "",
+                        platform = listOf(
+                            row["platform"] ?: "",
+                            row["version"] ?: "",
+                        ).filter { it.isNotBlank() }.joinToString(" "),
+                    )
+                }
+                _neighbors.value = neighbors
+                _neighborsUpdatedAtEpochMs.value = System.currentTimeMillis()
+                deliverIfCurrent(generation) { onSuccess(neighbors.size) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) {
+                    onError(
+                        "تعذر قراءة الأجهزة المجاورة: " +
+                            (e.message ?: "خطأ غير معروف")
+                    )
+                }
+            }
+        }
+    }
+
     fun searchUserManagerUsers(
         query: String,
         field: String,
