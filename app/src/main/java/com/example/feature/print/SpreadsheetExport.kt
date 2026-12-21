@@ -35,15 +35,31 @@ object SpreadsheetExport {
      */
     fun neutralizeFormulaCell(value: String): String {
         if (value.isEmpty()) return value
-        val first = value.first()
-        val firstNonSpace = value.trimStart(' ').firstOrNull()
-        return if (first in charArrayOf('\t', '\r') ||
+        // A genuine value that already starts with the guard shape ('=…)
+        // gets one more apostrophe, so import stripping exactly one guard
+        // round-trips it instead of silently eating its first character.
+        val unguarded = value.trimStart('\'')
+        val first = unguarded.firstOrNull()
+        val firstNonSpace = unguarded.trimStart(' ', '\t').firstOrNull()
+        val dangerous = first == '\t' || first == '\r' ||
             (firstNonSpace != null && firstNonSpace in charArrayOf('=', '+', '-', '@'))
-        ) {
-            "'$value"
-        } else {
-            value
-        }
+        return if (dangerous) "'$value" else value
+    }
+
+    /**
+     * A batch id is operator/router data, not a safe file name: strip path
+     * separators, controls and shell/hostile punctuation so it can never
+     * escape the export directory or produce an unopenable name. Arabic
+     * and other letters/digits survive; length is capped.
+     */
+    fun sanitizeFileNamePart(value: String, fallback: String = "batch"): String {
+        val cleaned = value.map { ch ->
+            if (ch.isLetterOrDigit() || ch in charArrayOf('-', '_', '.')) ch else '_'
+        }.joinToString("")
+            .trim('.', '_', ' ')
+            .take(64)
+            .trim('.', '_', ' ')
+        return cleaned.ifBlank { fallback }
     }
 
     /** CSV text with a UTF-8 BOM so Excel reads the Arabic headers. */
@@ -58,8 +74,11 @@ object SpreadsheetExport {
     private fun csvCell(value: String): String {
         var res = neutralizeFormulaCell(value)
         res = res.replace("\"", "\"\"")
+        // Leading/trailing spaces are quoted too: an unquoted padded
+        // password would be trimmed on re-import, a quoted one is exact.
         if (res.contains(",") || res.contains("\n") ||
-            res.contains("\r") || res.contains("\"")
+            res.contains("\r") || res.contains("\"") ||
+            res != res.trim()
         ) {
             res = "\"$res\""
         }

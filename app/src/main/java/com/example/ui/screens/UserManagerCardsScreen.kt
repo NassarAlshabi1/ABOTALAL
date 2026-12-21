@@ -258,26 +258,35 @@ fun UserManagerCardsScreen(
     var showBatchPasswordDialog by remember { mutableStateOf(false) }
     var showBatchEdgeDialog by remember { mutableStateOf(false) }
     var importResult by remember { mutableStateOf<CardImport.Result?>(null) }
+    // One identity per picked file: it becomes the journal/outbox batchId,
+    // so a second import can never overwrite the first import's journal.
+    var importBatchIdentity by remember { mutableStateOf("") }
+    // Picked bytes wait here while the operator explicitly chooses the
+    // default profile — never silently the first profile on the router.
+    var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
+    val parallelSessions by viewModel.parallelVoucherSessions.collectAsStateWithLifecycle()
     val importFilePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val parsed = withContext(Dispatchers.IO) {
+            val read = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error("تعذّرت قراءة الملف")
-                    require(bytes.size <= 10 * 1024 * 1024) { "الملف أكبر من 10 ميغابايت" }
-                    CardImport.parseAuto(
-                        bytes = bytes,
-                        existingUsernames = rawUsers.map { it.username }.toSet(),
-                        defaultProfile = profiles.firstOrNull()?.name ?: "",
-                    )
-                }.getOrElse {
-                    CardImport.Result(emptyList(), emptyList(), it.message ?: "تعذّرت قراءة الملف")
+                    // Size cap enforced while streaming, before the file
+                    // is ever fully in memory.
+                    context.contentResolver.openInputStream(uri)?.use {
+                        CardImport.readLimited(it)
+                    } ?: error("تعذّرت قراءة الملف")
                 }
             }
-            importResult = parsed
+            read.onSuccess { bytes ->
+                importBatchIdentity = CardImport.newImportBatchName()
+                pendingImportBytes = bytes
+            }.onFailure {
+                importResult = CardImport.Result(
+                    emptyList(), emptyList(), it.message ?: "تعذّرت قراءة الملف"
+                )
+            }
         }
     }
 
@@ -1723,7 +1732,12 @@ fun UserManagerCardsScreen(
                 Button(
                     onClick = {
                         showExportCredentialsConfirmDialog = false
-                        exportCardsCsv(context, filteredUsers)
+                        // File write + share sheet off the UI thread: a
+                        // filtered list can hold thousands of credentials.
+                        val toExport = filteredUsers
+                        scope.launch(Dispatchers.IO) {
+                            exportCardsCsv(context, toExport)
+                        }
                     }
                 ) { Text("نعم، صدّر", fontFamily = CairoFontFamily) }
             },
@@ -1734,9 +1748,95 @@ fun UserManagerCardsScreen(
             }
         )
     }
+    pendingImportBytes?.let { bytes ->
+        // Explicit default-profile choice: null = not chosen yet (confirm
+        // disabled), "" = deliberately none (rows without a profile are
+        // rejected in preview), otherwise the chosen profile name.
+        var chosenDefaultProfile by remember(bytes) { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { pendingImportBytes = null },
+            title = {
+                Text(
+                    "باقة الاستيراد الافتراضية",
+                    fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "الصفوف التي لا تحمل باقة في الملف تأخذ اختيارك هنا فقط؛ " +
+                            "لن تُسند أول باقة صامتاً.",
+                        fontFamily = CairoFontFamily, fontSize = 13.sp
+                    )
+                    if (profiles.isEmpty()) {
+                        Text(
+                            "لا باقات مزامنة من الراوتر بعد؛ حدّث القائمة أولاً أو اختر «بدون» " +
+                                "واعتمد باقات الملف كما هي دون تحقق.",
+                            fontFamily = CairoFontFamily, fontSize = 13.sp
+                        )
+                    }
+                    profiles.forEach { profile ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                chosenDefaultProfile = profile.name
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = chosenDefaultProfile == profile.name,
+                                onClick = { chosenDefaultProfile = profile.name },
+                            )
+                            Text(profile.name, fontFamily = CairoFontFamily)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            chosenDefaultProfile = ""
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = chosenDefaultProfile == "",
+                            onClick = { chosenDefaultProfile = "" },
+                        )
+                        Text(
+                            "بدون باقة افتراضية (رفض الصفوف بلا باقة)",
+                            fontFamily = CairoFontFamily
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = chosenDefaultProfile != null,
+                    onClick = {
+                        val defaultProfile = chosenDefaultProfile ?: ""
+                        pendingImportBytes = null
+                        scope.launch {
+                            importResult = withContext(Dispatchers.IO) {
+                                CardImport.parseAuto(
+                                    bytes = bytes,
+                                    existingUsernames = rawUsers.map { it.username }.toSet(),
+                                    defaultProfile = defaultProfile,
+                                    knownProfiles = profiles.map { it.name }.toSet(),
+                                )
+                            }
+                        }
+                    },
+                ) { Text("معاينة الاستيراد", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImportBytes = null }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            },
+        )
+    }
     importResult?.let { result ->
         CardImportPreviewDialog(
             result = result,
+            batchIdentity = importBatchIdentity,
+            sessionCount = parallelSessions,
             onDismiss = { importResult = null },
             onConfirm = { accepted ->
                 importResult = null
@@ -1747,7 +1847,9 @@ fun UserManagerCardsScreen(
                             profile = it.profile, comment = it.comment,
                         )
                     },
-                    batchName = "استيراد ملف",
+                    batchName = importBatchIdentity.ifBlank {
+                        CardImport.newImportBatchName()
+                    },
                     onSuccess = { created ->
                         AppFeedback.success("تم استيراد وإنشاء ${created.size} كرتاً على الراوتر", long = true)
                     },

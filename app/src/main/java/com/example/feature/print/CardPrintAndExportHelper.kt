@@ -1527,7 +1527,7 @@ object CardPrintAndExportHelper {
                 pdfDoc.finishPage(page)
             }
 
-            val fileName = "NetCraft_TK_${batch.batchId}_${System.currentTimeMillis()}.pdf"
+            val fileName = "NetCraft_TK_${SpreadsheetExport.sanitizeFileNamePart(batch.batchId)}_${System.currentTimeMillis()}.pdf"
             val uri: Uri
             try {
                 uri = saveToDownloads(context, fileName, "application/pdf") { out -> pdfDoc.writeTo(out) }
@@ -1622,6 +1622,17 @@ object CardPrintAndExportHelper {
         successLabel = "CSV"
     ) { rows -> SpreadsheetExport.csv(rows).toByteArray(StandardCharsets.UTF_8) }
 
+    private val spreadsheetExportInProgress =
+        java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Spreadsheet export runs on a background thread (encoding thousands
+     * of credential rows froze the UI inline) and delivers the file via
+     * the share sheet, so this returns null immediately; a second export
+     * while one runs is refused instead of stacking share sheets.
+     * Plaintext credential files must not accumulate in cache: previous
+     * spreadsheet exports are deleted before the new one is written.
+     */
     private fun exportBatchSpreadsheet(
         context: Context,
         batch: GeneratedBatchRecord,
@@ -1633,15 +1644,52 @@ object CardPrintAndExportHelper {
         successLabel: String,
         encode: (List<List<String>>) -> ByteArray
     ): File? {
-        try {
-            if (users.isEmpty()) {
-                AppFeedback.info("لا توجد كروت فعلية للتصدير", long = true)
-                return null
+        if (users.isEmpty()) {
+            AppFeedback.info("لا توجد كروت فعلية للتصدير", long = true)
+            return null
+        }
+        if (!spreadsheetExportInProgress.compareAndSet(false, true)) {
+            AppFeedback.info("يوجد تصدير قيد التنفيذ؛ انتظر اكتماله أولاً", long = true)
+            return null
+        }
+        val appContext = context.applicationContext
+        Thread {
+            try {
+                exportBatchSpreadsheetBlocking(
+                    appContext, batch, users, posName, extension, mimeType,
+                    chooserTitle, successLabel, encode,
+                )
+            } finally {
+                spreadsheetExportInProgress.set(false)
             }
-            val fileName = "NetCraft_TK_${batch.batchId}_${System.currentTimeMillis()}.$extension"
+        }.apply { name = "card-spreadsheet-export"; isDaemon = true }.start()
+        return null
+    }
+
+    private fun exportBatchSpreadsheetBlocking(
+        context: Context,
+        batch: GeneratedBatchRecord,
+        users: List<UserManagerUser>,
+        posName: String,
+        extension: String,
+        mimeType: String,
+        chooserTitle: String,
+        successLabel: String,
+        encode: (List<List<String>>) -> ByteArray
+    ): File? {
+        var file: File? = null
+        try {
+            val safeBatchId = SpreadsheetExport.sanitizeFileNamePart(batch.batchId)
+            val fileName = "NetCraft_TK_${safeBatchId}_${System.currentTimeMillis()}.$extension"
             val exportDir = File(context.cacheDir, "exports")
             if (!exportDir.exists()) exportDir.mkdirs()
-            val file = File(exportDir, fileName)
+            // Delete prior plaintext credential exports (both forms)
+            // before writing the new one.
+            exportDir.listFiles { f ->
+                f.name.startsWith("NetCraft_TK_") &&
+                    (f.name.endsWith(".xlsx") || f.name.endsWith(".csv"))
+            }?.forEach { runCatching { it.delete() } }
+            file = File(exportDir, fileName)
             FileOutputStream(file).use { fos ->
                 fos.write(encode(batchExportRows(batch, users, posName)))
             }
@@ -1667,6 +1715,8 @@ object CardPrintAndExportHelper {
             AppFeedback.success("تم تصدير ${users.size} كرت إلى $successLabel بنجاح!", long = true)
             return file
         } catch (e: Exception) {
+            // Never leave a partial plaintext credential file behind.
+            file?.let { runCatching { it.delete() } }
             OperationTelemetry.record(event = OperationTelemetry.Event.EXPORT_RESULT, operation = OperationTelemetry.Operation.EXPORT, outcome = OperationTelemetry.Outcome.FAILURE, errorClass = OperationTelemetry.classify(e))
             AppFeedback.error("تعذر تصدير الملف.")
             return null

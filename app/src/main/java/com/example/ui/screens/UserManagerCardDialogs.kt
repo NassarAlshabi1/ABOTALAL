@@ -660,8 +660,9 @@ internal fun exportCardsCsv(context: Context, users: List<UserManagerUser>) {
         if (!exportDir.exists()) exportDir.mkdirs()
         // Plaintext credential exports must not accumulate in cache (B25):
         // previous exports are deleted before the new one is written.
-        exportDir.listFiles { f -> f.name.startsWith("UserManager_Cards_") }
-            ?.forEach { runCatching { it.delete() } }
+        exportDir.listFiles { f ->
+            f.name.startsWith("UserManager_Cards_") || f.name.startsWith("NetCraft_TK_")
+        }?.forEach { runCatching { it.delete() } }
         val file = File(exportDir, fileName)
 
         FileOutputStream(file).use { fos ->
@@ -672,7 +673,13 @@ internal fun exportCardsCsv(context: Context, users: List<UserManagerUser>) {
                     val num = index + 1
                     val uName = sanitize(user.username)
                     val uSerial = sanitize(user.serialNumber)
-                    val uPass = sanitize(user.password)
+                    // Empty marker round-trips back to an empty password on
+                    // re-import instead of becoming a literal password.
+                    val uPass = sanitize(
+                        user.password.ifEmpty {
+                            com.example.domain.cards.CredentialStrength.EMPTY_PASSWORD_DISPLAY
+                        }
+                    )
                     val uProf = sanitize(user.profile)
                     val uStatus = if (user.active) "تم التفعيل" else "غير مفعل"
                     val uUptime = sanitize(user.uptimeUsed)
