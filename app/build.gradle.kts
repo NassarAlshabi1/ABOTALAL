@@ -107,6 +107,7 @@ dependencies {
   implementation(project(":l2tp-core"))
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi) // unused: no Retrofit client in the app
   // implementation(libs.firebase.ai) // unused: no Gemini/generative calls anywhere

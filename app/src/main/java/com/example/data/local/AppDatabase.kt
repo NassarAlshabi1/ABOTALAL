@@ -21,9 +21,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GeneratedBatchEntity::class,
         ExpiredCardArchiveEntry::class,
         BatchJournalEntity::class,
-        MaintenanceStateEntity::class
+        MaintenanceStateEntity::class,
+        CardOutboxEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +35,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun expiredCardArchiveDao(): ExpiredCardArchiveDao
     abstract fun batchJournalDao(): BatchJournalDao
     abstract fun maintenanceStateDao(): MaintenanceStateDao
+    abstract fun cardOutboxDao(): CardOutboxDao
 
     companion object {
         private const val DB_NAME = "netcraft_db"
@@ -282,6 +284,58 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v11 → v12: card-batch outbox (pending-operation bookkeeping over
+         *  the journal; no credentials). Backfills one PENDING row per
+         *  IN_PROGRESS journal so interrupted batches gain retry tracking;
+         *  operationId is a fresh UUID per row. Purely additive. */
+        internal val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `card_outbox` (
+                        `operationId` TEXT NOT NULL,
+                        `batchId` TEXT NOT NULL,
+                        `routerKey` TEXT NOT NULL,
+                        `state` TEXT NOT NULL DEFAULT 'PENDING',
+                        `attempts` INTEGER NOT NULL DEFAULT 0,
+                        `lastError` TEXT NOT NULL DEFAULT '',
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`operationId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_card_outbox_batchId` " +
+                        "ON `card_outbox` (`batchId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_card_outbox_routerKey_state_createdAt` " +
+                        "ON `card_outbox` (`routerKey`, `state`, `createdAt`)"
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `card_outbox`
+                        (operationId, batchId, routerKey, state, attempts, lastError, createdAt, updatedAt)
+                    SELECT
+                        lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' ||
+                            substr(lower(hex(randomblob(2))), 2) || '-' ||
+                            substr('89ab', abs(random()) % 4 + 1, 1) ||
+                            substr(lower(hex(randomblob(2))), 2) || '-' ||
+                            lower(hex(randomblob(6))),
+                        batchId, routerKey, 'PENDING', 0, '', createdAt, updatedAt
+                    FROM `batch_journal` WHERE state = 'IN_PROGRESS'
+                    """.trimIndent()
+                )
+                OperationTelemetry.record(
+                    event = OperationTelemetry.Event.STORAGE_MIGRATION,
+                    operation = OperationTelemetry.Operation.DATABASE_MIGRATION,
+                    outcome = OperationTelemetry.Outcome.SUCCESS,
+                    storageVersion = 12
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -292,7 +346,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations going forward. v1/v2 databases predate schema
                     // tracking (they were always rebuilt destructively), so only
                     // those two legacy versions keep the destructive fallback.
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                     .fallbackToDestructiveMigrationFrom(false, 1, 2)
                     .build()
                 INSTANCE = instance
