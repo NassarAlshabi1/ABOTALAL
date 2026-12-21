@@ -223,6 +223,9 @@ object DistributorLedger {
             note = note,
             idempotencyKey = reversalKey(original.id),
             createdAtEpochMs = createdAtEpochMs,
+            batchId = original.batchId,
+            profileName = original.profileName,
+            mode = original.mode,
         )
     }
 
@@ -332,6 +335,192 @@ object DistributorLedger {
         in '٠'..'٩' -> ch - '٠'
         in '۰'..'۹' -> ch - '۰'
         else -> null
+    }
+
+    // ---- Search / filter / statement / export ----
+
+    /** Ledger filter: free text + entry type + balance direction. */
+    data class LedgerFilter(
+        val query: String = "",
+        /** EntryType name, or null for all (reversals match their base). */
+        val typeName: String? = null,
+        /** "OWED" (عليهم), "CREDIT" (لهم), "ZERO", or null for all. */
+        val balance: String? = null,
+    )
+
+    fun matchesQuery(
+        distributorName: String,
+        phone: String,
+        entry: LedgerEntryEntity?,
+        query: String,
+    ): Boolean {
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        if (distributorName.contains(q, ignoreCase = true)) return true
+        if (phone.contains(q)) return true
+        if (entry == null) return false
+        return entry.note.contains(q, ignoreCase = true) ||
+            entry.batchId.contains(q, ignoreCase = true) ||
+            entry.profileName.contains(q, ignoreCase = true) ||
+            labelAr(entry.type).contains(q)
+    }
+
+    fun matchesFilter(
+        distributorName: String,
+        phone: String,
+        owedMinor: Long,
+        entries: List<LedgerEntryEntity>,
+        filter: LedgerFilter,
+    ): Boolean {
+        when (filter.balance) {
+            "OWED" -> if (owedMinor <= 0) return false
+            "CREDIT" -> if (owedMinor >= 0) return false
+            "ZERO" -> if (owedMinor != 0L) return false
+        }
+        val typeMatches = filter.typeName == null || entries.any { entry ->
+            baseTypeOf(entry.type)?.name == filter.typeName
+        }
+        if (!typeMatches) return false
+        if (filter.query.isBlank()) return true
+        if (matchesQuery(distributorName, phone, null, filter.query)) {
+            return true
+        }
+        return entries.any { entry ->
+            matchesQuery(distributorName, phone, entry, filter.query)
+        }
+    }
+
+    /** Entries visible under [filter] (type + query), newest first kept. */
+    fun filterEntries(
+        distributorName: String,
+        phone: String,
+        entries: List<LedgerEntryEntity>,
+        filter: LedgerFilter,
+    ): List<LedgerEntryEntity> = entries.filter { entry ->
+        (filter.typeName == null ||
+            baseTypeOf(entry.type)?.name == filter.typeName) &&
+            matchesQuery(distributorName, phone, entry, filter.query)
+    }
+
+    /** Signed effect of one entry on owed-by-distributor, minor units. */
+    fun signedAmountMinor(entry: LedgerEntryEntity): Long {
+        val base = baseTypeOf(entry.type) ?: return 0L
+        val factor = if (isReversalType(entry.type)) -1L else 1L
+        return Math.multiplyExact(factor * base.sign, entry.amount)
+    }
+
+    /** One statement line with the running balance after it. */
+    data class StatementLine(
+        val entry: LedgerEntryEntity,
+        val signedMinor: Long,
+        val balanceAfterMinor: Long,
+    )
+
+    /**
+     * Chronological statement (oldest first) with running balance.
+     * Unknown-type entries are kept visible with zero effect, matching
+     * [summarize] which excludes them from the balance but counts them.
+     */
+    fun statement(entries: List<LedgerEntryEntity>): List<StatementLine> {
+        var balance = 0L
+        return entries
+            .sortedWith(
+                compareBy({ it.createdAtEpochMs }, { it.id })
+            )
+            .map { entry ->
+                val signed = signedAmountMinor(entry)
+                balance = Math.addExact(balance, signed)
+                StatementLine(entry, signed, balance)
+            }
+    }
+
+    /**
+     * Spreadsheet rows for a statement export (all distributors or one):
+     * header + one row per entry in statement order, amounts formatted
+     * as plain decimals via [formatMinor]. No credentials are involved.
+     */
+    fun exportRows(
+        distributors: List<com.example.data.local.DistributorEntity>,
+        entries: List<LedgerEntryEntity>,
+        dateText: (Long) -> String,
+    ): List<List<String>> {
+        val byId = distributors.associateBy { it.id }
+        val rows = mutableListOf(
+            listOf(
+                "الموزع", "الهاتف", "التاريخ", "النوع", "المبلغ",
+                "الأثر على الرصيد", "الرصيد بعد القيد", "عدد الكروت",
+                "الباقة", "الدفعة", "ملاحظة",
+            )
+        )
+        val grouped = entries.groupBy { it.distributorId }
+        for (distributor in distributors) {
+            val lines = statement(grouped[distributor.id].orEmpty())
+            for (line in lines) {
+                val entry = line.entry
+                rows += listOf(
+                    distributor.name,
+                    distributor.phone,
+                    dateText(entry.createdAtEpochMs),
+                    labelAr(entry.type),
+                    formatMinor(entry.amount),
+                    formatMinor(line.signedMinor),
+                    formatMinor(line.balanceAfterMinor),
+                    if (entry.cardCount > 0) entry.cardCount.toString() else "",
+                    entry.profileName,
+                    entry.batchId,
+                    entry.note,
+                )
+            }
+        }
+        // Entries whose distributor row is gone stay visible, unnamed,
+        // instead of silently dropping money from the export.
+        val orphanIds = grouped.keys - byId.keys
+        for (distributorId in orphanIds.sorted()) {
+            for (line in statement(grouped[distributorId].orEmpty())) {
+                val entry = line.entry
+                rows += listOf(
+                    "(موزع محذوف $distributorId)", "",
+                    dateText(entry.createdAtEpochMs),
+                    labelAr(entry.type),
+                    formatMinor(entry.amount),
+                    formatMinor(line.signedMinor),
+                    formatMinor(line.balanceAfterMinor),
+                    if (entry.cardCount > 0) entry.cardCount.toString() else "",
+                    entry.profileName, entry.batchId, entry.note,
+                )
+            }
+        }
+        return rows
+    }
+
+    // ---- Per-profile distributor pricing ----
+
+    /** Price validation; null means valid. */
+    fun validateProfilePrice(
+        mode: String,
+        profileName: String,
+        priceMinor: Long,
+    ): String? = when {
+        mode != "USER_MANAGER" && mode != "HOTSPOT" ->
+            "نوع الباقة غير معروف"
+        profileName.isBlank() -> "اختر الباقة أولاً"
+        priceMinor <= 0 -> "سعر الكرت للموزع أكبر من صفر"
+        priceMinor > MAX_ENTRY_MINOR -> "سعر الكرت أكبر من الحد المسموح"
+        else -> null
+    }
+
+    /**
+     * Custody value for [cardCount] cards at [priceMinorPerCard], exact
+     * arithmetic; null when out of the single-entry bounds.
+     */
+    fun custodyAmountMinor(cardCount: Long, priceMinorPerCard: Long): Long? {
+        if (cardCount <= 0 || priceMinorPerCard <= 0) return null
+        val total = try {
+            Math.multiplyExact(cardCount, priceMinorPerCard)
+        } catch (e: ArithmeticException) {
+            return null
+        }
+        return total.takeIf { it in 1..MAX_ENTRY_MINOR }
     }
 
     /**

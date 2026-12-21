@@ -26,9 +26,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DistributorEntity::class,
         LedgerEntryEntity::class,
         CredentialChangeJournalEntity::class,
-        BatchCredentialStaleEntity::class
+        BatchCredentialStaleEntity::class,
+        DistributorProfilePriceEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -490,6 +491,50 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v15 → v16: distributor per-profile prices + custody-to-batch
+         *  link columns on ledger entries. Purely additive; existing
+         *  entries stay unlinked (empty batch/profile/mode) and no
+         *  amount or balance changes. */
+        internal val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `distributor_ledger_entries` ADD COLUMN " +
+                        "`batchId` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE `distributor_ledger_entries` ADD COLUMN " +
+                        "`profileName` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE `distributor_ledger_entries` ADD COLUMN " +
+                        "`mode` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `distributor_profile_prices` (
+                        `distributorId` TEXT NOT NULL,
+                        `mode` TEXT NOT NULL,
+                        `profileName` TEXT NOT NULL,
+                        `priceMinor` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`distributorId`, `mode`, `profileName`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_distributor_profile_prices_distributorId` " +
+                        "ON `distributor_profile_prices` (`distributorId`)"
+                )
+                OperationTelemetry.record(
+                    event = OperationTelemetry.Event.STORAGE_MIGRATION,
+                    operation = OperationTelemetry.Operation.DATABASE_MIGRATION,
+                    outcome = OperationTelemetry.Outcome.SUCCESS,
+                    storageVersion = 16
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -500,7 +545,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations going forward. v1/v2 databases predate schema
                     // tracking (they were always rebuilt destructively), so only
                     // those two legacy versions keep the destructive fallback.
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
                     .fallbackToDestructiveMigrationFrom(false, 1, 2)
                     .build()
                 INSTANCE = instance

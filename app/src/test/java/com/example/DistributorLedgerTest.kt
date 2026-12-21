@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.local.DistributorEntity
 import com.example.data.local.LedgerEntryEntity
 import com.example.domain.distributor.DistributorLedger
 import org.junit.Assert.assertEquals
@@ -260,5 +261,118 @@ class DistributorLedgerTest {
                 ).minorUnits,
             )
         }
+    }
+
+    // ---- statement / filter / export / pricing ----
+
+    @Test
+    fun statement_runningBalanceChronologicalWithReversal() {
+        val custody = entry("CUSTODY", 10_000, cards = 10, id = "e1")
+            .copy(createdAtEpochMs = 100, batchId = "B1",
+                profileName = "p1", mode = "USER_MANAGER")
+        val collection = entry("COLLECTION", 4_000, id = "e2")
+            .copy(createdAtEpochMs = 200)
+        val reversal = DistributorLedger.reversalEntryFor(
+            custody, "e3", 300, "عكس",
+        )
+        // Reversal keeps the batch link for audit.
+        assertEquals("B1", reversal.batchId)
+        assertEquals("p1", reversal.profileName)
+        val lines = DistributorLedger.statement(
+            listOf(collection, reversal, custody)
+        )
+        assertEquals(listOf("e1", "e2", "e3"), lines.map { it.entry.id })
+        assertEquals(
+            listOf(10_000L, 6_000L, -4_000L),
+            lines.map { it.balanceAfterMinor },
+        )
+    }
+
+    @Test
+    fun filter_queryTypeAndBalance() {
+        val entries = listOf(
+            entry("CUSTODY", 10_000, id = "e1")
+                .copy(note = "دفعة رمضان", profileName = "p1"),
+            entry("COLLECTION", 4_000, id = "e2"),
+        )
+        assertTrue(
+            DistributorLedger.matchesFilter(
+                "أحمد", "0555", 6_000, entries,
+                DistributorLedger.LedgerFilter(query = "رمضان"),
+            )
+        )
+        assertTrue(
+            DistributorLedger.matchesFilter(
+                "أحمد", "0555", 6_000, entries,
+                DistributorLedger.LedgerFilter(
+                    typeName = "CUSTODY", balance = "OWED",
+                ),
+            )
+        )
+        assertEquals(
+            false,
+            DistributorLedger.matchesFilter(
+                "أحمد", "0555", 6_000, entries,
+                DistributorLedger.LedgerFilter(balance = "CREDIT"),
+            ),
+        )
+        assertEquals(
+            listOf("e1"),
+            DistributorLedger.filterEntries(
+                "أحمد", "0555", entries,
+                DistributorLedger.LedgerFilter(typeName = "CUSTODY"),
+            ).map { it.id },
+        )
+    }
+
+    @Test
+    fun exportRows_headerStatementAndOrphansVisible() {
+        val distributor = DistributorEntity(
+            id = "d1", name = "أحمد", phone = "0555", createdAtEpochMs = 1,
+        )
+        val entries = listOf(
+            entry("CUSTODY", 10_000, cards = 10, id = "e1")
+                .copy(createdAtEpochMs = 100, batchId = "B1",
+                    profileName = "p1", mode = "HOTSPOT"),
+            entry("COLLECTION", 4_000, id = "e2")
+                .copy(distributorId = "gone", createdAtEpochMs = 200),
+        )
+        val rows = DistributorLedger.exportRows(
+            listOf(distributor), entries,
+        ) { ms -> "t$ms" }
+        assertEquals(3, rows.size)
+        assertEquals("الموزع", rows[0][0])
+        assertEquals("أحمد", rows[1][0])
+        assertEquals("100", rows[1][4])
+        assertEquals("B1", rows[1][9])
+        assertTrue(rows[2][0].contains("gone"))
+    }
+
+    @Test
+    fun profilePrice_validationAndCustodyAmount() {
+        assertNull(
+            DistributorLedger.validateProfilePrice(
+                "HOTSPOT", "hs1", 750,
+            )
+        )
+        assertNotNull(
+            DistributorLedger.validateProfilePrice("OTHER", "hs1", 750)
+        )
+        assertNotNull(
+            DistributorLedger.validateProfilePrice("HOTSPOT", "", 750)
+        )
+        assertNotNull(
+            DistributorLedger.validateProfilePrice("HOTSPOT", "hs1", 0)
+        )
+        assertEquals(
+            7_500L,
+            DistributorLedger.custodyAmountMinor(10, 750),
+        )
+        assertNull(DistributorLedger.custodyAmountMinor(0, 750))
+        assertNull(
+            DistributorLedger.custodyAmountMinor(
+                Long.MAX_VALUE, Long.MAX_VALUE,
+            )
+        )
     }
 }

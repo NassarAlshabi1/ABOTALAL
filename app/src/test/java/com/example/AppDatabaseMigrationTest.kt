@@ -410,4 +410,50 @@ class AppDatabaseMigrationTest {
             }
         db.close()
     }
+
+    @Test
+    fun `migration 15 to 16 adds distributor prices and custody link`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = newInMemoryDb(context)
+        db.execSQL(
+            "CREATE TABLE distributor_ledger_entries (" +
+                "id TEXT NOT NULL PRIMARY KEY, distributorId TEXT NOT NULL, " +
+                "type TEXT NOT NULL, amount INTEGER NOT NULL, " +
+                "cardCount INTEGER NOT NULL DEFAULT 0, " +
+                "note TEXT NOT NULL DEFAULT '', " +
+                "idempotencyKey TEXT NOT NULL, " +
+                "createdAtEpochMs INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "INSERT INTO distributor_ledger_entries " +
+                "(id, distributorId, type, amount, idempotencyKey, createdAtEpochMs) " +
+                "VALUES ('e1', 'd1', 'CUSTODY', 50000, 'k1', 1)"
+        )
+        AppDatabase.MIGRATION_15_16.migrate(db)
+        assertTrue(tableExists(db, "distributor_profile_prices"))
+        db.query(
+            "SELECT amount, batchId, profileName, mode " +
+                "FROM distributor_ledger_entries WHERE id = 'e1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            // Existing money is untouched; the link starts empty.
+            assertEquals(50000, c.getInt(0))
+            assertEquals("", c.getString(1))
+            assertEquals("", c.getString(2))
+            assertEquals("", c.getString(3))
+        }
+        db.execSQL(
+            "INSERT INTO distributor_profile_prices " +
+                "(distributorId, mode, profileName, priceMinor, updatedAtEpochMs) " +
+                "VALUES ('d1', 'HOTSPOT', 'hs1', 750, 2)"
+        )
+        db.query(
+            "SELECT priceMinor FROM distributor_profile_prices " +
+                "WHERE distributorId = 'd1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(750, c.getInt(0))
+        }
+        db.close()
+    }
 }

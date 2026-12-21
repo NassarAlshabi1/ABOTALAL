@@ -15,7 +15,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import android.content.Intent
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,6 +44,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.DistributorEntity
+import com.example.data.local.DistributorProfilePriceEntity
+import com.example.data.local.GeneratedBatchEntity
+import com.example.feature.print.SpreadsheetExport
 import com.example.data.local.LedgerEntryEntity
 import com.example.domain.distributor.DistributorLedger
 import com.example.ui.components.AppFeedback
@@ -53,6 +61,8 @@ import com.example.ui.viewmodel.MikroTikViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 /**
@@ -72,6 +82,12 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     val distributors by viewModel.distributors.collectAsStateWithLifecycle()
     val archived by viewModel.archivedDistributors.collectAsStateWithLifecycle()
     val allEntries by viewModel.distributorEntries.collectAsStateWithLifecycle()
+    val profilePrices by viewModel.distributorProfilePrices
+        .collectAsStateWithLifecycle()
+    val batchHistory by viewModel.batchHistory.collectAsStateWithLifecycle()
+    val umProfiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
+    val hotspotProfiles by viewModel.hotspotProfiles.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val saving by viewModel.ledgerSaving.collectAsStateWithLifecycle()
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAddDistributor by rememberSaveable { mutableStateOf(false) }
@@ -79,6 +95,56 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     var archiveFor by remember { mutableStateOf<DistributorEntity?>(null) }
     var reverseFor by remember { mutableStateOf<LedgerEntryEntity?>(null) }
     var correctFor by remember { mutableStateOf<LedgerEntryEntity?>(null) }
+    var statementFor by remember { mutableStateOf<DistributorEntity?>(null) }
+    var priceFor by remember { mutableStateOf<DistributorEntity?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var typeFilterName by rememberSaveable { mutableStateOf<String?>(null) }
+    var balanceFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val ledgerFilter = DistributorLedger.LedgerFilter(
+        query = searchQuery,
+        typeName = typeFilterName,
+        balance = balanceFilter,
+    )
+
+    fun exportStatement(
+        targets: List<DistributorEntity>,
+        entries: List<LedgerEntryEntity>,
+        fileLabel: String,
+    ) {
+        try {
+            val rows = DistributorLedger.exportRows(targets, entries) { ms ->
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(ms))
+            }
+            val dir = File(context.cacheDir, "distributor-exports")
+            dir.mkdirs()
+            // Plaintext money exports must not accumulate in cache.
+            dir.listFiles()?.forEach { it.delete() }
+            val file = File(
+                dir,
+                SpreadsheetExport.sanitizeFileNamePart(fileLabel, "ledger") +
+                    ".xlsx",
+            )
+            FileOutputStream(file).use { out ->
+                out.write(SpreadsheetExport.xlsx(rows, "دفتر الموزعين"))
+            }
+            val uri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", file,
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = SpreadsheetExport.XLSX_MIME_TYPE
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(
+                Intent.createChooser(intent, "مشاركة كشف دفتر الموزعين")
+            )
+        } catch (e: Exception) {
+            AppFeedback.error(
+                "تعذر تصدير الكشف: ${e.message ?: "خطأ غير معروف"}",
+                long = true,
+            )
+        }
+    }
 
     fun summaryOf(distributor: DistributorEntity) = DistributorLedger.summarize(
         allEntries.filter { it.distributorId == distributor.id }
@@ -142,6 +208,92 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("إضافة موزع") }
                 }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { Text("بحث بالاسم أو الهاتف أو الملاحظة أو الباقة أو الدفعة") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            FilterChip(
+                                selected = typeFilterName == null,
+                                onClick = { typeFilterName = null },
+                                label = { Text("كل الأنواع") },
+                            )
+                            FilterChip(
+                                selected = typeFilterName == "CUSTODY",
+                                onClick = { typeFilterName = "CUSTODY" },
+                                label = { Text("عهدة") },
+                            )
+                            FilterChip(
+                                selected = typeFilterName == "COLLECTION",
+                                onClick = { typeFilterName = "COLLECTION" },
+                                label = { Text("تحصيل") },
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            FilterChip(
+                                selected = typeFilterName == "EXPENSE",
+                                onClick = { typeFilterName = "EXPENSE" },
+                                label = { Text("مصروف") },
+                            )
+                            FilterChip(
+                                selected = typeFilterName == "INCENTIVE",
+                                onClick = { typeFilterName = "INCENTIVE" },
+                                label = { Text("حافز") },
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            FilterChip(
+                                selected = balanceFilter == null,
+                                onClick = { balanceFilter = null },
+                                label = { Text("كل الأرصدة") },
+                            )
+                            FilterChip(
+                                selected = balanceFilter == "OWED",
+                                onClick = { balanceFilter = "OWED" },
+                                label = { Text("عليهم") },
+                            )
+                            FilterChip(
+                                selected = balanceFilter == "CREDIT",
+                                onClick = { balanceFilter = "CREDIT" },
+                                label = { Text("لهم") },
+                            )
+                            FilterChip(
+                                selected = balanceFilter == "ZERO",
+                                onClick = { balanceFilter = "ZERO" },
+                                label = { Text("صفر") },
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val visible = (distributors + archived)
+                                    .filter { distributor ->
+                                        DistributorLedger.matchesFilter(
+                                            distributor.name,
+                                            distributor.phone,
+                                            summaryOf(distributor).owed,
+                                            allEntries.filter {
+                                                it.distributorId == distributor.id
+                                            },
+                                            ledgerFilter,
+                                        )
+                                    }
+                                exportStatement(
+                                    visible,
+                                    allEntries.filter { entry ->
+                                        visible.any { it.id == entry.distributorId }
+                                    },
+                                    "distributor-ledger",
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("تصدير كشف المفلترين Excel") }
+                    }
+                }
                 if (distributors.isEmpty()) {
                     item {
                         CardSection {
@@ -153,10 +305,31 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         }
                     }
                 }
-                items(distributors, key = { it.id }) { distributor ->
+                items(
+                    distributors.filter { distributor ->
+                        DistributorLedger.matchesFilter(
+                            distributor.name, distributor.phone,
+                            summaryOf(distributor).owed,
+                            allEntries.filter {
+                                it.distributorId == distributor.id
+                            },
+                            ledgerFilter,
+                        )
+                    },
+                    key = { it.id },
+                ) { distributor ->
                     DistributorCard(
                         distributor = distributor,
-                        entries = allEntries.filter { it.distributorId == distributor.id },
+                        entries = DistributorLedger.filterEntries(
+                            distributor.name, distributor.phone,
+                            allEntries.filter {
+                                it.distributorId == distributor.id
+                            },
+                            ledgerFilter,
+                        ),
+                        prices = profilePrices.filter {
+                            it.distributorId == distributor.id
+                        },
                         summary = summaryOf(distributor),
                         expanded = selectedId == distributor.id,
                         saving = saving,
@@ -169,6 +342,20 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         onRestore = null,
                         onReverse = { reverseFor = it },
                         onCorrect = { correctFor = it },
+                        onStatement = { statementFor = distributor },
+                        onPrices = { priceFor = distributor },
+                        onDeletePrice = { price ->
+                            viewModel.deleteDistributorProfilePrice(
+                                price.distributorId, price.mode,
+                                price.profileName,
+                            ) { error ->
+                                if (error == null) {
+                                    AppFeedback.success("حُذف سعر الباقة")
+                                } else {
+                                    AppFeedback.error(error, long = true)
+                                }
+                            }
+                        },
                     )
                 }
                 if (archived.isNotEmpty()) {
@@ -199,10 +386,29 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             )
                         }
                     }
-                    items(archived, key = { "archived-${it.id}" }) { distributor ->
+                    items(
+                        archived.filter { distributor ->
+                            DistributorLedger.matchesFilter(
+                                distributor.name, distributor.phone,
+                                summaryOf(distributor).owed,
+                                allEntries.filter {
+                                    it.distributorId == distributor.id
+                                },
+                                ledgerFilter,
+                            )
+                        },
+                        key = { "archived-${it.id}" },
+                    ) { distributor ->
                         DistributorCard(
                             distributor = distributor,
-                            entries = allEntries.filter {
+                            entries = DistributorLedger.filterEntries(
+                                distributor.name, distributor.phone,
+                                allEntries.filter {
+                                    it.distributorId == distributor.id
+                                },
+                                ledgerFilter,
+                            ),
+                            prices = profilePrices.filter {
                                 it.distributorId == distributor.id
                             },
                             summary = summaryOf(distributor),
@@ -224,6 +430,20 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             },
                             onReverse = { reverseFor = it },
                             onCorrect = { correctFor = it },
+                            onStatement = { statementFor = distributor },
+                            onPrices = null,
+                            onDeletePrice = { price ->
+                                viewModel.deleteDistributorProfilePrice(
+                                    price.distributorId, price.mode,
+                                    price.profileName,
+                                ) { error ->
+                                    if (error == null) {
+                                        AppFeedback.success("حُذف سعر الباقة")
+                                    } else {
+                                        AppFeedback.error(error, long = true)
+                                    }
+                                }
+                            },
                         )
                     }
                 }
@@ -251,15 +471,120 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         AddLedgerEntryDialog(
             distributor = distributor,
             saving = saving,
+            batches = batchHistory,
+            prices = profilePrices.filter {
+                it.distributorId == distributor.id
+            },
             onDismiss = { entryFor = null },
-            onConfirm = { type, amountMinor, cards, note, key ->
+            onConfirm = { type, amountMinor, cards, note, key,
+                batchId, profileName, mode ->
                 viewModel.addDistributorEntry(
                     distributor.id, type, amountMinor, cards, note, key,
+                    batchId = batchId, profileName = profileName, mode = mode,
                 ) { error ->
                     if (error == null) {
                         entryFor = null
                         AppFeedback.success("سُجّل القيد")
                     } else AppFeedback.error(error, long = true)
+                }
+            },
+        )
+    }
+
+    statementFor?.let { distributor ->
+        val entries = allEntries.filter { it.distributorId == distributor.id }
+        val lines = DistributorLedger.statement(entries)
+        AlertDialog(
+            onDismissRequest = { statementFor = null },
+            title = {
+                Text(
+                    "كشف حساب: ${distributor.name}",
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    Text(
+                        balanceText(summaryOf(distributor).owed) +
+                            " — ${entries.size} قيداً بترتيب زمني مع الرصيد الجاري",
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (lines.isEmpty()) {
+                        Text("لا قيود بعد لهذا الموزع.")
+                    }
+                    lines.forEach { line ->
+                        val entry = line.entry
+                        val date = SimpleDateFormat(
+                            "yyyy-MM-dd HH:mm", Locale.US,
+                        ).format(Date(entry.createdAtEpochMs))
+                        Text(
+                            "$date — ${DistributorLedger.labelAr(entry.type)}: " +
+                                DistributorLedger.formatMinor(entry.amount) +
+                                " (أثره ${DistributorLedger.formatMinor(line.signedMinor)}، " +
+                                "الرصيد ${DistributorLedger.formatMinor(line.balanceAfterMinor)})" +
+                                if (entry.cardCount > 0) {
+                                    " — ${entry.cardCount} كرت"
+                                } else {
+                                    ""
+                                } +
+                                if (entry.profileName.isNotBlank()) {
+                                    " — باقة ${entry.profileName}"
+                                } else {
+                                    ""
+                                } +
+                                if (entry.batchId.isNotBlank()) {
+                                    " — دفعة ${entry.batchId}"
+                                } else {
+                                    ""
+                                } +
+                                if (entry.note.isNotBlank()) {
+                                    " — ${entry.note}"
+                                } else {
+                                    ""
+                                },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    exportStatement(
+                        listOf(distributor), entries,
+                        "statement-${distributor.name}",
+                    )
+                }) { Text("تصدير Excel") }
+            },
+            dismissButton = {
+                TextButton(onClick = { statementFor = null }) {
+                    Text("إغلاق")
+                }
+            },
+        )
+    }
+
+    priceFor?.let { distributor ->
+        DistributorPriceDialog(
+            distributor = distributor,
+            saving = saving,
+            umProfileNames = umProfiles.map { it.name },
+            hotspotProfileNames = hotspotProfiles.map { it.name },
+            onDismiss = { priceFor = null },
+            onConfirm = { mode, profileName, priceMinor ->
+                viewModel.setDistributorProfilePrice(
+                    distributor.id, mode, profileName, priceMinor,
+                ) { error ->
+                    if (error == null) {
+                        priceFor = null
+                        AppFeedback.success("حُفظ سعر الباقة للموزع")
+                    } else {
+                        AppFeedback.error(error, long = true)
+                    }
                 }
             },
         )
@@ -354,6 +679,7 @@ private fun balanceText(owedMinor: Long): String = when {
 private fun DistributorCard(
     distributor: DistributorEntity,
     entries: List<LedgerEntryEntity>,
+    prices: List<DistributorProfilePriceEntity> = emptyList(),
     summary: DistributorLedger.Summary,
     expanded: Boolean,
     saving: Boolean,
@@ -363,6 +689,9 @@ private fun DistributorCard(
     onRestore: (() -> Unit)?,
     onReverse: (LedgerEntryEntity) -> Unit,
     onCorrect: (LedgerEntryEntity) -> Unit,
+    onStatement: () -> Unit = {},
+    onPrices: (() -> Unit)? = null,
+    onDeletePrice: (DistributorProfilePriceEntity) -> Unit = {},
 ) {
     val colors = netCraftColors()
     var showAll by rememberSaveable(distributor.id) { mutableStateOf(false) }
@@ -424,6 +753,38 @@ private fun DistributorCard(
             onRestore?.let {
                 OutlinedButton(onClick = it, enabled = !saving) { Text("استعادة") }
             }
+            OutlinedButton(onClick = onStatement) { Text("كشف حساب") }
+            onPrices?.let {
+                OutlinedButton(onClick = it, enabled = !saving) {
+                    Text("سعر باقة")
+                }
+            }
+        }
+        if (expanded && prices.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(
+                    "أسعار الباقات لهذا الموزع (للكرت):",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                prices.forEach { price ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        Text(
+                            "${if (price.mode == "HOTSPOT") "Hotspot" else "User Manager"} — " +
+                                "${price.profileName}: " +
+                                DistributorLedger.formatMinor(price.priceMinor),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { onDeletePrice(price) },
+                            enabled = !saving,
+                        ) { Text("حذف السعر") }
+                    }
+                }
+            }
         }
         if (expanded) {
             if (entries.isEmpty()) {
@@ -442,6 +803,16 @@ private fun DistributorCard(
                             (if (entry.cardCount > 0) " (${entry.cardCount} كرت)" else "") +
                             (if (isReversed) " — معكوس" else "") +
                             " — $date" +
+                            (if (entry.profileName.isNotBlank()) {
+                                " — باقة ${entry.profileName}"
+                            } else {
+                                ""
+                            }) +
+                            (if (entry.batchId.isNotBlank()) {
+                                " — دفعة ${entry.batchId}"
+                            } else {
+                                ""
+                            }) +
                             (if (entry.note.isNotBlank()) " — ${entry.note}" else ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
@@ -552,8 +923,13 @@ private fun AddDistributorDialog(
 private fun AddLedgerEntryDialog(
     distributor: DistributorEntity,
     saving: Boolean,
+    batches: List<GeneratedBatchEntity> = emptyList(),
+    prices: List<DistributorProfilePriceEntity> = emptyList(),
     onDismiss: () -> Unit,
-    onConfirm: (DistributorLedger.EntryType, Long, Long, String, String) -> Unit,
+    onConfirm: (
+        DistributorLedger.EntryType, Long, Long, String, String,
+        String, String, String,
+    ) -> Unit,
 ) {
     var typeName by rememberSaveable {
         mutableStateOf(DistributorLedger.EntryType.CUSTODY.name)
@@ -564,6 +940,14 @@ private fun AddLedgerEntryDialog(
     var note by rememberSaveable { mutableStateOf("") }
     // One idempotency key per form opening: double taps insert once.
     val idempotencyKey = rememberSaveable { "entry:${UUID.randomUUID()}" }
+    var selectedBatchId by rememberSaveable { mutableStateOf("") }
+    var batchMenuExpanded by remember { mutableStateOf(false) }
+    val selectedBatch = batches.firstOrNull { it.batchId == selectedBatchId }
+    val batchPrice = selectedBatch?.let { batch ->
+        prices.firstOrNull {
+            it.mode == batch.mode && it.profileName == batch.profileName
+        }
+    }
     val parsed = DistributorLedger.parseAmountMinor(amount)
     val cardsValue = DistributorLedger.parseCardCount(cards)
     val cardsError = if (cardsValue == null) {
@@ -622,6 +1006,90 @@ private fun AddLedgerEntryDialog(
                         supportingText = cardsError?.let { e -> { Text(e) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
+                    // Optional custody-to-batch link: choosing a batch
+                    // fills card count from the batch and, when this
+                    // distributor has a price for its profile, the amount
+                    // (still editable before saving).
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedButton(
+                            onClick = { batchMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                selectedBatch?.let { batch ->
+                                    "دفعة مرتبطة: ${batch.batchId} — " +
+                                        "${batch.profileName} " +
+                                        "(${if (batch.mode == "HOTSPOT") "Hotspot" else "User Manager"})" +
+                                        " — ${batch.count} كرت"
+                                } ?: "ربط العهدة بدفعة مولدة (اختياري)"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = batchMenuExpanded,
+                            onDismissRequest = { batchMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("بدون ربط بدفعة") },
+                                onClick = {
+                                    selectedBatchId = ""
+                                    batchMenuExpanded = false
+                                },
+                            )
+                            batches.take(30).forEach { batch ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "${batch.date} — ${batch.profileName} " +
+                                                "(${if (batch.mode == "HOTSPOT") "Hotspot" else "UM"})" +
+                                                " — ${batch.count} كرت — ${batch.batchId}"
+                                        )
+                                    },
+                                    onClick = {
+                                        selectedBatchId = batch.batchId
+                                        batchMenuExpanded = false
+                                        if (cards.isBlank()) {
+                                            cards = batch.count.toString()
+                                        }
+                                        val price = prices.firstOrNull {
+                                            it.mode == batch.mode &&
+                                                it.profileName == batch.profileName
+                                        }
+                                        val count = DistributorLedger
+                                            .parseCardCount(cards)
+                                            ?.takeIf { it > 0 }
+                                            ?: batch.count.toLong()
+                                        val total = price?.let {
+                                            DistributorLedger.custodyAmountMinor(
+                                                count, it.priceMinor,
+                                            )
+                                        }
+                                        if (total != null) {
+                                            amount = DistributorLedger
+                                                .formatMinor(total)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    selectedBatch?.let { batch ->
+                        Text(
+                            if (batchPrice != null) {
+                                "سعر هذه الباقة للموزع: " +
+                                    DistributorLedger.formatMinor(
+                                        batchPrice.priceMinor
+                                    ) +
+                                    " للكرت؛ حُسب المبلغ من العدد ويمكن تعديله."
+                            } else {
+                                "لا سعر محفوظ لهذا الموزع لباقة " +
+                                    "${batch.profileName}؛ أدخل المبلغ يدوياً " +
+                                    "أو احفظ سعراً من بطاقة الموزع."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
                 OutlinedTextField(
                     note, { note = it }, label = { Text("ملاحظة (اختياري)") },
@@ -642,6 +1110,21 @@ private fun AddLedgerEntryDialog(
                     onConfirm(
                         type, parsed.minorUnits ?: 0L, cardsValue ?: 0L,
                         note, idempotencyKey,
+                        if (type == DistributorLedger.EntryType.CUSTODY) {
+                            selectedBatch?.batchId ?: ""
+                        } else {
+                            ""
+                        },
+                        if (type == DistributorLedger.EntryType.CUSTODY) {
+                            selectedBatch?.profileName ?: ""
+                        } else {
+                            ""
+                        },
+                        if (type == DistributorLedger.EntryType.CUSTODY) {
+                            selectedBatch?.mode ?: ""
+                        } else {
+                            ""
+                        },
                     )
                 },
             ) { Text(if (saving) "جارٍ الحفظ…" else "تسجيل القيد") }
@@ -734,6 +1217,133 @@ private fun CorrectEntryDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !saving) { Text("إلغاء") }
+        },
+    )
+}
+
+@Composable
+private fun DistributorPriceDialog(
+    distributor: DistributorEntity,
+    saving: Boolean,
+    umProfileNames: List<String>,
+    hotspotProfileNames: List<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String, Long) -> Unit,
+) {
+    var mode by rememberSaveable { mutableStateOf("USER_MANAGER") }
+    var profileName by rememberSaveable { mutableStateOf("") }
+    var price by rememberSaveable { mutableStateOf("") }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val parsed = DistributorLedger.parseAmountMinor(price)
+    val profileNames = if (mode == "HOTSPOT") {
+        hotspotProfileNames
+    } else {
+        umProfileNames
+    }
+    val error = parsed.errorAr ?: parsed.minorUnits?.let { minor ->
+        DistributorLedger.validateProfilePrice(mode, profileName, minor)
+    }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = {
+            Text(
+                "سعر باقة للموزع: ${distributor.name}",
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Text(
+                    "سعر الكرت الواحد لهذا الموزع في باقة محددة؛ يُستخدم " +
+                        "لحساب مبلغ العهدة عند ربطها بدفعة من الباقة نفسها.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    FilterChip(
+                        selected = mode == "USER_MANAGER",
+                        onClick = { mode = "USER_MANAGER"; profileName = "" },
+                        label = { Text("User Manager") },
+                    )
+                    FilterChip(
+                        selected = mode == "HOTSPOT",
+                        onClick = { mode = "HOTSPOT"; profileName = "" },
+                        label = { Text("Hotspot") },
+                    )
+                }
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            profileName.ifBlank {
+                                if (profileNames.isEmpty()) {
+                                    "لا باقات محملة لهذا النوع؛ حدّث البيانات"
+                                } else {
+                                    "اختر الباقة"
+                                }
+                            }
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        profileNames.forEach { name ->
+                            DropdownMenuItem(
+                                text = { Text(name) },
+                                onClick = {
+                                    profileName = name
+                                    menuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = profileName,
+                    onValueChange = { profileName = it },
+                    label = { Text("اسم الباقة (أو اكتبه يدوياً)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = price,
+                    onValueChange = { price = it },
+                    label = { Text("سعر الكرت للموزع (مثل 7.50)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    isError = price.isNotEmpty() && parsed.errorAr != null,
+                    supportingText = if (price.isNotEmpty()) {
+                        parsed.errorAr?.let { e -> { Text(e) } }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal
+                    ),
+                )
+                error?.let {
+                    if (price.isNotEmpty() && profileName.isNotBlank()) {
+                        CardWarningBanner(it)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = error == null && !saving,
+                onClick = {
+                    onConfirm(mode, profileName.trim(), parsed.minorUnits ?: 0L)
+                },
+            ) { Text(if (saving) "جارٍ الحفظ…" else "حفظ السعر") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !saving) {
+                Text("إلغاء")
+            }
         },
     )
 }

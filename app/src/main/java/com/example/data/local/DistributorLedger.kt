@@ -65,6 +65,33 @@ data class LedgerEntryEntity(
     val note: String = "",
     val idempotencyKey: String,
     val createdAtEpochMs: Long,
+    /** Generated batch this custody came from (v16); "" = unlinked. */
+    val batchId: String = "",
+    /** Profile of the linked batch / priced custody (v16). */
+    val profileName: String = "",
+    /** CardBatchMode name of the linked batch (v16); "" = unlinked. */
+    val mode: String = "",
+)
+
+/**
+ * Per-distributor price for one profile (v16), minor units per card.
+ * Keyed by distributor + mode + profile so UM and Hotspot profiles with
+ * the same name price independently. No FK, matching the ledger style:
+ * writes are guarded by distributor existence in the DAO.
+ */
+@Entity(
+    tableName = "distributor_profile_prices",
+    primaryKeys = ["distributorId", "mode", "profileName"],
+    indices = [Index(value = ["distributorId"])],
+)
+data class DistributorProfilePriceEntity(
+    val distributorId: String,
+    /** CardBatchMode name: USER_MANAGER or HOTSPOT. */
+    val mode: String,
+    val profileName: String,
+    /** Minor units per card, always positive. */
+    val priceMinor: Long,
+    val updatedAtEpochMs: Long,
 )
 
 /** Outcome of a ledger write; the ViewModel maps these to Arabic messages. */
@@ -131,8 +158,8 @@ abstract class DistributorDao {
      */
     @Query(
         "INSERT OR IGNORE INTO distributor_ledger_entries " +
-            "(id, distributorId, type, amount, cardCount, note, idempotencyKey, createdAtEpochMs) " +
-            "SELECT :id, :distributorId, :type, :amount, :cardCount, :note, :key, :createdAt " +
+            "(id, distributorId, type, amount, cardCount, note, idempotencyKey, createdAtEpochMs, batchId, profileName, mode) " +
+            "SELECT :id, :distributorId, :type, :amount, :cardCount, :note, :key, :createdAt, :batchId, :profileName, :mode " +
             "WHERE EXISTS (SELECT 1 FROM distributors " +
             "WHERE id = :distributorId AND archived = 0)"
     )
@@ -145,6 +172,9 @@ abstract class DistributorDao {
         note: String,
         key: String,
         createdAt: Long,
+        batchId: String = "",
+        profileName: String = "",
+        mode: String = "",
     ): Long
 
     /**
@@ -187,6 +217,9 @@ abstract class DistributorDao {
             note = entry.note,
             key = entry.idempotencyKey,
             createdAt = entry.createdAtEpochMs,
+            batchId = entry.batchId,
+            profileName = entry.profileName,
+            mode = entry.mode,
         )
         return if (rowId != -1L) LedgerWriteResult.CREATED
         else LedgerWriteResult.DISTRIBUTOR_MISSING_OR_ARCHIVED
@@ -227,6 +260,38 @@ abstract class DistributorDao {
         return if (insertEntry(reversal) == -1L) LedgerWriteResult.ALREADY_REVERSED
         else LedgerWriteResult.CREATED
     }
+
+    @Query(
+        "SELECT * FROM distributor_profile_prices " +
+            "ORDER BY distributorId, mode, profileName"
+    )
+    abstract fun observeProfilePrices(): Flow<List<DistributorProfilePriceEntity>>
+
+    /** Guarded price upsert: only for an existing, non-archived distributor. */
+    @Query(
+        "INSERT OR REPLACE INTO distributor_profile_prices " +
+            "(distributorId, mode, profileName, priceMinor, updatedAtEpochMs) " +
+            "SELECT :distributorId, :mode, :profileName, :priceMinor, :updatedAt " +
+            "WHERE EXISTS (SELECT 1 FROM distributors " +
+            "WHERE id = :distributorId AND archived = 0)"
+    )
+    abstract suspend fun upsertProfilePriceGuarded(
+        distributorId: String,
+        mode: String,
+        profileName: String,
+        priceMinor: Long,
+        updatedAt: Long,
+    ): Long
+
+    @Query(
+        "DELETE FROM distributor_profile_prices WHERE distributorId = :distributorId " +
+            "AND mode = :mode AND profileName = :profileName"
+    )
+    abstract suspend fun deleteProfilePrice(
+        distributorId: String,
+        mode: String,
+        profileName: String,
+    ): Int
 
     /**
      * Corrects [entryId] atomically: reversal of the wrong entry plus a
@@ -273,6 +338,9 @@ abstract class DistributorDao {
             note = note,
             idempotencyKey = correctionKey,
             createdAtEpochMs = createdAtEpochMs,
+            batchId = original.batchId,
+            profileName = original.profileName,
+            mode = original.mode,
         )
         check(insertEntry(corrected) != -1L) { "correction idempotency key already exists" }
         return LedgerWriteResult.CREATED

@@ -80,6 +80,10 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     val distributorEntries: StateFlow<List<com.example.data.local.LedgerEntryEntity>> =
         database.distributorDao().observeAllEntries()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val distributorProfilePrices:
+        StateFlow<List<com.example.data.local.DistributorProfilePriceEntity>> =
+        database.distributorDao().observeProfilePrices()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** True while any ledger write is in flight; the UI disables save
      *  buttons on it, and the guard below refuses a second write anyway. */
@@ -184,11 +188,20 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         cardCount: Long,
         note: String,
         idempotencyKey: String,
+        batchId: String = "",
+        profileName: String = "",
+        mode: String = "",
         onDone: (String?) -> Unit,
     ) {
         com.example.domain.distributor.DistributorLedger
             .validateEntry(type, amountMinor, cardCount)
             ?.let { onDone(it); return }
+        if (batchId.isNotBlank() &&
+            type != com.example.domain.distributor.DistributorLedger
+                .EntryType.CUSTODY
+        ) {
+            onDone("ربط الدفعة يكون مع عهدة الكروت فقط"); return
+        }
         ledgerWrite(onDone) {
             ledgerResultError(
                 database.distributorDao().addEntry(
@@ -198,9 +211,54 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
                         amount = amountMinor, cardCount = cardCount, note = note.trim(),
                         idempotencyKey = idempotencyKey,
                         createdAtEpochMs = System.currentTimeMillis(),
+                        batchId = batchId.trim(),
+                        profileName = profileName.trim(),
+                        mode = mode.trim(),
                     )
                 )
             )
+        }
+    }
+
+    /** Sets one distributor's per-card price for one profile. */
+    fun setDistributorProfilePrice(
+        distributorId: String,
+        mode: String,
+        profileName: String,
+        priceMinor: Long,
+        onDone: (String?) -> Unit,
+    ) {
+        com.example.domain.distributor.DistributorLedger
+            .validateProfilePrice(mode, profileName.trim(), priceMinor)
+            ?.let { onDone(it); return }
+        ledgerWrite(onDone) {
+            val rowId = database.distributorDao().upsertProfilePriceGuarded(
+                distributorId = distributorId,
+                mode = mode,
+                profileName = profileName.trim(),
+                priceMinor = priceMinor,
+                updatedAt = System.currentTimeMillis(),
+            )
+            if (rowId != -1L) null
+            else "الموزع غير موجود أو مؤرشف؛ لم يُحفظ السعر"
+        }
+    }
+
+    fun deleteDistributorProfilePrice(
+        distributorId: String,
+        mode: String,
+        profileName: String,
+        onDone: (String?) -> Unit,
+    ) {
+        ledgerWrite(onDone) {
+            if (database.distributorDao().deleteProfilePrice(
+                    distributorId, mode, profileName,
+                ) == 1
+            ) {
+                null
+            } else {
+                "السعر غير موجود"
+            }
         }
     }
 
