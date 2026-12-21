@@ -34,7 +34,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.data.model.InterfaceStats
 import com.example.data.model.RouterBackupFile
+import com.example.domain.operations.DashboardActivityFact
+import com.example.domain.operations.DashboardConnectionStatus
+import com.example.domain.operations.DashboardNeighbor
+import com.example.domain.operations.DashboardPager
+import com.example.domain.operations.DashboardSnapshot
 import com.example.R
 import com.example.ui.components.LiveLineChart
 import com.example.ui.components.RefreshableListContainer
@@ -403,6 +409,484 @@ internal fun LiveMetricCard(
                         .fillMaxWidth()
                         .height(96.dp),
                 )
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Home snapshot presentation. Everything below only renders a precomputed
+// DashboardSnapshot / precomputed pages: no counting, summing or sorting
+// happens during composition. A null value renders as "غير متاح" — the UI
+// never substitutes an invented zero for data the app does not hold.
+// ─────────────────────────────────────────────────────────────────────────────
+
+internal const val DASHBOARD_UNAVAILABLE = "غير متاح"
+
+internal fun dashboardCountText(value: Int?): String =
+    value?.let { String.format(Locale.US, "%,d", it) } ?: DASHBOARD_UNAVAILABLE
+
+/** Minor units (100 = 1.00) as a plain amount; null stays unavailable. */
+internal fun dashboardMoneyText(minorUnits: Long?): String {
+    if (minorUnits == null) return DASHBOARD_UNAVAILABLE
+    val sign = if (minorUnits < 0) "-" else ""
+    val abs = kotlin.math.abs(minorUnits)
+    return if (abs % 100L == 0L) {
+        sign + String.format(Locale.US, "%,d", abs / 100L)
+    } else {
+        sign + String.format(Locale.US, "%,d.%02d", abs / 100L, abs % 100L)
+    }
+}
+
+/** Whole currency units (card account value); null stays unavailable. */
+internal fun dashboardWholeAmountText(amount: Long?): String =
+    amount?.let { String.format(Locale.US, "%,d", it) } ?: DASHBOARD_UNAVAILABLE
+
+internal fun dashboardTimestampText(epochMs: Long?): String =
+    epochMs?.takeIf { it > 0L }?.let {
+        java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+            .format(java.util.Date(it))
+    } ?: DASHBOARD_UNAVAILABLE
+
+/**
+ * Sales / cards / remaining / active strip plus connection status and last
+ * update, all from the precomputed [snapshot].
+ */
+@Composable
+internal fun DashboardStatsStrip(
+    snapshot: DashboardSnapshot,
+    onSalesClick: () -> Unit,
+    onCardsClick: () -> Unit,
+    onRemainingClick: () -> Unit,
+    onActiveClick: () -> Unit,
+) {
+    val colors = netCraftColors()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatCardItem(
+                modifier = Modifier.weight(1f),
+                title = "المبيعات المحصّلة",
+                icon = Icons.Filled.PointOfSale,
+                iconTint = Brand.accent,
+                iconBackground = Brand.infoContainer,
+                value = dashboardMoneyText(snapshot.salesCollectedMinor)
+                    .let { if (it == DASHBOARD_UNAVAILABLE) it else "$it ريال" },
+                footer = if (snapshot.salesCollectedMinor == null) {
+                    "لا تحصيل مسجل في دفتر الموزعين بعد"
+                } else {
+                    "من دفتر الموزعين المحلي"
+                },
+                onClick = onSalesClick,
+            )
+            StatCardItem(
+                modifier = Modifier.weight(1f),
+                title = "الكروت",
+                icon = Icons.Filled.CreditCard,
+                iconTint = Brand.warning,
+                iconBackground = Brand.warningContainer,
+                value = dashboardCountText(snapshot.totalCards),
+                footer = "يوزر مانجر ${dashboardCountText(snapshot.umCards)}" +
+                    " • هوتسبوت ${dashboardCountText(snapshot.hotspotCards)}",
+                onClick = onCardsClick,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatCardItem(
+                modifier = Modifier.weight(1f),
+                title = "الكروت المتبقية",
+                icon = Icons.AutoMirrored.Filled.Article,
+                iconTint = Brand.success,
+                iconBackground = Brand.successContainer,
+                value = dashboardCountText(snapshot.remainingCards),
+                footer = "صالحة للاستخدام الآن",
+                onClick = onRemainingClick,
+            )
+            StatCardItem(
+                modifier = Modifier.weight(1f),
+                title = "المتصلون الآن",
+                icon = Icons.Filled.Group,
+                iconTint = Brand.accent,
+                iconBackground = Brand.infoContainer,
+                value = dashboardCountText(snapshot.activeSessions),
+                footer = "جلسات هوتسبوت نشطة",
+                onClick = onActiveClick,
+            )
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = colors.cardBg,
+            border = colors.cardBorderStroke,
+            shadowElevation = 1.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (snapshot.status == DashboardConnectionStatus.CONNECTED) {
+                                    Brand.success
+                                } else {
+                                    Brand.error
+                                },
+                            ),
+                    )
+                    Text(
+                        text = if (snapshot.status == DashboardConnectionStatus.CONNECTED) {
+                            "متصل بالراوتر"
+                        } else {
+                            "غير متصل بالراوتر"
+                        },
+                        fontFamily = CairoFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                    )
+                }
+                Text(
+                    text = "آخر تحديث: ${dashboardTimestampText(snapshot.lastUpdateAtEpochMs)}",
+                    fontFamily = CairoFontFamily,
+                    fontSize = 12.sp,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DashboardPagerControls(
+    page: Int,
+    pageCount: Int,
+    total: Int,
+    onPageChange: (Int) -> Unit,
+) {
+    if (total <= 0) return
+    val colors = netCraftColors()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(
+            onClick = { onPageChange(page - 1) },
+            enabled = page > 0,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text("السابق", fontFamily = CairoFontFamily, fontSize = 12.sp)
+        }
+        Text(
+            text = "صفحة ${page + 1} من $pageCount • $total عنصر",
+            fontFamily = CairoFontFamily,
+            fontSize = 12.sp,
+            color = colors.textSecondary,
+        )
+        TextButton(
+            onClick = { onPageChange(page + 1) },
+            enabled = page < pageCount - 1,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text("التالي", fontFamily = CairoFontFamily, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun DashboardPanelTitle(title: String, subtitle: String) {
+    val colors = netCraftColors()
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            fontFamily = CairoFontFamily,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = colors.textPrimary,
+        )
+        Text(
+            text = subtitle,
+            fontFamily = CairoFontFamily,
+            fontSize = 11.sp,
+            color = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun DashboardEmptyText(text: String) {
+    Text(
+        text = text,
+        fontFamily = CairoFontFamily,
+        fontSize = 12.sp,
+        color = netCraftColors().textSecondary,
+        modifier = Modifier.padding(vertical = 6.dp),
+    )
+}
+
+/**
+ * Router interfaces (real state, paginated) and discovered neighbours.
+ * [neighbors] is null when the app holds no neighbour data in state — the
+ * panel then says so plainly instead of inventing devices; when data is
+ * supplied it is paginated the same way as the interfaces.
+ */
+@Composable
+internal fun RouterNeighborsPanel(
+    interfaces: List<InterfaceStats>?,
+    neighbors: List<DashboardNeighbor>?,
+    onOpenTools: () -> Unit,
+) {
+    val colors = netCraftColors()
+    var interfacePage by remember(interfaces) { mutableStateOf(0) }
+    var neighborPage by remember(neighbors) { mutableStateOf(0) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.cardBg,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = 1.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DashboardPanelTitle(
+                title = "واجهات الراوتر والجيران",
+                subtitle = "الواجهات كما قرئت من الراوتر، خمس في كل صفحة",
+            )
+            when {
+                interfaces == null -> DashboardEmptyText(
+                    "بيانات الواجهات غير متاحة الآن؛ اتصل بالراوتر وحدّث البيانات.",
+                )
+                interfaces.isEmpty() -> DashboardEmptyText(
+                    "لم تُقرأ أي واجهة من الراوتر بعد؛ حدّث البيانات.",
+                )
+                else -> {
+                    val page = DashboardPager.page(interfaces, interfacePage)
+                    page.items.forEach { iface ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(colors.surfaceSubtle, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = iface.name,
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = iface.type.ifBlank { DASHBOARD_UNAVAILABLE },
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 11.sp,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                            Text(
+                                text = if (iface.running) "تعمل" else "متوقفة",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (iface.running) Brand.success else Brand.error,
+                            )
+                        }
+                    }
+                    DashboardPagerControls(
+                        page = page.page,
+                        pageCount = page.pageCount,
+                        total = page.total,
+                        onPageChange = { interfacePage = it },
+                    )
+                }
+            }
+
+            HorizontalDivider(color = colors.divider)
+            DashboardPanelTitle(
+                title = "الأجهزة المجاورة",
+                subtitle = "أجهزة مكتشفة على الشبكة المحلية",
+            )
+            when {
+                neighbors == null -> {
+                    DashboardEmptyText(
+                        "بيانات الجيران غير محمّلة في الشاشة الرئيسية؛ " +
+                            "يمكن عرضها من أداة الأجهزة المجاورة في قسم الأدوات.",
+                    )
+                    TextButton(
+                        onClick = onOpenTools,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            "فتح قسم الأدوات",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                neighbors.isEmpty() -> DashboardEmptyText(
+                    "لا أجهزة مجاورة مكتشفة حالياً.",
+                )
+                else -> {
+                    val page = DashboardPager.page(neighbors, neighborPage)
+                    page.items.forEach { neighbor ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(colors.surfaceSubtle, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = neighbor.identity.ifBlank {
+                                    neighbor.address.ifBlank { DASHBOARD_UNAVAILABLE }
+                                },
+                                fontFamily = CairoFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = listOf(
+                                    neighbor.address,
+                                    neighbor.interfaceName,
+                                    neighbor.macAddress,
+                                    neighbor.platform,
+                                ).filter { it.isNotBlank() }
+                                    .joinToString(" • ")
+                                    .ifBlank { DASHBOARD_UNAVAILABLE },
+                                fontFamily = CairoFontFamily,
+                                fontSize = 11.sp,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    DashboardPagerControls(
+                        page = page.page,
+                        pageCount = page.pageCount,
+                        total = page.total,
+                        onPageChange = { neighborPage = it },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Latest local activities from the snapshot; empty stays honestly empty. */
+@Composable
+internal fun RecentActivitiesPanel(
+    activities: List<DashboardActivityFact>,
+    totalActivities: Int,
+    onOpenAll: () -> Unit,
+) {
+    val colors = netCraftColors()
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.cardBg,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = 1.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DashboardPanelTitle(
+                    title = "الأنشطة الحديثة",
+                    subtitle = "آخر العمليات المسجلة على هذا الجهاز",
+                )
+                if (totalActivities > activities.size) {
+                    TextButton(
+                        onClick = onOpenAll,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            "عرض الكل ($totalActivities)",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            if (activities.isEmpty()) {
+                DashboardEmptyText("لا أنشطة مسجلة بعد على هذا الجهاز.")
+            } else {
+                activities.forEach { activity ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.surfaceSubtle, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.History,
+                            contentDescription = null,
+                            tint = Brand.accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = activity.action.ifBlank { DASHBOARD_UNAVAILABLE },
+                                fontFamily = CairoFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (activity.details.isNotBlank()) {
+                                Text(
+                                    text = activity.details,
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 11.sp,
+                                    color = colors.textSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Text(
+                            text = dashboardTimestampText(activity.timestampEpochMs),
+                            fontFamily = CairoFontFamily,
+                            fontSize = 10.sp,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
             }
         }
     }

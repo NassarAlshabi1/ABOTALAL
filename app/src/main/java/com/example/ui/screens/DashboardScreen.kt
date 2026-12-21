@@ -22,7 +22,10 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,11 +47,19 @@ import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.netCraftColors
+import com.example.domain.operations.DashboardActivityFact
+import com.example.domain.operations.DashboardBatchFact
+import com.example.domain.operations.DashboardLedgerFact
+import com.example.domain.operations.DashboardRefreshPolicy
+import com.example.domain.operations.DashboardSnapshotBuilder
+import com.example.domain.operations.DashboardSnapshotInput
+import com.example.domain.operations.DashboardUmCardFact
+import com.example.domain.operations.RouterHealthPolicy
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.theme.Brand
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 @Composable
 fun DashboardScreen(
@@ -68,9 +79,58 @@ fun DashboardScreen(
     val incompleteJournals by viewModel.incompleteBatchJournals.collectAsStateWithLifecycle()
     val cardOutbox by viewModel.cardOutbox.collectAsStateWithLifecycle()
     val operationsSyncState by viewModel.operationsSyncState.collectAsStateWithLifecycle()
-    val profilePrices = remember(profiles) { profiles.associate { it.name to it.price } }
-    val cardsAccountValue = userManagerUsers.sumOf { profilePrices[it.profile] ?: 0 }
-    val formattedCardsAccountValue = String.format(Locale.getDefault(), "%,d", cardsAccountValue)
+    val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
+    val interfaces by viewModel.interfaces.collectAsStateWithLifecycle()
+    val distributorEntries by viewModel.distributorEntries.collectAsStateWithLifecycle()
+    var lastRefreshAtEpochMs by remember { mutableStateOf(0L) }
+
+    // Home snapshot: every derived number is computed once here, keyed on the
+    // state it reads, by pure logic (DashboardSnapshotBuilder). Composables
+    // below only render it — no counting/summing/sorting during composition,
+    // and unknown values stay null ("غير متاح") instead of invented zeroes.
+    val snapshot = remember(
+        isConnected, conn, stats, userManagerUsers, hotspotUsers, profiles,
+        hotspotProfiles, activeHotspot, batchHistory, distributors,
+        distributorEntries, incompleteJournals, cardOutbox,
+        operationsSyncState, logs, lastRefreshAtEpochMs,
+    ) {
+        DashboardSnapshotBuilder.build(
+            DashboardSnapshotInput(
+                connected = isConnected,
+                hasCurrentRouter = conn != null,
+                umCards = userManagerUsers.map {
+                    DashboardUmCardFact(it.active, it.isConfirmedExpired, it.profile)
+                },
+                hotspotCardsDisabled = hotspotUsers.map { it.disabled },
+                profilePrices = profiles.associate { it.name to it.price },
+                profilesCount = profiles.size + hotspotProfiles.size,
+                activeSessions = activeHotspot.size,
+                batches = batchHistory.map {
+                    DashboardBatchFact(it.count, it.pricePerCard, it.createdAtEpochMs)
+                },
+                distributors = distributors.size,
+                ledger = distributorEntries.map {
+                    DashboardLedgerFact(it.type, it.amount)
+                },
+                pendingOperations = incompleteJournals.size +
+                    cardOutbox.count { it.state != "DONE" && it.state != "CANCELLED" },
+                conflicts = operationsSyncState.conflicts.size,
+                cpuPercent = stats?.cpuUsage,
+                memoryUsedPercent = stats?.let {
+                    RouterHealthPolicy.usedPercent(it.totalMemoryBytes, it.freeMemoryBytes)
+                },
+                lastSyncAtEpochMs = maxOf(
+                    operationsSyncState.lastSuccessAtEpochMs,
+                    viewModel.lastOperationsSyncAt(),
+                ),
+                lastRefreshAtEpochMs = lastRefreshAtEpochMs,
+                activities = logs.map {
+                    DashboardActivityFact(it.timestamp, it.action, it.details)
+                },
+                nowEpochMs = System.currentTimeMillis(),
+            ),
+        )
+    }
 
     val coroutineScope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -114,7 +174,39 @@ fun DashboardScreen(
         refreshResultMessage = null
         viewModel.refreshAllData { error ->
             isRefreshing = false
+            if (error == null) lastRefreshAtEpochMs = System.currentTimeMillis()
             refreshResultMessage = error?.let { "تعذر تحديث البيانات: $it" } ?: "تم تحديث البيانات بنجاح"
+        }
+    }
+
+    // Conservative auto-refresh for a weak router: no polling. Manual/pull
+    // refresh stays primary; this only re-reads once per long interval while
+    // the screen is RESUMED and connected. repeatOnLifecycle cancels the
+    // wait entirely in the background, so nothing fires off-screen.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentDoRefresh by rememberUpdatedState { doRefresh() }
+    val currentConnected by rememberUpdatedState(isConnected)
+    val currentRefreshing by rememberUpdatedState(isRefreshing)
+    val currentLastRefreshAt by rememberUpdatedState(lastRefreshAtEpochMs)
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(DashboardRefreshPolicy.AUTO_REFRESH_INTERVAL_MS)
+                val elapsed = if (currentLastRefreshAt > 0L) {
+                    System.currentTimeMillis() - currentLastRefreshAt
+                } else {
+                    DashboardRefreshPolicy.AUTO_REFRESH_INTERVAL_MS
+                }
+                if (DashboardRefreshPolicy.shouldAutoRefresh(
+                        connected = currentConnected,
+                        alreadyRefreshing = currentRefreshing,
+                        foreground = true,
+                        elapsedSinceLastRefreshMs = elapsed,
+                    )
+                ) {
+                    currentDoRefresh()
+                }
+            }
         }
     }
 
@@ -332,16 +424,14 @@ fun DashboardScreen(
                                     "%.1f / %.1f MB".format(usedMb, total / 1048576f)
                                 } else "—"
                             },
-                            hasProgressBar = (stats?.totalMemoryBytes ?: 0L) > 0L,
-                            progressFraction = if ((stats?.totalMemoryBytes ?: 0L) > 0L)
-                                (((stats!!.totalMemoryBytes - stats!!.freeMemoryBytes).toFloat()) / stats!!.totalMemoryBytes).coerceIn(0f, 1f)
-                            else 0f
+                            hasProgressBar = snapshot.memoryUsedPercent != null,
+                            progressFraction = (snapshot.memoryUsedPercent ?: 0) / 100f
                         )
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
                             icon = Icons.Outlined.Group,
                             label = "المستخدمون النشطون",
-                            value = if (stats == null) "—" else "${activeHotspot.size}"
+                            value = dashboardCountText(snapshot.activeSessions)
                         )
                     }
                 }
@@ -353,7 +443,9 @@ fun DashboardScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 LiveMetricCard(
                     title = stringResource(R.string.cpu_live_chart_title),
-                    currentLabel = stringResource(R.string.cpu_current_value, stats?.cpuUsage ?: 0),
+                    currentLabel = snapshot.cpuPercent?.let {
+                        stringResource(R.string.cpu_current_value, it)
+                    } ?: DASHBOARD_UNAVAILABLE,
                     values = cpuHistory,
                     lineColor = appColors.chartLinePrimary,
                     fillColor = appColors.chartLinePrimary,
@@ -362,15 +454,9 @@ fun DashboardScreen(
                 )
                 LiveMetricCard(
                     title = stringResource(R.string.memory_live_chart_title),
-                    currentLabel = stringResource(
-                        R.string.memory_current_value,
-                        run {
-                            val s = stats
-                            if (s != null && s.totalMemoryBytes > 0)
-                                (((s.totalMemoryBytes - s.freeMemoryBytes) * 100) / s.totalMemoryBytes).toInt()
-                            else 0
-                        }
-                    ),
+                    currentLabel = snapshot.memoryUsedPercent?.let {
+                        stringResource(R.string.memory_current_value, it)
+                    } ?: DASHBOARD_UNAVAILABLE,
                     values = memHistory,
                     lineColor = appColors.chartLineSecondary,
                     fillColor = appColors.chartLineSecondary,
@@ -380,80 +466,20 @@ fun DashboardScreen(
             }
         }
 
-        // 3. شبكة إحصائيات الكروت (4 بطاقات 2 × 2 Grid - مطابقة تماماً للشاشة)
+        // 3. شريط إحصاءات: مبيعات وكروت ومتبقي ومتصلون وحالة وآخر تحديث،
+        // كلها من اللقطة المحسوبة مسبقاً؛ الغائب يظهر «غير متاح» لا صفراً.
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // الصف العلوي من الكروت: قيمة الحسابات | الكروت المولدة
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // قيمة الحسابات محسوبة من أسعار الباقات المحمّلة من الراوتر.
-                    StatCardItem(
-                        modifier = Modifier.weight(1f),
-                        title = stringResource(R.string.stat_accounts_value_title),
-                        icon = Icons.Filled.PointOfSale,
-                        iconTint = Brand.accent,
-                        iconBackground = Brand.infoContainer,
-                        value = "$formattedCardsAccountValue ريال",
-                        footer = stringResource(R.string.stat_accounts_value_footer),
-                        onClick = { showFinancialReportDialog = true }
-                    )
-
-                    // كرت الكروت المولدة (يسار)
-                    StatCardItem(
-                        modifier = Modifier.weight(1f),
-                        title = stringResource(R.string.stat_generated_cards_title),
-                        icon = Icons.Filled.CreditCard,
-                        iconTint = Color(0xFFEA580C),
-                        iconBackground = Color(0xFFFFEDD5),
-                        value = "${userManagerUsers.size}",
-                        footer = stringResource(R.string.stat_generated_cards_footer, userManagerUsers.size),
-                        onClick = { navigateToTab(2) }
-                    )
-                }
-
-                // الصف السفلي من الكروت: الكروت النشطة في User Manager | كروت الهوتسبوت
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // الكروت النشطة تُحسب من User Manager فقط، وليس من جلسات الهوتسبوت.
-                    StatCardItem(
-                        modifier = Modifier.weight(1f),
-                        title = stringResource(R.string.stat_active_cards_title),
-                        icon = Icons.Filled.CheckCircle,
-                        iconTint = Brand.success,
-                        iconBackground = Color(0xFFD1FAE5),
-                        value = "${userManagerUsers.count { it.active }}",
-                        footer = "User Manager",
-                        onClick = { navigateToTab(2) }
-                    )
-
-                    // كرت الكروت المتبقية (يسار)
-                    StatCardItem(
-                        modifier = Modifier.weight(1f),
-                        title = stringResource(R.string.stat_remaining_cards_title),
-                        icon = Icons.AutoMirrored.Filled.Article,
-                        iconTint = Brand.accent,
-                        iconBackground = Brand.infoContainer,
-                        value = "${hotspotUsers.size}",
-                        footer = stringResource(R.string.stat_remaining_cards_footer, hotspotUsers.size),
-                        onClick = { navigateToTab(1) }
-                    )
-                }
-            }
+            DashboardStatsStrip(
+                snapshot = snapshot,
+                onSalesClick = { showFinancialReportDialog = true },
+                onCardsClick = { navigateToTab(2) },
+                onRemainingClick = { navigateToTab(2) },
+                onActiveClick = { showActiveUsersDialog = true },
+            )
         }
 
         // 3.5 لوحة التشغيل: مزامنة وصيانة وإجراءات سريعة وتنبيهات
         item {
-            val pendingOperations = incompleteJournals.size +
-                cardOutbox.count { it.state != "DONE" && it.state != "CANCELLED" }
-            val expiredCards = userManagerUsers.count { it.isConfirmedExpired }
-            val lastSyncAt = maxOf(
-                operationsSyncState.lastSuccessAtEpochMs,
-                viewModel.lastOperationsSyncAt(),
-            )
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -482,11 +508,7 @@ fun DashboardScreen(
                             )
                             Text(
                                 "آخر مزامنة ناجحة: " +
-                                    if (lastSyncAt > 0L) {
-                                        java.text.SimpleDateFormat(
-                                            "yyyy/MM/dd HH:mm", Locale.US
-                                        ).format(java.util.Date(lastSyncAt))
-                                    } else "لا يوجد بعد",
+                                    dashboardTimestampText(snapshot.lastSyncAtEpochMs),
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
                                 color = textSecondary
@@ -528,7 +550,7 @@ fun DashboardScreen(
                             icon = Icons.Filled.Layers,
                             iconTint = Brand.accent,
                             iconBackground = Brand.infoContainer,
-                            value = "${batchHistory.size}",
+                            value = dashboardCountText(snapshot.batches),
                             footer = "سجل محلي لهذا الراوتر",
                             onClick = { navigateToTab(2) }
                         )
@@ -538,7 +560,7 @@ fun DashboardScreen(
                             icon = Icons.Filled.People,
                             iconTint = Brand.success,
                             iconBackground = Brand.successContainer,
-                            value = "${distributors.size}",
+                            value = dashboardCountText(snapshot.distributors),
                             footer = "دفتر محلي",
                             onClick = { navigateToTab(2) }
                         )
@@ -548,13 +570,13 @@ fun DashboardScreen(
                             icon = Icons.Filled.Category,
                             iconTint = Brand.warning,
                             iconBackground = Brand.warningContainer,
-                            value = "${profiles.size + hotspotProfiles.size}",
+                            value = dashboardCountText(snapshot.profiles),
                             footer = "UM + Hotspot",
                             onClick = { navigateToTab(8) }
                         )
                     }
-                    if (pendingOperations > 0 || expiredCards > 0 ||
-                        operationsSyncState.conflicts.isNotEmpty()
+                    if (snapshot.pendingOperations > 0 ||
+                        (snapshot.expiredCards ?: 0) > 0 || snapshot.conflicts > 0
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -567,8 +589,9 @@ fun DashboardScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                "$pendingOperations عملية معلقة • $expiredCards كرت منتهٍ مؤكد • " +
-                                    "${operationsSyncState.conflicts.size} تعارض للمراجعة",
+                                "${snapshot.pendingOperations} عملية معلقة • " +
+                                    "${dashboardCountText(snapshot.expiredCards)} كرت منتهٍ مؤكد • " +
+                                    "${snapshot.conflicts} تعارض للمراجعة",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -612,6 +635,25 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+
+        // 3.6 واجهات الراوتر مرقّمة، والجيران بصدق: لا بيانات جيران في
+        // حالة الشاشة، فتظهر غير متاحة مع طريق للأداة بدل أجهزة مخترعة.
+        item {
+            RouterNeighborsPanel(
+                interfaces = if (isConnected) interfaces else null,
+                neighbors = null,
+                onOpenTools = { navigateToTab(6) },
+            )
+        }
+
+        // 3.7 الأنشطة الحديثة من اللقطة (الأحدث أولاً، بلا فرز أثناء العرض)
+        item {
+            RecentActivitiesPanel(
+                activities = snapshot.recentActivities,
+                totalActivities = snapshot.totalActivities,
+                onOpenAll = { showRecentActivitiesDialog = true },
+            )
         }
 
         // 4. شريط نظام الطباعة NetCraft
@@ -1016,7 +1058,7 @@ fun DashboardScreen(
             onDismissRequest = { showActiveUsersDialog = false },
             title = { Text("المستخدمون النشطون (Active)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
-                Text("المتصلون النشطون الآن: ${activeHotspot.size} مستخدم.", fontFamily = CairoFontFamily)
+                Text("المتصلون النشطون الآن: ${dashboardCountText(snapshot.activeSessions)} مستخدم.", fontFamily = CairoFontFamily)
             },
             confirmButton = {
                 Button(
@@ -1035,9 +1077,23 @@ fun DashboardScreen(
             title = { Text("الحسابات المالية", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("قيمة الكروت الحالية حسب أسعار الباقات: $formattedCardsAccountValue ريال.", fontFamily = CairoFontFamily)
-                    Text("عدد كروت User Manager: ${userManagerUsers.size}", fontFamily = CairoFontFamily)
-                    Text("هذه قيمة تقديرية للحسابات وليست سجل مبيعات محصل.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.Gray)
+                    Text(
+                        "قيمة الكروت الحالية حسب أسعار الباقات: " +
+                            dashboardWholeAmountText(snapshot.cardsAccountValue)
+                                .let { if (it == DASHBOARD_UNAVAILABLE) it else "$it ريال" } +
+                            if (snapshot.unpricedCards > 0) {
+                                " (${snapshot.unpricedCards} كرت بلا سعر باقة معروف)"
+                            } else "",
+                        fontFamily = CairoFontFamily,
+                    )
+                    Text(
+                        "المبيعات المحصّلة من الموزعين: " +
+                            dashboardMoneyText(snapshot.salesCollectedMinor)
+                                .let { if (it == DASHBOARD_UNAVAILABLE) it else "$it ريال" },
+                        fontFamily = CairoFontFamily,
+                    )
+                    Text("عدد كروت User Manager: ${dashboardCountText(snapshot.umCards)}", fontFamily = CairoFontFamily)
+                    Text("قيمة الكروت تقديرية حسب أسعار الباقات، والمحصّل من دفتر الموزعين المحلي فقط.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.Gray)
                 }
             },
             confirmButton = {
@@ -1310,7 +1366,24 @@ fun DashboardScreen(
             onDismissRequest = { showRecentActivitiesDialog = false },
             title = { Text("الأنشطة الحديثة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
-                Text("عدد السجلات المحفوظة: ${logs.size} عملية.", fontFamily = CairoFontFamily)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "عدد السجلات المحفوظة: ${snapshot.totalActivities} عملية. الأحدث:",
+                        fontFamily = CairoFontFamily,
+                    )
+                    if (snapshot.recentActivities.isEmpty()) {
+                        Text("لا أنشطة مسجلة بعد.", fontFamily = CairoFontFamily)
+                    } else {
+                        snapshot.recentActivities.forEach { activity ->
+                            Text(
+                                "• ${activity.action} — " +
+                                    dashboardTimestampText(activity.timestampEpochMs),
+                                fontFamily = CairoFontFamily,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
