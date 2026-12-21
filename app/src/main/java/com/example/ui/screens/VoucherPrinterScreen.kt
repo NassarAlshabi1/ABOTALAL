@@ -127,7 +127,8 @@ private data class VoucherPreviewParams(
     val sequential: Boolean,
     val usernameLength: Int,
     val startSeqNum: Int,
-    val matchPasswordWithUsername: Boolean
+    val passwordMode: VoucherPasswordMode,
+    val numericPasswordLength: Int
 )
 
 /**
@@ -148,7 +149,8 @@ private data class VoucherBatchSnapshot(
     val sequential: Boolean,
     val usernameLength: Int,
     val startSeqNum: Int,
-    val matchPasswordWithUsername: Boolean,
+    val passwordMode: VoucherPasswordMode,
+    val numericPasswordLength: Int,
     val vouchers: List<TempVoucher>,
     val htmlStyle: VoucherHtmlTemplate.Style,
     val voucherStyle: VoucherCardStyle,
@@ -221,8 +223,14 @@ fun VoucherPrinterScreen(
     var prefixText by remember { mutableStateOf("A") }
     var qtyToGenerate by remember { mutableStateOf(10) }
     var startSeqNum by remember { mutableStateOf(1001) }
-    var matchPasswordWithUsername by remember { mutableStateOf(true) }
-    var bindMacOnFirstLogin by remember { mutableStateOf(false) }
+    var passwordMode by remember { mutableStateOf(VoucherPasswordMode.MATCH_USERNAME) }
+    var numericPasswordLength by remember { mutableStateOf(6) }
+    // Set when prefix input was cut at the length cap, so the field can
+    // explain the truncation instead of silently swallowing characters.
+    var prefixTruncated by remember { mutableStateOf(false) }
+    // MAC Bind is not implemented: permanently off, switch disabled and
+    // labelled as such below. Never wire this to true without the feature.
+    val bindMacOnFirstLogin = false
 
     // 3. Design Canvas Customizations
     var designTheme by remember { mutableStateOf(CardDesignTheme.CLASSIC_BLUE) }
@@ -474,12 +482,19 @@ fun VoucherPrinterScreen(
                 candidate
             }
             used.add(userStr)
-            // Independent password: 6 alphanumeric (30 bits), not the old
-            // 5 digits (16.6 bits) (audit G08).
-            val passStr = if (params.matchPasswordWithUsername) userStr else {
-                (1..CredentialStrength.SEPARATE_PASSWORD_LENGTH)
-                    .map { allowedChars[secureRandom.nextInt(allowedChars.length)] }
-                    .joinToString("")
+            // Password per explicit mode: matching, separate alphanumeric
+            // (6 chars, 30 bits; audit G08), or separate numeric-only
+            // (4/6/8 digits, SecureRandom, leading zeros kept).
+            val passStr = when (params.passwordMode) {
+                VoucherPasswordMode.MATCH_USERNAME -> userStr
+                VoucherPasswordMode.SEPARATE_ALPHANUMERIC ->
+                    (1..CredentialStrength.SEPARATE_PASSWORD_LENGTH)
+                        .map { allowedChars[secureRandom.nextInt(allowedChars.length)] }
+                        .joinToString("")
+                VoucherPasswordMode.SEPARATE_NUMERIC ->
+                    VoucherPrinterPolicy.generateNumericPassword(
+                        params.numericPasswordLength, secureRandom
+                    )
             }
             result.add(
                 TempVoucher(
@@ -504,7 +519,8 @@ fun VoucherPrinterScreen(
         sequential = generationTypeSeq,
         usernameLength = usernameLength,
         startSeqNum = startSeqNum,
-        matchPasswordWithUsername = matchPasswordWithUsername
+        passwordMode = passwordMode,
+        numericPasswordLength = numericPasswordLength
     )
 
     // Regenerate the preview list from current inputs and record the exact
@@ -516,7 +532,7 @@ fun VoucherPrinterScreen(
         previewParams = params
     }
 
-    LaunchedEffect(selectedMode, selectedProfile, qtyToGenerate, prefixText, usernameLength, generationTypeSeq, startSeqNum, matchPasswordWithUsername, bindMacOnFirstLogin, previewNonce) {
+    LaunchedEffect(selectedMode, selectedProfile, qtyToGenerate, prefixText, usernameLength, generationTypeSeq, startSeqNum, passwordMode, numericPasswordLength, previewNonce) {
         // Never regenerate the on-screen list while a batch snapshot exists
         // (syncing/sending/sent): the previewed credentials are the sent
         // ones, later reduced to the succeeded-only printable set.
@@ -551,6 +567,22 @@ fun VoucherPrinterScreen(
             AppFeedback.info("البادئة يجب أن تكون أحرفاً إنجليزية أو أرقاماً أو - أو _ فقط.", long = true)
             return
         }
+        if (params.prefix.length > VoucherPrinterPolicy.MAX_PREFIX_LENGTH) {
+            AppFeedback.info(
+                "البادئة أطول من الحد الأقصى (${VoucherPrinterPolicy.MAX_PREFIX_LENGTH} حرفاً)؛ قصّرها أولاً.",
+                long = true
+            )
+            return
+        }
+        if (params.sequential &&
+            !VoucherPrinterPolicy.isValidSequenceStart(params.startSeqNum, params.quantity)
+        ) {
+            AppFeedback.info(
+                "رقم البداية التسلسلي يجب أن يكون 1 أو أكبر وألا تتجاوز نهاية التسلسل الحد الأقصى للأرقام.",
+                long = true
+            )
+            return
+        }
         if (!viewModel.isConnected.value) {
             AppFeedback.info("اتصل بالراوتر أولاً قبل توليد الكروت.", long = true)
             return
@@ -568,11 +600,16 @@ fun VoucherPrinterScreen(
             return
         }
         if (!confirmedWeak) {
-            CredentialStrength.assessVoucher(
-                sequential = params.sequential,
-                usernameLength = params.usernameLength,
-                matchPasswordWithUsername = params.matchPasswordWithUsername
-            ).warningAr()?.let { warning ->
+            VoucherPrinterPolicy.weakWarningAr(
+                assessment = VoucherPrinterPolicy.assess(
+                    sequential = params.sequential,
+                    usernameLength = params.usernameLength,
+                    passwordMode = params.passwordMode,
+                    numericPasswordLength = params.numericPasswordLength
+                ),
+                passwordMode = params.passwordMode,
+                numericPasswordLength = params.numericPasswordLength
+            )?.let { warning ->
                 pendingWeakConfirmation = warning
                 return
             }
@@ -587,7 +624,8 @@ fun VoucherPrinterScreen(
             sequential = params.sequential,
             usernameLength = params.usernameLength,
             startSeqNum = params.startSeqNum,
-            matchPasswordWithUsername = params.matchPasswordWithUsername,
+            passwordMode = params.passwordMode,
+            numericPasswordLength = params.numericPasswordLength,
             vouchers = generatedVouchersList.toList(),
             htmlStyle = htmlStyle,
             voucherStyle = voucherStyle,
@@ -816,8 +854,16 @@ fun VoucherPrinterScreen(
             }
         }
 
-        // Left interactive control panels (X, Y and layouts parameters)
+        // Step headings 1..7 (VoucherPrinterPolicy.STEP_TITLES) label the
+        // existing sections in order; controls/state are not reordered.
         item(span = { GridItemSpan(12) }) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = VoucherPrinterPolicy.STEP_TITLES[0],
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color(0xFF001E2F)
+            )
             // Mode Select Toggle Row
             Row(
                 modifier = Modifier
@@ -856,6 +902,7 @@ fun VoucherPrinterScreen(
                     Text("كروت اليوزر مانجر (User Manager)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                 }
             }
+          }
         }
 
         // Split Layout: 12 Cols Grid
@@ -869,7 +916,7 @@ fun VoucherPrinterScreen(
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "1. خيارات التوليد ونظام الحسابات",
+                        text = VoucherPrinterPolicy.STEP_TITLES[0] + " (اختيار البروفايل)",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
                         color = Color(0xFF001E2F)
@@ -921,6 +968,14 @@ fun VoucherPrinterScreen(
 
                     HorizontalDivider()
 
+                    Text(
+                        text = VoucherPrinterPolicy.STEP_TITLES[1] +
+                            " (العدد والبادئة والتسمية وكلمة المرور)",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFF001E2F)
+                    )
+
                     // Horizontal Inputs
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -944,9 +999,25 @@ fun VoucherPrinterScreen(
 
                         OutlinedTextField(
                             value = prefixText,
-                            onValueChange = { prefixText = it },
+                            onValueChange = { raw ->
+                                val limited = VoucherPrinterPolicy.limitPrefixInput(raw)
+                                prefixText = limited.value
+                                prefixTruncated = limited.truncated
+                            },
                             enabled = !controlsLocked,
                             label = { Text("بادئة الكارت (Prefix)") },
+                            supportingText = {
+                                Text(
+                                    if (prefixTruncated) {
+                                        "قُصّت البادئة إلى الحد الأقصى " +
+                                            "${VoucherPrinterPolicy.MAX_PREFIX_LENGTH} حرفاً؛ " +
+                                            "لا يمكن إدخال أكثر من ذلك."
+                                    } else {
+                                        "الحد الأقصى ${VoucherPrinterPolicy.MAX_PREFIX_LENGTH} حرفاً"
+                                    }
+                                )
+                            },
+                            isError = prefixTruncated,
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
@@ -973,27 +1044,53 @@ fun VoucherPrinterScreen(
 
                     // Conditional Sequential properties
                     AnimatedVisibility(visible = generationTypeSeq) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedTextField(
                                 value = if (startSeqNum == 0) "" else startSeqNum.toString(),
-                                onValueChange = { startSeqNum = it.toIntOrNull() ?: 0 },
+                                onValueChange = {
+                                    startSeqNum = (it.toIntOrNull() ?: 0).coerceAtLeast(0)
+                                },
                                 enabled = !controlsLocked,
                                 label = { Text("رقم البداية التسلسلي") },
+                                supportingText = {
+                                    if (startSeqNum < 1) {
+                                        Text("يجب أن تكون البداية 1 أو أكبر")
+                                    }
+                                },
+                                isError = startSeqNum < 1,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1.0f)
                             )
                             OutlinedTextField(
-                                value = (startSeqNum + qtyToGenerate - 1).toString(),
+                                // Nominal end only; "—" when quantity is 0
+                                // or the start is invalid (never start-1).
+                                value = VoucherPrinterPolicy.displayedSequenceEnd(
+                                    startSeqNum, qtyToGenerate
+                                )?.toString() ?: "—",
                                 onValueChange = {},
                                 enabled = false,
-                                label = { Text("رقم النهاية التلقائي") },
+                                label = { Text("رقم النهاية الاسمي") },
+                                supportingText = {
+                                    if (qtyToGenerate < 1) {
+                                        Text("أدخل عدد كروت 1 أو أكثر")
+                                    }
+                                },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1.0f)
                             )
+                        }
+                        Text(
+                            text = "النهاية المعروضة اسمية دون تخطي الأسماء المشغولة على " +
+                                "الراوتر؛ عند وجود أسماء مشغولة داخل النطاق تتجاوز " +
+                                "النهاية الفعلية الرقم المعروض.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         }
                     }
 
@@ -1013,38 +1110,146 @@ fun VoucherPrinterScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("توليد كلمة مرور مطابقة لاسم المستخدم", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                if (matchPasswordWithUsername) {
-                                    "رمز دخول موحد (User = Pass) لتسهيل وتسريع تسجيل الدخول"
-                                } else {
-                                    "كلمة سر منفصلة ${CredentialStrength.SEPARATE_PASSWORD_LENGTH} أحرف وأرقام عشوائية لكل كرت"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = matchPasswordWithUsername,
-                            onCheckedChange = { matchPasswordWithUsername = it },
-                            enabled = !controlsLocked,
-                            colors = SwitchDefaults.colors(checkedTrackColor = Brand.success)
+                    // Password mode: explicit three-way choice — matching,
+                    // separate alphanumeric (existing), or separate
+                    // numeric-only with a selectable 4/6/8-digit length.
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "كلمة المرور:",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = passwordMode ==
+                                    VoucherPasswordMode.MATCH_USERNAME,
+                                onClick = {
+                                    passwordMode = VoucherPasswordMode.MATCH_USERNAME
+                                },
+                                enabled = !controlsLocked
+                            )
+                            Column {
+                                Text(
+                                    "مطابقة لاسم المستخدم",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "رمز دخول موحد (User = Pass) لتسهيل وتسريع تسجيل الدخول",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = passwordMode ==
+                                    VoucherPasswordMode.SEPARATE_ALPHANUMERIC,
+                                onClick = {
+                                    passwordMode =
+                                        VoucherPasswordMode.SEPARATE_ALPHANUMERIC
+                                },
+                                enabled = !controlsLocked
+                            )
+                            Column {
+                                Text(
+                                    "منفصلة: أحرف وأرقام",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "كلمة سر منفصلة ${CredentialStrength.SEPARATE_PASSWORD_LENGTH} أحرف وأرقام عشوائية لكل كرت",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = passwordMode ==
+                                    VoucherPasswordMode.SEPARATE_NUMERIC,
+                                onClick = {
+                                    passwordMode = VoucherPasswordMode.SEPARATE_NUMERIC
+                                },
+                                enabled = !controlsLocked
+                            )
+                            Column {
+                                Text(
+                                    "منفصلة: رقمية فقط",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "أرقام عشوائية فقط لكل كرت (SecureRandom)؛ " +
+                                        "4 أرقام ~13 بت فقط فهي ضعيفة وحدها",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = passwordMode ==
+                                VoucherPasswordMode.SEPARATE_NUMERIC
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "طول كلمة المرور الرقمية:",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                VoucherPrinterPolicy.NUMERIC_PASSWORD_LENGTHS
+                                    .forEach { length ->
+                                        Button(
+                                            onClick = { numericPasswordLength = length },
+                                            enabled = !controlsLocked,
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor =
+                                                    if (numericPasswordLength == length) {
+                                                        Brand.accent
+                                                    } else {
+                                                        Brand.border
+                                                    },
+                                                contentColor =
+                                                    if (numericPasswordLength == length) {
+                                                        Color.White
+                                                    } else {
+                                                        Color.Black
+                                                    }
+                                            ),
+                                            contentPadding = PaddingValues(
+                                                horizontal = 10.dp, vertical = 4.dp
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                "$length أرقام (~" +
+                                                    String.format(
+                                                        Locale.US, "%.0f",
+                                                        VoucherPrinterPolicy
+                                                            .numericPasswordBits(length)
+                                                    ) + " بت)",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Credential strength (audit G01/G02): sequential naming
                     // is named as predictable/zero-entropy here and again in
                     // the confirmation dialog before creation.
-                    val credentialAssessment = CredentialStrength.assessVoucher(
+                    val credentialAssessment = VoucherPrinterPolicy.assess(
                         sequential = generationTypeSeq,
                         usernameLength = usernameLength,
-                        matchPasswordWithUsername = matchPasswordWithUsername
+                        passwordMode = passwordMode,
+                        numericPasswordLength = numericPasswordLength
                     )
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1069,7 +1274,10 @@ fun VoucherPrinterScreen(
                                 " بت (الموصى به " +
                                 String.format(Locale.US, "%.0f", CredentialStrength.MIN_RECOMMENDED_BITS) +
                                 " بت على الأقل)." +
-                                (credentialAssessment.warningAr()?.let { " $it" } ?: ""),
+                                (VoucherPrinterPolicy.weakWarningAr(
+                                    credentialAssessment, passwordMode,
+                                    numericPasswordLength
+                                )?.let { " $it" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (credentialAssessment.requiresConfirmation) {
                                 Brand.onWarningContainer
@@ -1109,7 +1317,7 @@ fun VoucherPrinterScreen(
             ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(
-                        text = "2. قالب الكارت والتصميم المرئي",
+                        text = VoucherPrinterPolicy.STEP_TITLES[2] + " (قالب الكارت والتصميم المرئي)",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
                         color = Color(0xFF001E2F)
@@ -1189,6 +1397,48 @@ fun VoucherPrinterScreen(
                     }
 
                     if (bgState == VoucherBackgroundStore.State.READY) {
+                        // Saved image stays available after picking a preset:
+                        // re-select it directly, no picker round-trip.
+                        if (VoucherPrinterPolicy.canReselectSavedBackground(
+                                savedBackgroundReady = true,
+                                designTheme = designTheme
+                            )
+                        ) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        refreshBackground()
+                                        if (bgState ==
+                                            VoucherBackgroundStore.State.READY
+                                        ) {
+                                            designTheme =
+                                                CardDesignTheme.CUSTOM_IMAGE
+                                        }
+                                    }
+                                },
+                                enabled = !controlsLocked && !importingBg,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Brand.accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Filled.Image, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    "استخدام صورة الخلفية المحفوظة",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "صورة الخلفية المحفوظة مستخدمة حالياً في التصميم.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Brand.success,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         Text(
                             text = "صورة الخلفية محفوظة في تخزين التطبيق الدائم وتبقى بعد إغلاقه، " +
                                 "وتظهر في المعاينة وPDF والطباعة. تُزال بيانات EXIF/الموقع عند الاستيراد.",
@@ -1247,11 +1497,38 @@ fun VoucherPrinterScreen(
                     // VoucherPrintRenderer that prints, with the first real
                     // generated card (or a clearly-sample card before
                     // generation), so positions/sizes/colours are WYSIWYG.
-                    Text("المعاينة والتصميم المباشر (تعديل دقة وموضع الخطوط):", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("المعاينة والتصميم المباشر (تعديل دقة وموضع الخطوط):", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    if (pushedToRouter) Color(0xFFF0FDF4)
+                                    else Color(0xFFFFFBEB),
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                VoucherPrinterPolicy.previewBadge(pushedToRouter),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (pushedToRouter) Brand.success
+                                else Brand.onWarningContainer
+                            )
+                        }
+                    }
                     val previewSample = generatedVouchersList.firstOrNull()
                         ?: TempVoucher(
                             "NETCRAFT-101",
-                            if (matchPasswordWithUsername) "NETCRAFT-101" else "K7M4Q9",
+                            when (passwordMode) {
+                                VoucherPasswordMode.MATCH_USERNAME -> "NETCRAFT-101"
+                                VoucherPasswordMode.SEPARATE_ALPHANUMERIC -> "K7M4Q9"
+                                VoucherPasswordMode.SEPARATE_NUMERIC ->
+                                    "48392071".take(numericPasswordLength)
+                            },
                             selectedProfile, "", false
                         )
                     // A credential too long to fit whole is refused with a
@@ -1332,7 +1609,7 @@ fun VoucherPrinterScreen(
                         // are being generated OR an actual card already
                         // carries a differing password that will print.
                         AnimatedVisibility(
-                            visible = !matchPasswordWithUsername ||
+                            visible = passwordMode != VoucherPasswordMode.MATCH_USERNAME ||
                                 generatedVouchersList.any {
                                     VoucherHtmlTemplate.shouldShowPassword(
                                         it.username, it.password
@@ -1409,7 +1686,7 @@ fun VoucherPrinterScreen(
             ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(
-                        text = "3. تخطيط صفحة الطباعة وتقسيم الأعمدة",
+                        text = VoucherPrinterPolicy.STEP_TITLES[3] + " (تخطيط صفحة الطباعة وتقسيم الأعمدة)",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
                         color = Color(0xFF001E2F)
@@ -1479,6 +1756,187 @@ fun VoucherPrinterScreen(
             }
         }
 
+        // Step 5: live sheet preview. Placed before the send/print
+        // panel so steps read 1..7 in order; all state it reads is
+        // hoisted above the grid, so moving the card breaks nothing.
+        // Before sending it is labelled preview-only (not created yet);
+        // after sending it shows the succeeded-only printable set.
+        item(span = { GridItemSpan(12) }) {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.padding(bottom = 16.dp)
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.Visibility, contentDescription = null, tint = Brand.accent)
+                            Text(
+                                text = VoucherPrinterPolicy.STEP_TITLES[4] + " (صفحات الطباعة المتكاملة)",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color(0xFF001E2F)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .background(Color(0xFFE2F1FF), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                VoucherPrinterPolicy.previewBadge(pushedToRouter),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Brand.accent
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "تعرض الواجهة أدناه تنسيق صفحات الطباعة الفعلي وكيفية توزع الكروت بالترتيب على صفحة الطباعة القياسية (A4). يمكنك ضبط الأعمدة والأعداد والمحاذاة من الأقسام المذكورة أعلاه لرؤية النتيجة فورياً قبل اصدار المستند للطباعة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    HorizontalDivider(color = Brand.border)
+
+                    if (generatedVouchersList.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "لا توجد كروت مولدة للاستعراض حالياً! يرجى توليد كروت أولاً.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                        }
+                    } else if (effectiveRenderer == VoucherRenderer.HTML) {
+                        // HTML sheet preview: first printed page only, from
+                        // the same template as print/PDF (one WebView bounds
+                        // memory; every page still prints/exports). Only
+                        // printable cards appear — the preview is what
+                        // will actually print.
+                        val printableSheet =
+                            partitionPrintable(generatedVouchersList.toList()).first
+                        val totalPages = VoucherHtmlTemplate.pageCount(
+                            printableSheet.size, effectiveLimitPerPage
+                        )
+                        Text(
+                            "معاينة الصفحة الأولى من $totalPages بمحرك HTML " +
+                                "(${printableSheet.size} كرت قابل للطباعة). " +
+                                "تُطبع وتُصدَّر كل الصفحات عند التأكيد.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val sheetHtml = remember(
+                            printableSheet, effectiveHtmlStyle, effectivePrice
+                        ) {
+                            VoucherHtmlTemplate.renderSheetPage(
+                                htmlCards(printableSheet), effectiveHtmlStyle
+                            )
+                        }
+                        VoucherHtmlPreview(
+                            html = sheetHtml,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(
+                                    CardPrintLayout.A4_WIDTH_PT / CardPrintLayout.A4_HEIGHT_PT
+                                )
+                                .border(1.dp, Color(0xFFDDE3EA))
+                        )
+                    } else {
+                        val printableSheet =
+                            partitionPrintable(generatedVouchersList.toList()).first
+                        val previewVouchers = printableSheet.take(MAX_PREVIEW_VOUCHERS)
+                        if (previewVouchers.size < printableSheet.size) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 10.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "تتم معاينة أول ${previewVouchers.size} كرت فقط من أصل ${printableSheet.size} كرت قابل للطباعة لتفادي استهلاك الذاكرة. تُطبع كل الكروت القابلة للطباعة عند التأكيد.",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                        // Whole-sheet preview bitmaps from the same renderer
+                        // and layout as the print job (A4, points): what is
+                        // shown here is what prints, card for card.
+                        val sheetLayout = CardPrintLayout.computeVoucherSheet(effectiveColumns, effectiveLimitPerPage)
+                        val pages = previewVouchers.chunked(sheetLayout.cardsPerPage)
+                        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                            pages.forEachIndexed { p, pageVouchers ->
+                              key(p) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, Color(0xFFDDE3EA), RoundedCornerShape(16.dp))
+                                        .background(Brand.surfaceSubtle)
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "صفحة الطباعة المعاينة رقم ${p + 1} من ${pages.size}",
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = Brand.accent
+                                        )
+                                        Text(
+                                            text = "(${pageVouchers.size} كرت بالصفحة)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.Gray
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = Color(0xFFEDF2F7))
+
+                                    val pageBitmap = remember(pageVouchers, effectiveColumns, effectiveLimitPerPage, effectiveVoucherStyle) {
+                                        VoucherPrintRenderer.renderPageBitmap(
+                                            vouchers = pageVouchers,
+                                            columns = effectiveColumns,
+                                            cardsPerPageLimit = effectiveLimitPerPage,
+                                            style = effectiveVoucherStyle
+                                        )
+                                    }
+                                    Image(
+                                        bitmap = pageBitmap.asImageBitmap(),
+                                        contentDescription = "معاينة صفحة الطباعة ${p + 1} كما ستُطبع",
+                                        contentScale = ContentScale.FillBounds,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(
+                                                CardPrintLayout.A4_WIDTH_PT / CardPrintLayout.A4_HEIGHT_PT
+                                            )
+                                            .border(1.dp, Color(0xFFDDE3EA))
+                                    )
+                                }
+                              }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Floating Action/Command Panel inside list
         item(span = { GridItemSpan(12) }) {
             Column(
@@ -1487,6 +1945,12 @@ fun VoucherPrinterScreen(
                     .padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Text(
+                    text = VoucherPrinterPolicy.STEP_TITLES[5],
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(0xFF001E2F)
+                )
                 Text(
                     text = "قبل التوليد تتم مزامنة كروت الراوتر ومقارنة الأسماء تلقائياً، لذلك لن يتم إنشاء كرت مكرر.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1560,6 +2024,12 @@ fun VoucherPrinterScreen(
                     }
                 }
 
+                Text(
+                    text = VoucherPrinterPolicy.STEP_TITLES[6],
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(0xFF001E2F)
+                )
                 // Renderer choice: HTML is the default for vouchers; the
                 // Canvas renderer stays as a selectable fallback (no old
                 // renderer is deleted). The choice persists across restarts.
@@ -1883,183 +2353,6 @@ fun VoucherPrinterScreen(
                             }
                         }
                     )
-                }
-            }
-        }
-
-        // Section 4: Live Sheet Print Preview (معاينة صفحات الطباعة المتكاملة)
-        item(span = { GridItemSpan(12) }) {
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.padding(bottom = 16.dp)
-            ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.Visibility, contentDescription = null, tint = Brand.accent)
-                            Text(
-                                text = "٤. معاينة صفحات الطباعة المتكاملة",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFF001E2F)
-                            )
-                        }
-                        
-                        Box(
-                            modifier = Modifier
-                                .background(Color(0xFFE2F1FF), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                "معاينة حية ذكية للطباعة",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Brand.accent
-                            )
-                        }
-                    }
-                    
-                    Text(
-                        text = "تعرض الواجهة أدناه تنسيق صفحات الطباعة الفعلي وكيفية توزع الكروت بالترتيب على صفحة الطباعة القياسية (A4). يمكنك ضبط الأعمدة والأعداد والمحاذاة من الأقسام المذكورة أعلاه لرؤية النتيجة فورياً قبل اصدار المستند للطباعة.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    HorizontalDivider(color = Brand.border)
-
-                    if (generatedVouchersList.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "لا توجد كروت مولدة للاستعراض حالياً! يرجى توليد كروت أولاً.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                            )
-                        }
-                    } else if (effectiveRenderer == VoucherRenderer.HTML) {
-                        // HTML sheet preview: first printed page only, from
-                        // the same template as print/PDF (one WebView bounds
-                        // memory; every page still prints/exports). Only
-                        // printable cards appear — the preview is what
-                        // will actually print.
-                        val printableSheet =
-                            partitionPrintable(generatedVouchersList.toList()).first
-                        val totalPages = VoucherHtmlTemplate.pageCount(
-                            printableSheet.size, effectiveLimitPerPage
-                        )
-                        Text(
-                            "معاينة الصفحة الأولى من $totalPages بمحرك HTML " +
-                                "(${printableSheet.size} كرت قابل للطباعة). " +
-                                "تُطبع وتُصدَّر كل الصفحات عند التأكيد.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        val sheetHtml = remember(
-                            printableSheet, effectiveHtmlStyle, effectivePrice
-                        ) {
-                            VoucherHtmlTemplate.renderSheetPage(
-                                htmlCards(printableSheet), effectiveHtmlStyle
-                            )
-                        }
-                        VoucherHtmlPreview(
-                            html = sheetHtml,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(
-                                    CardPrintLayout.A4_WIDTH_PT / CardPrintLayout.A4_HEIGHT_PT
-                                )
-                                .border(1.dp, Color(0xFFDDE3EA))
-                        )
-                    } else {
-                        val printableSheet =
-                            partitionPrintable(generatedVouchersList.toList()).first
-                        val previewVouchers = printableSheet.take(MAX_PREVIEW_VOUCHERS)
-                        if (previewVouchers.size < printableSheet.size) {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 10.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Text(
-                                    text = "تتم معاينة أول ${previewVouchers.size} كرت فقط من أصل ${printableSheet.size} كرت قابل للطباعة لتفادي استهلاك الذاكرة. تُطبع كل الكروت القابلة للطباعة عند التأكيد.",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
-                        }
-                        // Whole-sheet preview bitmaps from the same renderer
-                        // and layout as the print job (A4, points): what is
-                        // shown here is what prints, card for card.
-                        val sheetLayout = CardPrintLayout.computeVoucherSheet(effectiveColumns, effectiveLimitPerPage)
-                        val pages = previewVouchers.chunked(sheetLayout.cardsPerPage)
-                        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                            pages.forEachIndexed { p, pageVouchers ->
-                              key(p) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(1.dp, Color(0xFFDDE3EA), RoundedCornerShape(16.dp))
-                                        .background(Brand.surfaceSubtle)
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "صفحة الطباعة المعاينة رقم ${p + 1} من ${pages.size}",
-                                            fontWeight = FontWeight.Bold,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = Brand.accent
-                                        )
-                                        Text(
-                                            text = "(${pageVouchers.size} كرت بالصفحة)",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color.Gray
-                                        )
-                                    }
-
-                                    HorizontalDivider(color = Color(0xFFEDF2F7))
-
-                                    val pageBitmap = remember(pageVouchers, effectiveColumns, effectiveLimitPerPage, effectiveVoucherStyle) {
-                                        VoucherPrintRenderer.renderPageBitmap(
-                                            vouchers = pageVouchers,
-                                            columns = effectiveColumns,
-                                            cardsPerPageLimit = effectiveLimitPerPage,
-                                            style = effectiveVoucherStyle
-                                        )
-                                    }
-                                    Image(
-                                        bitmap = pageBitmap.asImageBitmap(),
-                                        contentDescription = "معاينة صفحة الطباعة ${p + 1} كما ستُطبع",
-                                        contentScale = ContentScale.FillBounds,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(
-                                                CardPrintLayout.A4_WIDTH_PT / CardPrintLayout.A4_HEIGHT_PT
-                                            )
-                                            .border(1.dp, Color(0xFFDDE3EA))
-                                    )
-                                }
-                              }
-                            }
-                        }
-                    }
                 }
             }
         }

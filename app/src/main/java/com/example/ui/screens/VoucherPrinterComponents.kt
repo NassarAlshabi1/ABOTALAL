@@ -648,3 +648,168 @@ internal fun VoucherHtmlPreview(html: String, modifier: Modifier = Modifier) {
         modifier = modifier
     )
 }
+
+/* =========================================================================
+   VOUCHER GENERATOR GAPS — pure policy (unit-tested, no Android state)
+
+   Password mode is an explicit three-way choice: match the username, a
+   separate alphanumeric password (existing behaviour), or a separate
+   numeric-only password of 4/6/8 digits. Numeric strength is computed
+   locally here (CredentialStrength is owned elsewhere and untouched):
+   4 digits ~= 13.3 bits, 6 ~= 19.9, 8 ~= 26.6, and it feeds the same
+   total-bits assessment, so the existing weak-credential confirmation
+   applies to numeric passwords exactly as to the other modes.
+   ========================================================================= */
+
+/** How a generated voucher's password is chosen. */
+enum class VoucherPasswordMode {
+    MATCH_USERNAME,
+    SEPARATE_ALPHANUMERIC,
+    SEPARATE_NUMERIC
+}
+
+object VoucherPrinterPolicy {
+
+    /** Hard cap for the username prefix, enforced at input time. */
+    const val MAX_PREFIX_LENGTH: Int = 12
+
+    /** Selectable lengths for a numeric-only separate password. */
+    val NUMERIC_PASSWORD_LENGTHS: List<Int> = listOf(4, 6, 8)
+
+    /** Ordered step headings shown by the screen (headings only; the
+     *  underlying controls/state are not reordered). */
+    val STEP_TITLES: List<String> = listOf(
+        "الخطوة 1: الوضع والبروفايل",
+        "الخطوة 2: التوليد",
+        "الخطوة 3: التصميم",
+        "الخطوة 4: التخطيط",
+        "الخطوة 5: المعاينة",
+        "الخطوة 6: الإضافة للسيرفر",
+        "الخطوة 7: الطباعة / PDF"
+    )
+
+    /** Badge for a preview whose cards do not exist on the router yet. */
+    const val PREVIEW_ONLY_BADGE: String = "معاينة فقط — لم تُنشأ بعد"
+
+    fun previewBadge(pushedToRouter: Boolean): String =
+        if (pushedToRouter) "كروت منشأة على السيرفر" else PREVIEW_ONLY_BADGE
+
+    /**
+     * Numeric-only password from [random] (a SecureRandom in production).
+     * Leading zeros are kept: the result is always exactly [length] digits.
+     */
+    fun generateNumericPassword(
+        length: Int,
+        random: java.security.SecureRandom
+    ): String {
+        require(length in NUMERIC_PASSWORD_LENGTHS) {
+            "Numeric password length must be one of $NUMERIC_PASSWORD_LENGTHS"
+        }
+        return buildString(length) {
+            repeat(length) { append('0' + random.nextInt(10)) }
+        }
+    }
+
+    /** Entropy of a uniformly random numeric password of [length] digits. */
+    fun numericPasswordBits(length: Int): Double =
+        CredentialStrength.entropyBits(10, length)
+
+    /**
+     * Total credential strength for any password mode. The numeric mode's
+     * own bits replace the alphanumeric separate-password bits, so a
+     * 4-digit password (~13.3 bits) with sequential names stays far below
+     * the recommended floor and triggers the existing confirmation.
+     */
+    fun assess(
+        sequential: Boolean,
+        usernameLength: Int,
+        passwordMode: VoucherPasswordMode,
+        numericPasswordLength: Int
+    ): CredentialStrength.Assessment {
+        val usernameBits = if (sequential) {
+            0.0
+        } else {
+            CredentialStrength.entropyBits(
+                CredentialStrength.ALPHANUMERIC_POOL.length, usernameLength
+            )
+        }
+        val passwordBits = when (passwordMode) {
+            VoucherPasswordMode.MATCH_USERNAME -> 0.0
+            VoucherPasswordMode.SEPARATE_ALPHANUMERIC ->
+                CredentialStrength.entropyBits(
+                    CredentialStrength.ALPHANUMERIC_POOL.length,
+                    CredentialStrength.SEPARATE_PASSWORD_LENGTH
+                )
+            VoucherPasswordMode.SEPARATE_NUMERIC ->
+                numericPasswordBits(numericPasswordLength)
+        }
+        return CredentialStrength.Assessment(
+            usernameBits = usernameBits,
+            passwordBits = passwordBits,
+            totalBits = usernameBits + passwordBits,
+            sequential = sequential,
+            passwordEqualsUsername =
+                passwordMode == VoucherPasswordMode.MATCH_USERNAME,
+            coreLength = if (sequential) 0 else usernameLength
+        )
+    }
+
+    /**
+     * Weak-credential warning for the confirmation dialog, or null when
+     * strong enough. For a numeric password the warning names its own
+     * digit count and bits so the operator sees why it is weak.
+     */
+    fun weakWarningAr(
+        assessment: CredentialStrength.Assessment,
+        passwordMode: VoucherPasswordMode,
+        numericPasswordLength: Int
+    ): String? {
+        val warning = assessment.warningAr() ?: return null
+        if (passwordMode != VoucherPasswordMode.SEPARATE_NUMERIC) return warning
+        val bits = String.format(Locale.US, "%.1f", numericPasswordBits(numericPasswordLength))
+        return warning +
+            " كلمة المرور الرقمية $numericPasswordLength أرقام فقط (~$bits بت) " +
+            "قابلة للتخمين السريع إن عُرف اسم المستخدم."
+    }
+
+    /**
+     * Nominal last sequence number for display, or null when there is
+     * nothing to show (quantity 0 or a non-positive start). Computed in
+     * Long so a large start cannot wrap around. This is nominal only:
+     * generation skips names already occupied on the router, so the
+     * actual last number can exceed the displayed one.
+     */
+    fun displayedSequenceEnd(startSeqNum: Int, quantity: Int): Long? =
+        if (startSeqNum < 1 || quantity < 1) {
+            null
+        } else {
+            startSeqNum.toLong() + quantity - 1L
+        }
+
+    /** A sequential batch needs a positive start that cannot overflow Int. */
+    fun isValidSequenceStart(startSeqNum: Int, quantity: Int): Boolean =
+        displayedSequenceEnd(startSeqNum, quantity)
+            ?.let { it <= Int.MAX_VALUE } == true
+
+    /** Result of applying the prefix length cap to raw input. */
+    data class PrefixInput(val value: String, val truncated: Boolean)
+
+    /** Cap prefix input at [MAX_PREFIX_LENGTH] chars, flagging truncation. */
+    fun limitPrefixInput(raw: String): PrefixInput =
+        if (raw.length <= MAX_PREFIX_LENGTH) {
+            PrefixInput(raw, truncated = false)
+        } else {
+            PrefixInput(raw.take(MAX_PREFIX_LENGTH), truncated = true)
+        }
+
+    /**
+     * True when a saved background image exists but another template is
+     * currently selected, so the operator can re-select the saved image
+     * without reopening the picker.
+     */
+    fun canReselectSavedBackground(
+        savedBackgroundReady: Boolean,
+        designTheme: CardDesignTheme
+    ): Boolean =
+        savedBackgroundReady && designTheme != CardDesignTheme.CUSTOM_IMAGE
+}
