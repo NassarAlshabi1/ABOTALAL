@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Backup
@@ -51,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +67,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.RouterBackupFile
 import com.example.domain.operations.HealthLevel
+import com.example.domain.operations.OperationDisplayState
+import com.example.domain.operations.OperationRecord
+import com.example.domain.operations.OperationStates
+import com.example.domain.operations.SafeFailure
+import com.example.domain.operations.SyncBannerLevel
+import com.example.domain.operations.SyncBannerPolicy
 import com.example.domain.operations.SyncOutcome
+import com.example.domain.operations.SyncPlan
 import com.example.domain.operations.SyncScope
 import com.example.ui.components.designsystem.AppCard
 import com.example.ui.components.designsystem.PrimaryButton
@@ -112,9 +128,27 @@ fun OperationsCenterScreen(
     var backupsLoading by remember { mutableStateOf(false) }
     var backupsError by remember { mutableStateOf<String?>(null) }
     var pendingAction by remember { mutableStateOf<PendingMaintenance?>(null) }
+    var showSyncDialog by remember { mutableStateOf(false) }
 
-    val pendingCount = incompleteJournals.size +
-        outbox.count { it.state != "DONE" && it.state != "CANCELLED" }
+    // One operation = one row even though it lives in both the outbox and
+    // the batch journal; states come only from those existing local records.
+    val operationRecords = OperationStates.merge(
+        outbox = outbox.map {
+            OperationRecord(
+                batchId = it.batchId, outboxState = it.state,
+                attempts = it.attempts, lastError = it.lastError,
+                updatedAtEpochMs = it.updatedAt,
+            )
+        },
+        journals = incompleteJournals.map {
+            OperationRecord(
+                batchId = it.batchId, journalState = it.state,
+                updatedAtEpochMs = it.updatedAt,
+            )
+        },
+    )
+    val operationSummary = OperationStates.summarize(operationRecords)
+    val pendingCount = operationSummary.needsAttention
     val expiredCount = umUsers.count { it.isConfirmedExpired }
     val lastSyncAt = maxOf(syncState.lastSuccessAtEpochMs, viewModel.lastOperationsSyncAt())
 
@@ -124,12 +158,16 @@ fun OperationsCenterScreen(
         backupsError = null
         viewModel.fetchRouterBackups(
             onSuccess = { backups = it; backupsLoading = false },
-            onError = { backupsError = it; backupsLoading = false },
+            onError = { backupsError = SafeFailure.messageAr(it); backupsLoading = false },
         )
     }
 
     LaunchedEffect(connection?.host, connection?.port, connection?.username) {
         reloadBackups()
+    }
+
+    LaunchedEffect(syncState.running) {
+        if (syncState.running) showSyncDialog = true
     }
 
     Scaffold(
@@ -232,6 +270,21 @@ fun OperationsCenterScreen(
                             subtitle = "قراءة متسلسلة بجلسة واحدة خفيفة على راوتر ضعيف، " +
                                 "دون مزامنة سحابية ودون إعادة كتابة الدفعات المحلية",
                         )
+                        SyncStatusBanner(
+                            banner = SyncBannerPolicy.banner(
+                                connected = connection != null,
+                                outcome = syncState.outcome,
+                                currentSection = syncState.currentSection,
+                                completedSections = syncState.completedSections,
+                                totalSections = syncState.totalSections,
+                                conflicts = syncState.conflicts.size,
+                                pendingOperations = pendingCount,
+                                lastSuccessAtEpochMs = lastSyncAt,
+                                nowEpochMs = System.currentTimeMillis(),
+                            ),
+                            running = syncState.running,
+                            lastSyncText = formatOperationsTime(lastSyncAt),
+                        )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                             modifier = Modifier.fillMaxWidth(),
@@ -287,7 +340,10 @@ fun OperationsCenterScreen(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = connection != null,
+                                // One router job at a time on a weak box:
+                                // no sync while maintenance/health is busy.
+                                enabled = connection != null &&
+                                    maintenanceBusy == null && !healthBusy,
                             )
                         }
                         if (syncState.outcome != SyncOutcome.IDLE) {
@@ -311,6 +367,20 @@ fun OperationsCenterScreen(
                                 )
                             }
                         }
+                        if (syncState.outcome != SyncOutcome.IDLE) {
+                            OutlinedButton(
+                                onClick = { showSyncDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Spacing.touchTarget),
+                            ) {
+                                Text(
+                                    if (syncState.running) "عرض تقدم المزامنة"
+                                    else "عرض تفاصيل آخر مزامنة",
+                                    fontFamily = CairoFontFamily,
+                                )
+                            }
+                        }
                         syncState.results.forEach { result ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -330,7 +400,8 @@ fun OperationsCenterScreen(
                                     color = colors.textPrimary,
                                 )
                                 Text(
-                                    if (result.success) "${result.count}" else result.message,
+                                    if (result.success) "${result.count} عنصراً"
+                                    else SafeFailure.classify(result.message).labelAr,
                                     fontFamily = CairoFontFamily,
                                     color = colors.textSecondary,
                                 )
@@ -387,6 +458,114 @@ fun OperationsCenterScreen(
                 }
             }
 
+
+            item {
+                AppCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(Spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    ) {
+                        SectionHeader(
+                            title = "حالات العمليات المحلية",
+                            subtitle = "من سجلات الدفعات المعلقة الموجودة على الهاتف فقط؛ " +
+                                "لا تُخترع حالة من الخادم ولا تُعرض رسائل خطأ خام",
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            SummaryMetric("معلقة", operationSummary.pending, Modifier.weight(1f))
+                            SummaryMetric("جارية/غير مكتملة", operationSummary.running, Modifier.weight(1f))
+                            SummaryMetric("فاشلة/مراجعة", operationSummary.failed, Modifier.weight(1f))
+                            SummaryMetric("منجزة", operationSummary.done, Modifier.weight(1f))
+                        }
+                        if (operationSummary.cancelled > 0) {
+                            Text(
+                                "ملغاة: ${operationSummary.cancelled} عملية (يبقى سجلها للاستئناف اليدوي)",
+                                fontFamily = CairoFontFamily,
+                                color = colors.textSecondary,
+                            )
+                        }
+                        if (operationRecords.isEmpty()) {
+                            Text(
+                                "لا عمليات كروت محلية مسجلة حالياً.",
+                                fontFamily = CairoFontFamily,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(
+                operationRecords.take(20),
+                key = { "op:${it.batchId}" },
+            ) { record ->
+                AppCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        Icon(
+                            when (record.displayState) {
+                                OperationDisplayState.DONE -> Icons.Filled.CheckCircle
+                                OperationDisplayState.FAILED -> Icons.Filled.Error
+                                OperationDisplayState.RUNNING -> Icons.Filled.Sync
+                                else -> Icons.Filled.History
+                            },
+                            contentDescription = null,
+                            tint = when (record.displayState) {
+                                OperationDisplayState.DONE -> colors.success
+                                OperationDisplayState.FAILED -> colors.error
+                                OperationDisplayState.RUNNING -> Brand.primary
+                                else -> colors.warning
+                            },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "دفعة ${record.batchId.take(8)} • ${record.displayState.labelAr}",
+                                fontFamily = CairoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                "محاولات: ${record.attempts} • آخر تحديث: " +
+                                    formatOperationsTime(record.updatedAtEpochMs),
+                                fontFamily = CairoFontFamily,
+                                color = colors.textSecondary,
+                            )
+                            record.safeFailureAr?.let { reason ->
+                                Text(
+                                    reason,
+                                    fontFamily = CairoFontFamily,
+                                    color = colors.error,
+                                )
+                            }
+                        }
+                        StatusChip(
+                            text = record.displayState.labelAr,
+                            containerColor = when (record.displayState) {
+                                OperationDisplayState.DONE -> Brand.successContainer
+                                OperationDisplayState.FAILED -> Brand.errorContainer
+                                else -> Brand.warningContainer
+                            },
+                            contentColor = when (record.displayState) {
+                                OperationDisplayState.DONE -> Brand.onSuccessContainer
+                                OperationDisplayState.FAILED -> Brand.onErrorContainer
+                                else -> Brand.onWarningContainer
+                            },
+                        )
+                    }
+                }
+            }
+            if (operationRecords.size > 20) {
+                item {
+                    Text(
+                        "وتوجد ${operationRecords.size - 20} عملية إضافية في السجلات المحلية.",
+                        fontFamily = CairoFontFamily,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+
             item {
                 AppCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -421,7 +600,7 @@ fun OperationsCenterScreen(
                                     healthBusy = true
                                     viewModel.fetchRouterHealth(
                                         onSuccess = { healthBusy = false },
-                                        onError = { healthBusy = false; message = it },
+                                        onError = { healthBusy = false; message = SafeFailure.messageAr(it) },
                                     )
                                 }
                             },
@@ -483,38 +662,38 @@ fun OperationsCenterScreen(
                             icon = Icons.Filled.Backup,
                             title = "إنشاء نسخة إعدادات الراوتر",
                             busy = maintenanceBusy == "router-backup",
-                            enabled = maintenanceBusy == null && connection != null,
+                            enabled = maintenanceBusy == null && connection != null && !syncState.running,
                         ) {
                             maintenanceBusy = "router-backup"
                             viewModel.createRouterBackup(
                                 onSuccess = {
                                     maintenanceBusy = null
-                                    message = "أُنشئت النسخة الاحتياطية: $it"
+                                    message = "أُنشئت النسخة الاحتياطية وحُفظت على الراوتر: ${SafeFailure.safeBackupName(it)}"
                                     reloadBackups()
                                 },
-                                onError = { maintenanceBusy = null; message = it },
+                                onError = { maintenanceBusy = null; message = SafeFailure.messageAr(it) },
                             )
                         }
                         MaintenanceButton(
                             icon = Icons.Filled.Backup,
                             title = "نسخ قاعدة User Manager على الراوتر",
                             busy = maintenanceBusy == "um-backup",
-                            enabled = maintenanceBusy == null && connection != null,
+                            enabled = maintenanceBusy == null && connection != null && !syncState.running,
                         ) {
                             maintenanceBusy = "um-backup"
                             viewModel.backupUserManagerDatabase(
                                 onSuccess = {
                                     maintenanceBusy = null
-                                    message = "أُنشئت نسخة User Manager: $it"
+                                    message = "أُنشئت نسخة User Manager وحُفظت على الراوتر: ${SafeFailure.safeBackupName(it)}"
                                 },
-                                onError = { maintenanceBusy = null; message = it },
+                                onError = { maintenanceBusy = null; message = SafeFailure.messageAr(it) },
                             )
                         }
                         MaintenanceButton(
                             icon = Icons.Filled.CleaningServices,
                             title = "حذف الكروت المنتهية المؤكدة ($expiredCount)",
                             busy = maintenanceBusy == "expired",
-                            enabled = maintenanceBusy == null && connection != null && expiredCount > 0,
+                            enabled = maintenanceBusy == null && connection != null && expiredCount > 0 && !syncState.running,
                         ) {
                             pendingAction = PendingMaintenance.Expired(expiredCount)
                         }
@@ -522,7 +701,7 @@ fun OperationsCenterScreen(
                             icon = Icons.Filled.Group,
                             title = "تنظيف جلسات User Manager العالقة",
                             busy = maintenanceBusy == "sessions",
-                            enabled = maintenanceBusy == null && connection != null,
+                            enabled = maintenanceBusy == null && connection != null && !syncState.running,
                         ) {
                             pendingAction = PendingMaintenance.StaleSessions
                         }
@@ -534,6 +713,14 @@ fun OperationsCenterScreen(
                         ) {
                             pendingAction = PendingMaintenance.LocalCleanup
                         }
+
+                        Text(
+                            "حذف بنطاق تاريخ غير مفعّل: RouterOS v6 لا يمنح التطبيق تاريخ انتهاء " +
+                                "موثقاً لكل كرت، فلا يُحذف إلا المنتهي المؤكد من الراوتر بعد مزامنة حديثة. " +
+                                "تفعيل النطاق يحتاج تحققاً على راوتر حقيقي وقراراً منفصلاً.",
+                            fontFamily = CairoFontFamily,
+                            color = colors.textSecondary,
+                        )
 
                         HorizontalDivider(color = colors.divider)
                         Row(
@@ -673,6 +860,146 @@ fun OperationsCenterScreen(
         }
     }
 
+
+    if (showSyncDialog && syncState.scope != null) {
+        val plannedSections = SyncPlan.sections(syncState.scope!!)
+        AlertDialog(
+            // Hiding the dialog never cancels the sync; cancelling is the
+            // explicit button below (cooperative, after the current read).
+            onDismissRequest = { showSyncDialog = false },
+            icon = {
+                if (syncState.running) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                } else {
+                    Icon(
+                        when (syncState.outcome) {
+                            SyncOutcome.SUCCESS -> Icons.Filled.CheckCircle
+                            SyncOutcome.FAILED -> Icons.Filled.Error
+                            else -> Icons.Filled.Warning
+                        },
+                        contentDescription = null,
+                        tint = when (syncState.outcome) {
+                            SyncOutcome.SUCCESS -> colors.success
+                            SyncOutcome.FAILED -> colors.error
+                            else -> colors.warning
+                        },
+                    )
+                }
+            },
+            title = {
+                Text(
+                    if (syncState.running) "تقدم ${syncState.scope!!.labelAr}"
+                    else "نتيجة ${syncState.scope!!.labelAr}: ${syncState.outcome.labelAr}",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (syncState.running) {
+                        LinearProgressIndicator(
+                            progress = { syncState.progress },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Brand.primary,
+                        )
+                    }
+                    Text(
+                        "اكتمل ${syncState.completedSections} من ${syncState.totalSections} أقسام" +
+                            if (syncState.failedSections > 0) {
+                                " • فشل ${syncState.failedSections}"
+                            } else {
+                                ""
+                            } +
+                            if (syncState.conflicts.isNotEmpty()) {
+                                " • ${syncState.conflicts.size} تعارض للمراجعة"
+                            } else {
+                                ""
+                            },
+                        fontFamily = CairoFontFamily,
+                        color = colors.textSecondary,
+                    )
+                    plannedSections.forEach { section ->
+                        val result = syncState.results.firstOrNull { it.section == section }
+                        val isCurrent = syncState.running && syncState.currentSection == section
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            when {
+                                result?.success == true -> Icon(
+                                    Icons.Filled.CheckCircle, contentDescription = null,
+                                    tint = colors.success, modifier = Modifier.size(20.dp),
+                                )
+                                result != null -> Icon(
+                                    Icons.Filled.Error, contentDescription = null,
+                                    tint = colors.error, modifier = Modifier.size(20.dp),
+                                )
+                                isCurrent -> CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp), strokeWidth = 2.dp,
+                                )
+                                else -> Icon(
+                                    Icons.Filled.History, contentDescription = null,
+                                    tint = colors.textSecondary, modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    section.labelAr,
+                                    fontFamily = CairoFontFamily,
+                                    color = colors.textPrimary,
+                                )
+                                Text(
+                                    when {
+                                        result?.success == true -> "اكتمل: ${result.count} عنصراً"
+                                        result != null -> SafeFailure.messageAr(result.message)
+                                        isCurrent -> "جارٍ القراءة الآن بجلسة واحدة…"
+                                        syncState.running -> "بانتظار دوره بالتسلسل"
+                                        else -> "لم يُقرأ في هذه المحاولة"
+                                    },
+                                    fontFamily = CairoFontFamily,
+                                    color = if (result != null && !result.success) {
+                                        colors.error
+                                    } else {
+                                        colors.textSecondary
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (!syncState.running && syncState.messageAr.isNotBlank()) {
+                        Text(
+                            syncState.messageAr,
+                            fontFamily = CairoFontFamily,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showSyncDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                ) {
+                    Text(
+                        if (syncState.running) "إخفاء ومتابعة بالخلفية" else "إغلاق",
+                        fontFamily = CairoFontFamily,
+                    )
+                }
+            },
+            dismissButton = {
+                if (syncState.running) {
+                    TextButton(
+                        onClick = { viewModel.cancelOperationsSync() },
+                        modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                    ) {
+                        Text("إلغاء المزامنة", fontFamily = CairoFontFamily)
+                    }
+                }
+            },
+        )
+    }
+
     pendingAction?.let { action ->
         AlertDialog(
             onDismissRequest = { if (maintenanceBusy == null) pendingAction = null },
@@ -694,9 +1021,15 @@ fun OperationsCenterScreen(
                                 viewModel.cleanExpiredUserManagerUsers(
                                     onSuccess = {
                                         maintenanceBusy = null
-                                        message = "حُذف $it كرت منتهٍ مؤكد"
+                                        message = "حُذف $it كرت منتهٍ مؤكد. لم تُحذف كروت معطلة يدوياً."
                                     },
-                                    onError = { maintenanceBusy = null; message = it },
+                                    onError = { raw ->
+                                        maintenanceBusy = null
+                                        val partial = SafeFailure.partialCountHint(raw)
+                                        message = (partial?.let {
+                                            "حُذف ${it.first} من ${it.second} كرت منتهٍ مؤكد قبل التوقف. "
+                                        } ?: "") + SafeFailure.messageAr(raw)
+                                    },
                                 )
                             }
                             PendingMaintenance.StaleSessions -> {
@@ -706,22 +1039,22 @@ fun OperationsCenterScreen(
                                         maintenanceBusy = null
                                         message = "نُظّفت $it جلسة عالقة"
                                     },
-                                    onError = { maintenanceBusy = null; message = it },
+                                    onError = { maintenanceBusy = null; message = SafeFailure.messageAr(it) },
                                 )
                             }
                             PendingMaintenance.LocalCleanup -> {
                                 maintenanceBusy = "local"
                                 viewModel.runLocalMaintenanceNow {
                                     maintenanceBusy = null
-                                    message = it
+                                    message = it.ifBlank { "اكتمل التنظيف المحلي." }
                                 }
                             }
                             is PendingMaintenance.Restore -> {
                                 maintenanceBusy = "restore"
                                 viewModel.restoreRouterBackup(
                                     confirmed.fileName,
-                                    onSuccess = { maintenanceBusy = null; message = it },
-                                    onError = { maintenanceBusy = null; message = it },
+                                    onSuccess = { maintenanceBusy = null; message = "بدأت استعادة النسخة؛ سيعيد الراوتر تشغيل نفسه وينقطع الاتصال مؤقتاً." },
+                                    onError = { maintenanceBusy = null; message = SafeFailure.messageAr(it) },
                                 )
                             }
                             is PendingMaintenance.DeleteBackup -> {
@@ -733,7 +1066,7 @@ fun OperationsCenterScreen(
                                         message = "حُذفت النسخة الاحتياطية ${confirmed.fileName}"
                                         reloadBackups()
                                     },
-                                    onError = { maintenanceBusy = null; message = it },
+                                    onError = { maintenanceBusy = null; message = SafeFailure.messageAr(it) },
                                 )
                             }
                         }
@@ -784,8 +1117,9 @@ private sealed interface PendingMaintenance {
     data class Expired(val count: Int) : PendingMaintenance {
         override val titleAr = "حذف الكروت المنتهية المؤكدة"
         override val bodyAr =
-            "سيُحذف $count كرت أكّد RouterOS انتهاء باقته بعد استخدامه. " +
-                "الكروت المعطلة يدوياً لا تُحذف بهذا الإجراء. هل أنت متأكد؟"
+            "سيُحذف $count كرت أكّد RouterOS انتهاء باقته بعد استخدامه، كما ظهر في آخر مزامنة. " +
+                "الكروت المعطلة يدوياً لا تُحذف بهذا الإجراء، ولا حذف بنطاق تاريخ بلا تاريخ انتهاء موثق. " +
+                "إن شككت في حداثة البيانات فألغِ وزامن أولاً. هل أنت متأكد؟"
     }
 
     data object StaleSessions : PendingMaintenance {
@@ -880,3 +1214,92 @@ private fun MaintenanceButton(
 private fun formatOperationsTime(epochMs: Long): String =
     if (epochMs <= 0L) "لا يوجد"
     else SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(epochMs))
+
+@Composable
+private fun SyncStatusBanner(
+    banner: com.example.domain.operations.SyncBanner,
+    running: Boolean,
+    lastSyncText: String,
+) {
+    val colors = netCraftColors()
+    val (container, content) = when (banner.level) {
+        SyncBannerLevel.OK -> Brand.successContainer to Brand.onSuccessContainer
+        SyncBannerLevel.ERROR, SyncBannerLevel.OFFLINE ->
+            Brand.errorContainer to Brand.onErrorContainer
+        SyncBannerLevel.WARNING -> Brand.warningContainer to Brand.onWarningContainer
+        SyncBannerLevel.RUNNING, SyncBannerLevel.IDLE ->
+            Brand.infoContainer to Brand.onInfoContainer
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .background(container)
+            .padding(Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        if (running) {
+            PulsingDot(color = content)
+        } else {
+            Icon(
+                when (banner.level) {
+                    SyncBannerLevel.OK -> Icons.Filled.CheckCircle
+                    SyncBannerLevel.ERROR, SyncBannerLevel.OFFLINE -> Icons.Filled.Error
+                    SyncBannerLevel.WARNING -> Icons.Filled.Warning
+                    else -> Icons.Filled.Sync
+                },
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                banner.titleAr,
+                fontFamily = CairoFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = content,
+            )
+            Text(
+                banner.detailAr,
+                fontFamily = CairoFontFamily,
+                color = content,
+            )
+            Text(
+                "آخر مزامنة ناجحة: $lastSyncText" +
+                    if (banner.stale) " (قديمة؛ زامن قبل أي حذف)" else "",
+                fontFamily = CairoFontFamily,
+                color = content,
+            )
+        }
+        if (running) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.dp,
+                color = content,
+            )
+        }
+    }
+}
+
+/** Lightweight motion indicator; one small alpha animation, no polling. */
+@Composable
+private fun PulsingDot(color: Color) {
+    val transition = rememberInfiniteTransition(label = "syncPulse")
+    val alpha by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 700),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "syncPulseAlpha",
+    )
+    Box(
+        modifier = Modifier
+            .size(14.dp)
+            .clip(CircleShape)
+            .background(color.copy(alpha = alpha)),
+    )
+}

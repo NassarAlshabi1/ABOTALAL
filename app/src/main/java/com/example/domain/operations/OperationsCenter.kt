@@ -347,3 +347,477 @@ data class LocalMaintenanceResult(
             "و$prunedCredentialJournals سجل تعديل منتهٍ، و$deletedCacheFiles ملف تصدير/معاينة مؤقت. " +
             "لم تُمس العمليات المعلقة."
 }
+
+// ---------------------------------------------------------------------------
+// Safe failure reporting
+// ---------------------------------------------------------------------------
+
+/**
+ * Bounded, operator-safe failure reasons. Raw exception / RouterOS trap text
+ * is never shown: it can embed host names, user names or credentials and it
+ * is not actionable in Arabic. Every failure surface in the sync and
+ * maintenance screens maps its raw string through [SafeFailure] and shows
+ * only one of these fixed reasons plus its fixed next step.
+ */
+enum class SafeFailureReason(val labelAr: String, val actionAr: String) {
+    NOT_CONNECTED("غير متصل بالراوتر", "اتصل بالراوتر ثم أعد المحاولة"),
+    AUTH_FAILED("رفض الراوتر بيانات الدخول", "تحقق من اسم المستخدم وكلمة المرور وصلاحيات API"),
+    TIMEOUT("انتهت مهلة انتظار رد الراوتر", "الراوتر مشغول غالباً؛ انتظر قليلاً ثم أعد المحاولة مرة واحدة"),
+    UNREACHABLE("تعذّر الوصول إلى الراوتر عبر الشبكة", "تحقق من العنوان والمنفذ والشبكة المحلية"),
+    ROUTER_REJECTED("رفض الراوتر تنفيذ الطلب", "تحقق أن الخدمة مفعّلة على RouterOS v6 وأن البيانات ما زالت موجودة"),
+    PERMISSION_DENIED("صلاحيات الحساب لا تكفي لهذا الإجراء", "استخدم حساباً بصلاحية كتابة على User Manager"),
+    BUSY("عملية أخرى جارية حالياً", "انتظر انتهاء العملية الحالية ثم أعد المحاولة"),
+    STORAGE_FULL("مساحة التخزين غير كافية", "حرّر مساحة على الراوتر أو الهاتف ثم أعد المحاولة"),
+    CANCELLED("أُلغيت العملية قبل اكتمالها", "يمكنك إعادة المحاولة متى شئت"),
+    UNKNOWN("حدث خطأ غير متوقع", "أعد المحاولة مرة واحدة، وإن تكرر فافحص اتصال الراوتر وصحته"),
+}
+
+object SafeFailure {
+    /**
+     * Classifies a raw error string into a bounded reason. The raw text is
+     * only inspected for keywords; it is never returned or embedded.
+     */
+    fun classify(raw: String?): SafeFailureReason {
+        val text = raw?.lowercase().orEmpty()
+        if (text.isBlank()) return SafeFailureReason.UNKNOWN
+        return when {
+            containsAny(text, "cancel", "أُلغي", "الغيت", "ألغيت") ->
+                SafeFailureReason.CANCELLED
+            containsAny(
+                text, "غير متصل", "not connected", "no session", "session closed",
+                "connection closed", "انقطع الاتصال",
+            ) -> SafeFailureReason.NOT_CONNECTED
+            containsAny(
+                text, "invalid user name or password", "login failure",
+                "authentication", "بيانات الدخول", "كلمة المرور غير",
+            ) -> SafeFailureReason.AUTH_FAILED
+            containsAny(
+                text, "not enough permissions", "permission denied",
+                "صلاحيات", "لا تكفي",
+            ) -> SafeFailureReason.PERMISSION_DENIED
+            containsAny(
+                text, "timed out", "timeout", "مهلة", "انتهت مهلة",
+            ) -> SafeFailureReason.TIMEOUT
+            containsAny(
+                text, "no route", "unreachable", "connection refused",
+                "network is unreachable", "تعذّر الوصول", "تعذر الوصول",
+            ) -> SafeFailureReason.UNREACHABLE
+            containsAny(
+                text, "عملية كروت جارية", "عملية أخرى", "already running", "in progress",
+            ) -> SafeFailureReason.BUSY
+            containsAny(
+                text, "no space", "not enough space", "disk full",
+                "مساحة", "التخزين ممتلئ",
+            ) -> SafeFailureReason.STORAGE_FULL
+            containsAny(
+                text, "!trap", "no such item", "failure:", "رفض الراوتر",
+                "غير موجود", "already exists",
+            ) -> SafeFailureReason.ROUTER_REJECTED
+            else -> SafeFailureReason.UNKNOWN
+        }
+    }
+
+    /** Fixed Arabic sentence for a raw error; never contains the raw text. */
+    fun messageAr(raw: String?): String {
+        val reason = classify(raw)
+        return "${reason.labelAr}. ${reason.actionAr}."
+    }
+
+    /**
+     * Extracts only the two bounded counts from this app's own partial-cleanup
+     * wording ("نُظّف X من Y …") so a partial result can still be reported
+     * with numbers while the raw suffix stays hidden. Null otherwise.
+     */
+    fun partialCountHint(raw: String?): Pair<Int, Int>? {
+        val match = PARTIAL_COUNT_REGEX.find(raw.orEmpty()) ?: return null
+        val done = match.groupValues[1].toIntOrNull() ?: return null
+        val total = match.groupValues[2].toIntOrNull() ?: return null
+        if (total <= 0 || done < 0 || done > total) return null
+        return done to total
+    }
+
+    /**
+     * A backup file name returned by the router is shown only when it is a
+     * plain file name; anything else collapses to a generic label so router
+     * text cannot inject arbitrary content into the report.
+     */
+    fun safeBackupName(raw: String?): String {
+        val name = raw?.trim().orEmpty()
+        return if (BACKUP_NAME_REGEX.matches(name)) name else "نسخة محفوظة على الراوتر"
+    }
+
+    private fun containsAny(text: String, vararg needles: String): Boolean =
+        needles.any { text.contains(it) }
+
+    private val PARTIAL_COUNT_REGEX = Regex("""نُظّف\s+(\d{1,7})\s+من\s+(\d{1,7})""")
+    private val BACKUP_NAME_REGEX = Regex("""[A-Za-z0-9][A-Za-z0-9._-]{0,79}""")
+}
+
+// ---------------------------------------------------------------------------
+// Operation states from existing local records (outbox + batch journals)
+// ---------------------------------------------------------------------------
+
+enum class OperationDisplayState(val labelAr: String) {
+    PENDING("معلقة"),
+    RUNNING("جارية/غير مكتملة"),
+    FAILED("فاشلة/تحتاج مراجعة"),
+    DONE("منجزة"),
+    CANCELLED("ملغاة"),
+}
+
+/** One local card operation merged from its outbox row and/or journal. */
+data class OperationRecord(
+    val batchId: String,
+    val outboxState: String? = null,
+    val journalState: String? = null,
+    val attempts: Int = 0,
+    val lastError: String = "",
+    val updatedAtEpochMs: Long = 0L,
+) {
+    val displayState: OperationDisplayState
+        get() = OperationStates.displayState(outboxState, journalState)
+
+    /** Bounded reason for a failed operation; raw lastError is never shown. */
+    val safeFailureAr: String?
+        get() = if (displayState == OperationDisplayState.FAILED && lastError.isNotBlank()) {
+            SafeFailure.messageAr(lastError)
+        } else {
+            null
+        }
+}
+
+data class OperationStateSummary(
+    val pending: Int = 0,
+    val running: Int = 0,
+    val failed: Int = 0,
+    val done: Int = 0,
+    val cancelled: Int = 0,
+) {
+    val total: Int get() = pending + running + failed + done + cancelled
+    val needsAttention: Int get() = pending + running + failed
+}
+
+object OperationStates {
+    /**
+     * Precedence is deliberate and conservative: a recorded failure always
+     * surfaces for review even if a journal also exists; completion requires
+     * an explicit DONE/COMPLETED marker; an outbox row waiting for a session
+     * is pending (never "running" — background work does not authenticate);
+     * a lone in-progress journal is an interrupted run; an unknown state is
+     * treated as needing review rather than silently healthy.
+     */
+    fun displayState(outboxState: String?, journalState: String?): OperationDisplayState =
+        when {
+            outboxState == "FAILED_NEEDS_USER" -> OperationDisplayState.FAILED
+            outboxState == "DONE" || journalState == "COMPLETED" ->
+                OperationDisplayState.DONE
+            outboxState == "CANCELLED" -> OperationDisplayState.CANCELLED
+            outboxState == "PENDING" || outboxState == "WAITING_SESSION" ->
+                OperationDisplayState.PENDING
+            journalState == "IN_PROGRESS" -> OperationDisplayState.RUNNING
+            outboxState != null || journalState != null -> OperationDisplayState.FAILED
+            else -> OperationDisplayState.PENDING
+        }
+
+    /**
+     * Merges outbox rows and journals by batchId so one operation is counted
+     * exactly once even though it is stored in both tables.
+     */
+    fun merge(
+        outbox: List<OperationRecord>,
+        journals: List<OperationRecord>,
+    ): List<OperationRecord> {
+        val byBatch = LinkedHashMap<String, OperationRecord>()
+        for (row in outbox) byBatch[row.batchId] = row
+        for (journal in journals) {
+            val existing = byBatch[journal.batchId]
+            byBatch[journal.batchId] = if (existing == null) {
+                journal
+            } else {
+                existing.copy(
+                    journalState = journal.journalState,
+                    updatedAtEpochMs = maxOf(existing.updatedAtEpochMs, journal.updatedAtEpochMs),
+                )
+            }
+        }
+        return byBatch.values.sortedByDescending { it.updatedAtEpochMs }
+    }
+
+    fun summarize(records: List<OperationRecord>): OperationStateSummary {
+        var pending = 0
+        var running = 0
+        var failed = 0
+        var done = 0
+        var cancelled = 0
+        for (record in records) {
+            when (record.displayState) {
+                OperationDisplayState.PENDING -> pending++
+                OperationDisplayState.RUNNING -> running++
+                OperationDisplayState.FAILED -> failed++
+                OperationDisplayState.DONE -> done++
+                OperationDisplayState.CANCELLED -> cancelled++
+            }
+        }
+        return OperationStateSummary(pending, running, failed, done, cancelled)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sync status banner
+// ---------------------------------------------------------------------------
+
+enum class SyncBannerLevel { OFFLINE, RUNNING, OK, WARNING, ERROR, IDLE }
+
+data class SyncBanner(
+    val level: SyncBannerLevel,
+    val titleAr: String,
+    val detailAr: String,
+    val stale: Boolean,
+)
+
+object SyncBannerPolicy {
+    /** A successful sync older than this is flagged stale, not hidden. */
+    const val STALE_AFTER_MS = 24L * 60L * 60L * 1000L
+
+    fun banner(
+        connected: Boolean,
+        outcome: SyncOutcome,
+        currentSection: SyncSection?,
+        completedSections: Int,
+        totalSections: Int,
+        conflicts: Int,
+        pendingOperations: Int,
+        lastSuccessAtEpochMs: Long,
+        nowEpochMs: Long,
+    ): SyncBanner {
+        val stale = lastSuccessAtEpochMs <= 0L ||
+            nowEpochMs - lastSuccessAtEpochMs > STALE_AFTER_MS
+        if (!connected && outcome != SyncOutcome.RUNNING) {
+            return SyncBanner(
+                SyncBannerLevel.OFFLINE,
+                "غير متصل بالراوتر",
+                if (lastSuccessAtEpochMs > 0L) {
+                    "البيانات المعروضة من آخر مزامنة ناجحة محفوظة محلياً"
+                } else {
+                    "لا مزامنة ناجحة محفوظة لهذا الراوتر بعد"
+                },
+                stale,
+            )
+        }
+        return when (outcome) {
+            SyncOutcome.RUNNING -> SyncBanner(
+                SyncBannerLevel.RUNNING,
+                "المزامنة جارية الآن",
+                (currentSection?.let { "جارٍ قراءة ${it.labelAr}" }
+                    ?: "جارٍ التحضير") +
+                    " • اكتمل $completedSections من $totalSections أقسام",
+                stale = false,
+            )
+            SyncOutcome.SUCCESS -> SyncBanner(
+                if (conflicts > 0 || pendingOperations > 0) {
+                    SyncBannerLevel.WARNING
+                } else {
+                    SyncBannerLevel.OK
+                },
+                "آخر مزامنة اكتملت بنجاح",
+                buildString {
+                    append("اكتمل $completedSections من $totalSections أقسام")
+                    if (conflicts > 0) append(" • $conflicts تعارض للمراجعة")
+                    if (pendingOperations > 0) append(" • $pendingOperations عملية معلقة")
+                    if (stale) append(" • مرّ أكثر من يوم على آخر نجاح")
+                },
+                stale,
+            )
+            SyncOutcome.PARTIAL -> SyncBanner(
+                SyncBannerLevel.WARNING,
+                "آخر مزامنة اكتملت جزئياً فقط",
+                "نجح $completedSections من $totalSections أقسام؛ لا تُعدّ البيانات مكتملة",
+                stale,
+            )
+            SyncOutcome.FAILED -> SyncBanner(
+                SyncBannerLevel.ERROR,
+                "فشلت آخر مزامنة",
+                "بقيت البيانات السابقة كما هي؛ أعد المحاولة بعد فحص الاتصال",
+                stale,
+            )
+            SyncOutcome.CANCELLED -> SyncBanner(
+                SyncBannerLevel.WARNING,
+                "أُلغيت آخر مزامنة",
+                "اكتمل $completedSections من $totalSections أقسام قبل الإلغاء",
+                stale,
+            )
+            SyncOutcome.IDLE -> SyncBanner(
+                SyncBannerLevel.IDLE,
+                if (lastSuccessAtEpochMs > 0L) "لم تبدأ مزامنة في هذه الجلسة" else "لم تُزامن بعد",
+                if (stale && lastSuccessAtEpochMs > 0L) {
+                    "آخر مزامنة ناجحة أقدم من يوم؛ يُنصح بالمزامنة قبل أي حذف"
+                } else if (lastSuccessAtEpochMs <= 0L) {
+                    "زامن أولاً قبل الاعتماد على أعداد الكروت المنتهية"
+                } else {
+                    "البيانات المحلية حديثة نسبياً"
+                },
+                stale,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Expired-card maintenance wizard policy + report
+// ---------------------------------------------------------------------------
+
+enum class MaintenanceStepState { PENDING, RUNNING, DONE, FAILED }
+
+enum class MaintenanceStepId(
+    val requiresConnection: Boolean,
+    val destructive: Boolean,
+) {
+    // Archiving is local work, but it is keyed to the connected router's
+    // identity in the repository, so it still needs a live connection.
+    ARCHIVE_LOCAL(requiresConnection = true, destructive = false),
+    DISABLE_HOTSPOT(requiresConnection = true, destructive = false),
+    BACKUP_UM(requiresConnection = true, destructive = false),
+    DELETE_EXPIRED(requiresConnection = true, destructive = true),
+    PURGE_SESSIONS(requiresConnection = true, destructive = true),
+    REBUILD_DATABASE(requiresConnection = true, destructive = false),
+    REBUILD_LOG(requiresConnection = true, destructive = false),
+    RESTORE_HOTSPOT(requiresConnection = true, destructive = false),
+    REBOOT(requiresConnection = true, destructive = true),
+    ;
+
+    /** Every step is confirmed explicitly; destructive ones doubly so in UI. */
+    val requiresConfirmation: Boolean get() = true
+}
+
+sealed interface MaintenanceGate {
+    data object Allowed : MaintenanceGate
+    data class Blocked(val reasonAr: String) : MaintenanceGate
+}
+
+object MaintenanceWizardPolicy {
+    val steps: List<MaintenanceStepId> = MaintenanceStepId.entries
+
+    /**
+     * Sequential, busy-safe gating. Rules that protect a weak RouterOS v6
+     * box and the operator's data:
+     * - one step at a time, strictly in order (a failed step is retried, not
+     *   skipped), except hotspot recovery after a failure;
+     * - every step needs a live connection (archiving is keyed to the router identity);
+     * - expired-card deletion needs a completed backup step in this run and
+     *   at least one router-confirmed expired card — never delete blind;
+     * - reboot is blocked while hotspot servers the wizard disabled have not
+     *   been restored/verified first.
+     */
+    fun gate(
+        step: MaintenanceStepId,
+        states: List<MaintenanceStepState>,
+        busy: Boolean,
+        connected: Boolean,
+        expiredConfirmedCount: Int,
+        disabledHotspotCount: Int,
+    ): MaintenanceGate {
+        if (busy) return MaintenanceGate.Blocked("خطوة أخرى جارية؛ انتظر انتهاءها")
+        if (step.requiresConnection && !connected) {
+            return MaintenanceGate.Blocked("غير متصل بالراوتر؛ هذه الخطوة تحتاج اتصالاً حياً")
+        }
+        val index = step.ordinal
+        // Hotspot recovery is always allowed while servers the wizard
+        // disabled are still down: the operator must never be trapped in
+        // order-gating with the service off (failure, zero expired, exit).
+        val isRecovery = step == MaintenanceStepId.RESTORE_HOTSPOT &&
+            disabledHotspotCount > 0 &&
+            states.getOrNull(index) != MaintenanceStepState.DONE
+        if (!isRecovery) {
+            val firstUnfinished = states.indexOfFirst { it != MaintenanceStepState.DONE }
+            if (firstUnfinished != -1 && index != firstUnfinished) {
+                return MaintenanceGate.Blocked("نفّذ الخطوات بالترتيب؛ الخطوة الحالية هي ${firstUnfinished + 1}")
+            }
+            if (states.getOrNull(index) == MaintenanceStepState.DONE) {
+                return MaintenanceGate.Blocked("هذه الخطوة منجزة في هذه الجلسة")
+            }
+        }
+        when (step) {
+            MaintenanceStepId.DELETE_EXPIRED -> {
+                if (states.getOrNull(MaintenanceStepId.BACKUP_UM.ordinal) !=
+                    MaintenanceStepState.DONE
+                ) {
+                    return MaintenanceGate.Blocked("لا حذف قبل إتمام خطوة النسخة الاحتياطية")
+                }
+                if (expiredConfirmedCount <= 0) {
+                    return MaintenanceGate.Blocked(
+                        "لا كروت منتهية مؤكدة من الراوتر حالياً؛ زامن أولاً وتحقق",
+                    )
+                }
+            }
+            MaintenanceStepId.REBOOT -> {
+                if (disabledHotspotCount > 0 &&
+                    states.getOrNull(MaintenanceStepId.RESTORE_HOTSPOT.ordinal) !=
+                    MaintenanceStepState.DONE
+                ) {
+                    return MaintenanceGate.Blocked(
+                        "أعد تفعيل خوادم Hotspot التي عطّلها المعالج وتحقق منها قبل إعادة التشغيل",
+                    )
+                }
+            }
+            else -> Unit
+        }
+        return MaintenanceGate.Allowed
+    }
+}
+
+/**
+ * Date-range deletion guard. RouterOS v6 UM rows read by this app carry no
+ * verified expiry timestamp (expiry is the actual-profile signal), so a card
+ * may enter a date-range delete set only when BOTH hold: expiry is
+ * router-confirmed AND a verified timestamp falls inside the range. With
+ * today's data the eligible set is therefore always empty — by design, not
+ * by omission — until a timestamp source is verified on a real router.
+ */
+data class ExpiredCardCandidate(
+    val username: String,
+    val confirmedExpired: Boolean,
+    val verifiedExpiryEpochMs: Long? = null,
+)
+
+object ExpiredDeleteScope {
+    fun dateRangeEligible(
+        candidates: List<ExpiredCardCandidate>,
+        fromEpochMs: Long,
+        toEpochMs: Long,
+    ): List<ExpiredCardCandidate> {
+        if (fromEpochMs > toEpochMs) return emptyList()
+        return candidates.filter { candidate ->
+            val at = candidate.verifiedExpiryEpochMs
+            candidate.confirmedExpired && at != null && at in fromEpochMs..toEpochMs
+        }
+    }
+}
+
+/** Counted result report for one maintenance run; numbers only, no raw text. */
+data class MaintenanceReport(
+    val archivedLocally: Int? = null,
+    val hotspotDisabled: Int? = null,
+    val backupName: String? = null,
+    val expiredDeleted: Int? = null,
+    val sessionsPurged: Int? = null,
+    val recordsRefreshed: Int? = null,
+    val hotspotRestored: Int? = null,
+    val rebootRequested: Boolean = false,
+    val stepsDone: Int = 0,
+    val stepsFailed: Int = 0,
+    val stepsTotal: Int = MaintenanceStepId.entries.size,
+) {
+    val linesAr: List<String>
+        get() = buildList {
+            add("خطوات منجزة: $stepsDone من $stepsTotal" +
+                if (stepsFailed > 0) " • فاشلة: $stepsFailed" else "")
+            archivedLocally?.let { add("رُحّل محلياً إلى الحسابات: $it كرت منتهٍ") }
+            hotspotDisabled?.let { add("عُطّلت خوادم Hotspot مؤقتاً: $it") }
+            backupName?.let { add("النسخة الاحتياطية المحفوظة: ${SafeFailure.safeBackupName(it)}") }
+            expiredDeleted?.let { add("حُذفت كروت منتهية مؤكدة: $it") }
+            sessionsPurged?.let { add("نُظّفت جلسات/سجلات User Manager: $it") }
+            recordsRefreshed?.let { add("حُدّثت سجلات جلسات محلية: $it") }
+            hotspotRestored?.let { add("أُعيد تفعيل خوادم Hotspot: $it") }
+            if (rebootRequested) add("طُلبت إعادة تشغيل الراوتر بعد التحقق من Hotspot")
+        }
+}
