@@ -56,6 +56,8 @@ import com.example.domain.cards.ParallelBatchProgress
 import com.example.domain.cards.ParallelCard
 import com.example.domain.cards.ParallelCardStatus
 import com.example.domain.cards.ParallelVoucherEngine
+import com.example.domain.cards.CardOutboxState
+import com.example.data.outbox.CardOutboxScheduler
 
 
 class MikroTikRepository(
@@ -63,7 +65,8 @@ class MikroTikRepository(
     private val activityLogDao: ActivityLogDao,
     private val cacheDao: com.example.data.local.CacheDao,
     private val batchJournalDao: BatchJournalDao? = null,
-    private val generatedBatchDao: GeneratedBatchDao? = null
+    private val generatedBatchDao: GeneratedBatchDao? = null,
+    private val cardOutboxDao: CardOutboxDao? = null
 ) {
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -251,6 +254,13 @@ class MikroTikRepository(
 
     @Volatile
     private var batchJob: Job? = null
+
+    /** Outbox operation of the running/last batch; user disconnect cancels it. */
+    @Volatile
+    private var activeOutboxOperationId: String? = null
+
+    @Volatile
+    private var outboxCancelledByUser = false
 
     private val _batchProgress = MutableStateFlow<ParallelBatchProgress?>(null)
 
@@ -475,6 +485,7 @@ class MikroTikRepository(
      *  attempt must not overwrite a newer session's version globals. The
      *  caller stores it only when it publishes its session. */
     private fun detectRouterOsVersion(api: MikroTikNativeApi, connection: RouterConnection): String {
+        outboxCancelledByUser = false
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
         try {
@@ -1645,6 +1656,22 @@ class MikroTikRepository(
         // A running batch belongs to this session: cancelling it aborts
         // every pool socket; its journal stays IN_PROGRESS for resume and
         // its callback is dropped by the invalidated generation.
+        outboxCancelledByUser = true
+        activeOutboxOperationId?.let { operationId ->
+            runCatching { CardOutboxScheduler.cancel(context, operationId) }
+            repositoryScope.launch {
+                runCatching {
+                    val op = cardOutboxDao?.byOperationId(operationId)
+                    if (op != null && op.state != CardOutboxState.DONE.name) {
+                        cardOutboxDao?.updateState(
+                            operationId, CardOutboxState.CANCELLED.name, op.attempts,
+                            "ألغيتَ الاتصال؛ تبقى الدفعة قابلة للاستئناف اليدوي دون تكرار",
+                            System.currentTimeMillis()
+                        )
+                    }
+                }
+            }
+        }
         cancelCardBatch()
         stopRealtimeTicker()
         rejectPendingTlsTrust()
@@ -3024,7 +3051,10 @@ class MikroTikRepository(
             val journalIntervalMs = if (cards.size > 1000) 1000L else 250L
             val journalCreatedAt = resumeJournal?.createdAt ?: System.currentTimeMillis()
 
-            suspend fun persistJournal(state: String, force: Boolean = false): Boolean {
+            suspend fun persistJournal(
+                state: String, force: Boolean = false,
+                enqueueOutbox: Boolean = false
+            ): Boolean {
                 val dao = batchJournalDao ?: return false
                 val now = System.currentTimeMillis()
                 if (!force && now - lastJournalWriteMs.get() < journalIntervalMs) return true
@@ -3036,21 +3066,72 @@ class MikroTikRepository(
                         return@withLock true
                     }
                     val snapshot = synchronized(journalLock) { journalCards.toList() }
+                    val journalEntity = BatchJournalEntity(
+                        batchId = batchName,
+                        routerKey = RouterIdentity.of(connection),
+                        routerHost = connection.host,
+                        profileName = resumeJournal?.profileName
+                            ?: cards.firstOrNull()?.profile ?: "",
+                        mode = mode.name,
+                        state = state,
+                        createdAt = journalCreatedAt,
+                        updatedAt = System.currentTimeMillis(),
+                        cardsJson = encodeJournalCards(snapshot)
+                    )
                     val ok = runCatching {
-                        dao.upsert(
-                            BatchJournalEntity(
-                                batchId = batchName,
-                                routerKey = RouterIdentity.of(connection),
-                                routerHost = connection.host,
-                                profileName = resumeJournal?.profileName
-                                    ?: cards.firstOrNull()?.profile ?: "",
-                                mode = mode.name,
-                                state = state,
-                                createdAt = journalCreatedAt,
-                                updatedAt = System.currentTimeMillis(),
-                                cardsJson = encodeJournalCards(snapshot)
+                        val outboxDao = cardOutboxDao
+                        if (outboxDao == null) {
+                            dao.upsert(journalEntity)
+                        } else {
+                            // Outbox pattern: journal + pending-operation row
+                            // in ONE Room transaction. The operationId is
+                            // minted once per batch and reused across every
+                            // retry/resume (local idempotency key); no router
+                            // or card credential is stored in the outbox.
+                            val existing = outboxDao.byBatchId(batchName)
+                            val operationId = existing?.operationId
+                                ?: UUID.randomUUID().toString()
+                            activeOutboxOperationId = operationId
+                            val outboxState = when {
+                                outboxCancelledByUser &&
+                                    state == "IN_PROGRESS" -> CardOutboxState.CANCELLED
+                                state == "COMPLETED" -> CardOutboxState.DONE
+                                state == "PARTIAL" -> CardOutboxState.FAILED_NEEDS_USER
+                                else -> CardOutboxState.PENDING
+                            }
+                            outboxDao.upsertJournalAndOutbox(
+                                journalEntity,
+                                CardOutboxEntity(
+                                    operationId = operationId,
+                                    batchId = batchName,
+                                    routerKey = RouterIdentity.of(connection),
+                                    state = outboxState.name,
+                                    attempts = existing?.attempts ?: 0,
+                                    lastError = when (outboxState) {
+                                        CardOutboxState.PENDING ->
+                                            "بانتظار إكمال الدفعة على الراوتر نفسه دون تكرار"
+                                        CardOutboxState.FAILED_NEEDS_USER ->
+                                            "انتهت الدفعة جزئياً؛ راجع الكروت الفاشلة يدوياً"
+                                        CardOutboxState.CANCELLED ->
+                                            "ألغيتَ الاتصال؛ الاستئناف اليدوي متاح دون تكرار"
+                                        else -> ""
+                                    },
+                                    createdAt = existing?.createdAt
+                                        ?: System.currentTimeMillis(),
+                                    updatedAt = System.currentTimeMillis()
+                                )
                             )
-                        )
+                            // Wake-up worker only once the batch is no longer
+                            // running in-process: cancelled/incomplete batches
+                            // get a KEEP unique worker; completed ones don't.
+                            if (enqueueOutbox && state == "IN_PROGRESS" &&
+                                !outboxCancelledByUser
+                            ) {
+                                runCatching {
+                                    CardOutboxScheduler.enqueue(context, operationId)
+                                }
+                            }
+                        }
                     }.isSuccess
                     if (ok) lastJournalWriteMs.set(System.currentTimeMillis())
                     else journalWriteFailed.set(true)
@@ -3245,7 +3326,7 @@ class MikroTikRepository(
                         result.cancelled -> "IN_PROGRESS"
                         else -> "PARTIAL"
                     }
-                    val journalOk = persistJournal(finalState, force = true)
+                    val journalOk = persistJournal(finalState, force = true, enqueueOutbox = true)
                     if (sessionGuard.isActive(generation)) {
                         reflectBatchInState(mode, cards, journalCards, connection)
                     }
@@ -3303,7 +3384,7 @@ class MikroTikRepository(
                 // written — must stay IN_PROGRESS for resume. The engine
                 // itself returns cancelled results instead of throwing.
                 withContext(NonCancellable) {
-                    persistJournal("IN_PROGRESS", force = true)
+                    persistJournal("IN_PROGRESS", force = true, enqueueOutbox = true)
                     recordTelemetry(OperationTelemetry.Outcome.FAILURE, 0)
                     deliverIfCurrent(generation) {
                         onError(

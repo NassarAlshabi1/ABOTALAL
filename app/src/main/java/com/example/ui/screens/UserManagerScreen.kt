@@ -138,6 +138,7 @@ fun UserManagerScreen(
     val legacyBatchHistory by viewModel.legacyBatchHistory.collectAsState()
     val legacyReconciliationCount by viewModel.legacyReconciliationCount.collectAsState()
     val incompleteJournals by viewModel.incompleteBatchJournals.collectAsState()
+    val cardOutbox by viewModel.cardOutbox.collectAsState()
 
     // toCards() throws on unreadable stored cards instead of returning an
     // empty list. A current-router batch that fails to parse is EXCLUDED
@@ -487,6 +488,9 @@ fun UserManagerScreen(
                                         return@forEach
                                     }
                                     val linked = cards.count { it.printable }
+                                    val outboxOp = cardOutbox.firstOrNull {
+                                        it.batchId == journal.batchId
+                                    }
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
                                             "${journal.batchId} — باقة ${journal.profileName}: " +
@@ -494,6 +498,28 @@ fun UserManagerScreen(
                                             fontFamily = CairoFontFamily, fontSize = 12.sp,
                                             color = Color(0xFF7C2D12)
                                         )
+                                        if (outboxOp != null) {
+                                            Text(
+                                                "حالة الإكمال التلقائي: " + when (outboxOp.state) {
+                                                    "WAITING_SESSION" ->
+                                                        "بانتظار اتصالك بالراوتر نفسه " +
+                                                            "(محاولات ${outboxOp.attempts})"
+                                                    "PENDING" ->
+                                                        "معلقة وستُستأنف عند الاتصال " +
+                                                            "بالراوتر نفسه (محاولات ${outboxOp.attempts})"
+                                                    "FAILED_NEEDS_USER" ->
+                                                        "تحتاج استئنافاً يدوياً منك"
+                                                    "CANCELLED" -> "أُلغي الإكمال التلقائي بقطع الاتصال"
+                                                    else -> outboxOp.state
+                                                } + if (outboxOp.lastError.isNotBlank()) {
+                                                    " — ${outboxOp.lastError}"
+                                                } else {
+                                                    ""
+                                                },
+                                                fontFamily = CairoFontFamily, fontSize = 11.sp,
+                                                color = Color(0xFF7C2D12)
+                                            )
+                                        }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Button(
                                                 onClick = {

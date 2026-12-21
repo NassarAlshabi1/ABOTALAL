@@ -9,7 +9,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.BatchJournalEntity
+import com.example.data.local.CardOutboxEntity
+import com.example.data.outbox.CardOutboxScheduler
+import com.example.domain.cards.CardOutboxPolicy
+import com.example.domain.cards.CardOutboxState
 import com.example.data.local.GeneratedBatchEntity
+import com.example.data.local.fromCards
 import com.example.data.local.MaintenanceStateEntity
 import com.example.data.local.RouterConnection
 import com.example.data.local.RouterIdentity
@@ -47,7 +52,8 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     
     val repository = MikroTikRepository(
         application, logDao, database.cacheDao(),
-        database.batchJournalDao(), database.generatedBatchDao()
+        database.batchJournalDao(), database.generatedBatchDao(),
+        database.cardOutboxDao()
     )
 
     private val uiPreferences =
@@ -170,7 +176,101 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun dismissBatchJournal(batchId: String) {
-        viewModelScope.launch { database.batchJournalDao().deleteById(batchId) }
+        viewModelScope.launch {
+            database.batchJournalDao().deleteById(batchId)
+            database.cardOutboxDao().deleteByBatchId(batchId)
+        }
+    }
+
+    /** Pending card-batch operations (outbox over the journal), for UI state. */
+    val cardOutbox: StateFlow<List<CardOutboxEntity>> =
+        database.cardOutboxDao().all()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val outboxResumeAttempted = mutableSetOf<String>()
+
+    init {
+        // Relaunch after a kill mid-batch: re-arm KEEP wake-ups for pending
+        // operations (deduped by unique work name), then auto-resume below
+        // fires when the user connects to the same router.
+        viewModelScope.launch {
+            database.cardOutboxDao().pending().collect { pending ->
+                pending.forEach { op ->
+                    CardOutboxScheduler.enqueue(getApplication(), op.operationId)
+                }
+            }
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                repository.currentConnection, database.cardOutboxDao().pending()
+            ) { connection, pending -> connection to pending }
+                .collect { (connection, pending) ->
+                    if (connection == null || repository.isCardBatchInFlight()) {
+                        return@collect
+                    }
+                    val routerKey = runCatching { RouterIdentity.of(connection) }
+                        .getOrNull() ?: return@collect
+                    val op = pending.firstOrNull {
+                        CardOutboxPolicy.canResumeOn(it.routerKey, routerKey) &&
+                            CardOutboxPolicy.shouldRetry(it.attempts) &&
+                            it.operationId !in outboxResumeAttempted
+                    } ?: return@collect
+                    // One auto-resume attempt per operation per app session;
+                    // the resume path re-reads the router before creating,
+                    // so a card whose reply was lost is adopted, not doubled.
+                    outboxResumeAttempted += op.operationId
+                    val attempts = op.attempts + 1
+                    database.cardOutboxDao().updateState(
+                        op.operationId, CardOutboxState.PENDING.name, attempts,
+                        "جارٍ استئناف الدفعة تلقائياً بعد الاتصال بالراوتر نفسه",
+                        System.currentTimeMillis()
+                    )
+                    repository.resumeBatchJournal(
+                        batchId = op.batchId,
+                        onSuccess = { printable ->
+                            if (printable.isNotEmpty()) {
+                                val journalProfile = printable.first().profile
+                                saveGeneratedBatch(
+                                    GeneratedBatchEntity.fromCards(
+                                        batchId = op.batchId,
+                                        routerKey = routerKey,
+                                        date = java.text.SimpleDateFormat(
+                                            "yyyy/MM/dd HH:mm", java.util.Locale.US
+                                        ).format(java.util.Date()),
+                                        profileName = journalProfile,
+                                        pricePerCard = userManagerProfiles.value
+                                            .firstOrNull { it.name == journalProfile }
+                                            ?.price ?: 0,
+                                        prefix = "RESUME",
+                                        routerHost = connection.host,
+                                        cards = printable
+                                    )
+                                )
+                            }
+                            AppFeedback.success(
+                                "اكتملت دفعة الكروت المعلقة تلقائياً: " +
+                                    "${printable.size} كرت جاهز للطباعة دون تكرار"
+                            )
+                        },
+                        onError = { err, _ ->
+                            viewModelScope.launch {
+                                val exhausted =
+                                    !CardOutboxPolicy.shouldRetry(attempts)
+                                database.cardOutboxDao().updateState(
+                                    op.operationId,
+                                    if (exhausted) {
+                                        CardOutboxState.FAILED_NEEDS_USER.name
+                                    } else {
+                                        CardOutboxState.WAITING_SESSION.name
+                                    },
+                                    attempts, err, System.currentTimeMillis()
+                                )
+                            }
+                        },
+                        sessionCount = _parallelVoucherSessions.value
+                    )
+                }
+        }
     }
 
     /** Write-ahead journal helpers for the voucher-printer creation path. */
