@@ -189,6 +189,8 @@ fun UserManagerCardsScreen(
     // Pull-to-refresh: re-syncs data from the router.
     var isPullRefreshing by remember { mutableStateOf(false) }
 
+    val bulkProgress by viewModel.repository.credentialChangeProgress
+        .collectAsStateWithLifecycle()
     val rawUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
     val profiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
     val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
@@ -450,6 +452,45 @@ fun UserManagerCardsScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Journaled bulk operation progress + cooperative cancel:
+                // the running item settles, the rest stay NOT_ATTEMPTED in
+                // the encrypted journal and resumable from User Manager.
+                bulkProgress?.let { progress ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFFF7ED),
+                        border = BorderStroke(1.dp, Color(0xFFFED7AA)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                "${progress.kindLabelAr}: عولج ${progress.done} من ${progress.total} كرتاً (${progress.operationId})",
+                                fontFamily = CairoFontFamily, fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold, color = Color(0xFF9A3412)
+                            )
+                            LinearProgressIndicator(
+                                progress = {
+                                    if (progress.total == 0) 0f
+                                    else progress.done.toFloat() / progress.total
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            TextButton(
+                                onClick = {
+                                    viewModel.repository.cancelCredentialChange()
+                                }
+                            ) {
+                                Text(
+                                    "إيقاف بعد الكرت الحالي (تبقى قابلة للاستئناف)",
+                                    fontFamily = CairoFontFamily, fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
                 // -------------------------------------------------------------
                 // 1. Top Scope / Source Dropdown Selector (كما في لقطة الشاشة)
                 // -------------------------------------------------------------
@@ -819,7 +860,7 @@ fun UserManagerCardsScreen(
                                                 selectedUsernames.value = emptySet()
                                             },
                                             onError = { message ->
-                                                AppFeedback.info(message, long = true)
+                                                AppFeedback.error(message, long = true)
                                             }
                                         )
                                     }
@@ -843,6 +884,54 @@ fun UserManagerCardsScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0F766E)
+                                )
+                            }
+                        }
+
+                        // تعطيل (Disable) — journaled bulk, like activate
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFDE68A),
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    val selected = selectedUsernames.value
+                                    if (selected.isEmpty()) {
+                                        AppFeedback.info("يرجى تحديد كرت واحد على الأقل للتعطيل")
+                                    } else {
+                                        viewModel.bulkToggleUserManagerUsers(
+                                            selected.toList(),
+                                            active = false,
+                                            onSuccess = { count ->
+                                                AppFeedback.success("تم تعطيل $count كرت بنجاح")
+                                                selectedUsernames.value = emptySet()
+                                            },
+                                            onError = { message ->
+                                                AppFeedback.error(message, long = true)
+                                            }
+                                        )
+                                    }
+                                }
+                                .testTag("cards_disable_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Block,
+                                    contentDescription = "تعطيل",
+                                    tint = Color(0xFF92400E),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "تعطيل",
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF92400E)
                                 )
                             }
                         }
@@ -1644,7 +1733,7 @@ fun UserManagerCardsScreen(
                                     AppFeedback.success("تم حذف $deletedCount كرت بنجاح")
                                     selectedUsernames.value = emptySet()
                                 },
-                                onError = { AppFeedback.error("فشل الحذف الجماعي") }
+                                onError = { message -> AppFeedback.error(message, long = true) }
                             )
                         }
                         showDeleteConfirmDialog = false

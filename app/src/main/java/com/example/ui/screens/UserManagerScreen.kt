@@ -523,7 +523,7 @@ fun UserManagerScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    "عمليات تغيير اعتماد دفعة",
+                                    "عمليات جماعية مسجلة (اعتماد/حذف/تفعيل/تعطيل)",
                                     fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp, color = Color(0xFF9A3412)
                                 )
@@ -562,10 +562,12 @@ fun UserManagerScreen(
                                             return@forEach
                                         }
                                     val applied = items.count { it.status == "APPLIED" }
-                                    val kindLabel = if (journal.kind == "RENAME") {
-                                        "حواف أسماء"
-                                    } else {
-                                        "تغيير كلمات مرور"
+                                    val kindLabel = when (journal.kind) {
+                                        "RENAME" -> "حواف أسماء"
+                                        "DELETE" -> "حذف جماعي"
+                                        "ENABLE" -> "تفعيل جماعي"
+                                        "DISABLE" -> "تعطيل جماعي"
+                                        else -> "تغيير كلمات مرور"
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
@@ -579,7 +581,7 @@ fun UserManagerScreen(
                                             color = Color(0xFF7C2D12)
                                         )
                                         Text(
-                                            "الاستئناف على الراوتر نفسه يعيد قراءة حالته أولاً، ولا يعيد تطبيق الناجحين ولا يولّد كلمات جديدة؛ كلمات المرور الجديدة محفوظة مشفرة في السجل.",
+                                            "الاستئناف على الراوتر نفسه يعيد قراءة حالته أولاً ولا يعيد تطبيق الناجحين؛ سجل العملية محفوظ مشفراً محلياً.",
                                             fontFamily = CairoFontFamily, fontSize = 11.sp,
                                             color = Color(0xFF7C2D12)
                                         )

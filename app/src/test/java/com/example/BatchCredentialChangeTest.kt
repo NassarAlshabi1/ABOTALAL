@@ -279,6 +279,47 @@ class BatchCredentialChangeTest {
         assertTrue(parsed.users.none { it.first == it.second && it.second.isNotEmpty() })
     }
 
+    // ---- Bulk delete/enable/disable reconcile (pure) ----
+
+    @Test
+    fun `bulk reconcile distinguishes absent already-state and pending`() {
+        val change = BatchCredentialChange
+        fun item(name: String) = change.ItemOutcome(oldName = name)
+        val fresh = mapOf("on" to false, "off" to true)
+        // Fresh delete plan: absent is a named failure, present pending.
+        val deleteFresh = change.reconcileBulkItems(
+            change.BulkAction.DELETE,
+            listOf(item("on"), item("gone")), fresh, isResume = false,
+        )
+        assertEquals(
+            listOf(change.ItemStatus.PENDING, change.ItemStatus.FAILED),
+            deleteFresh.map { it.status },
+        )
+        // Resume delete: absent counts applied (lost reply landed).
+        val deleteResume = change.reconcileBulkItems(
+            change.BulkAction.DELETE,
+            listOf(item("gone")), fresh, isResume = true,
+        )
+        assertEquals(change.ItemStatus.APPLIED, deleteResume.single().status)
+        // Toggle already in target state: applied without a write.
+        val disable = change.reconcileBulkItems(
+            change.BulkAction.DISABLE,
+            listOf(item("on"), item("off"), item("gone")), fresh,
+            isResume = false,
+        )
+        assertEquals(
+            listOf(
+                change.ItemStatus.PENDING,
+                change.ItemStatus.APPLIED,
+                change.ItemStatus.FAILED,
+            ),
+            disable.map { it.status },
+        )
+        assertNotNull(change.validateBulkUsernames(emptyList()))
+        assertNotNull(change.validateBulkUsernames(listOf("a", "a")))
+        assertNull(change.validateBulkUsernames(listOf("a", "b")))
+    }
+
     // ---- Repository execution against a stateful v6 mock ----
 
     private class MockUmState {
@@ -286,6 +327,9 @@ class BatchCredentialChangeTest {
         val users = linkedMapOf<String, Pair<String, String>>()
         var trapOnSetFor: String? = null
         var fatalOnSetFor: String? = null
+        var trapOnRemoveFor: String? = null
+        var fatalOnRemoveFor: String? = null
+        val disabledByName = mutableMapOf<String, Boolean>()
         var profilePrice = 100
         var slowUserPrintMs = 0L
 
@@ -320,7 +364,8 @@ class BatchCredentialChangeTest {
                         listOf(
                             "!re", "=.id=${idPw.first}", "=username=$name",
                             "=password=${idPw.second}", "=actual-profile=p1",
-                            "=disabled=no", "=uptime-used=0s", "=comment=",
+                            "=disabled=${if (disabledByName[name] == true) "yes" else "no"}",
+                            "=uptime-used=0s", "=comment=",
                         )
                     } + listOf(listOf("!done"))
                 }
@@ -343,8 +388,38 @@ class BatchCredentialChangeTest {
                                 ?: users.getValue(name).second
                             users.remove(name)
                             users[newName] = id to newPassword
+                            val wasDisabled = disabledByName.remove(name)
+                            disabledByName[newName] = when (arg("disabled")) {
+                                "yes" -> true
+                                "no" -> false
+                                else -> wasDisabled ?: false
+                            }
                             if (name == fatalOnSetFor) {
                                 // Applied, but the reply is lost.
+                                listOf(listOf("!fatal"))
+                            } else {
+                                listOf(listOf("!done"))
+                            }
+                        }
+                    }
+                }
+                "/tool/user-manager/user/remove" -> {
+                    val numbers = arg("numbers")
+                    val name = users.entries.firstOrNull {
+                        it.value.first == numbers || it.key == numbers
+                    }?.key
+                    when {
+                        name == null -> listOf(
+                            listOf("!trap", "=message=no such user"),
+                        )
+                        name == trapOnRemoveFor -> listOf(
+                            listOf("!trap", "=message=simulated refusal"),
+                        )
+                        else -> {
+                            users.remove(name)
+                            disabledByName.remove(name)
+                            if (name == fatalOnRemoveFor) {
+                                // Removed, but the reply is lost.
                                 listOf(listOf("!fatal"))
                             } else {
                                 listOf(listOf("!done"))
@@ -695,6 +770,133 @@ class BatchCredentialChangeTest {
             pumpMainUntil(15_000) { firstDone != null || firstError != null }
             assertEquals("first error: $firstError", 1, firstDone)
             assertEquals("new1", state.users["c1"]?.second)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `bulk delete ambiguous stops names rest and resume finishes`() =
+        runBlocking {
+            val server = ScriptableMockServer()
+            try {
+                val state = MockUmState()
+                state.add("c1", "pw1"); state.add("c2", "pw2")
+                state.add("c3", "pw3")
+                state.fatalOnRemoveFor = "c2"
+                server.handler = state::handler
+                val db = newDb()
+                val repo = connect(server, db)
+                val connection = repo.currentConnection.value!!
+                val routerKey = RouterIdentity.of(connection)
+                db.generatedBatchDao().insert(
+                    com.example.data.local.GeneratedBatchEntity.fromCards(
+                        batchId = "BATCH-DEL", routerKey = routerKey,
+                        date = "2026/01/01", profileName = "p1",
+                        pricePerCard = 100, prefix = "c",
+                        routerHost = connection.host,
+                        cards = listOf(
+                            UserManagerUser("c1", password = "pw1", profile = "p1"),
+                            UserManagerUser("c2", password = "pw2", profile = "p1"),
+                            UserManagerUser("c3", password = "pw3", profile = "p1"),
+                        ),
+                    )
+                )
+                var error: String? = null
+                repo.bulkDeleteUserManagerUsers(
+                    listOf("c1", "c2", "c3"),
+                    onSuccess = { error = "unexpected success" },
+                    onError = { error = it },
+                )
+                pumpMainUntil { error != null }
+                // c2 removed but reply lost (UNKNOWN); c3 never attempted.
+                assertEquals(setOf("c3"), state.users.keys)
+                assertTrue(error!!, error!!.contains("غير مؤكدة"))
+                assertTrue(error!!.contains("لم تُحاول"))
+                assertTrue(error!!.contains("c3"))
+                val operationId = operationIdFrom(error!!)
+                val journal = db.credentialChangeJournalDao().byId(operationId)!!
+                assertEquals("DELETE", journal.kind)
+                assertEquals(
+                    listOf("APPLIED", "UNKNOWN", "NOT_ATTEMPTED"),
+                    journal.items().map { it.status },
+                )
+                // Frozen record: c1 gone, c2/c3 kept, batch stale-marked.
+                assertEquals(
+                    listOf("c2", "c3"),
+                    db.generatedBatchDao().getById("BATCH-DEL")!!
+                        .toCards().map { it.username },
+                )
+                assertEquals(
+                    listOf("BATCH-DEL"),
+                    db.batchCredentialStaleDao().forRouter(routerKey)
+                        .map { it.batchId },
+                )
+                // Resume: c2 absent counts applied, only c3 is removed.
+                state.fatalOnRemoveFor = null
+                val removesBefore = server.commandsMatching(
+                    "/tool/user-manager/user/remove"
+                ).size
+                var resumed: Int? = null
+                var resumeError: String? = null
+                repo.resumeCredentialChange(
+                    operationId,
+                    onSuccess = { resumed = it },
+                    onError = { resumeError = it },
+                )
+                pumpMainUntil { resumed != null || resumeError != null }
+                assertEquals("resume error: $resumeError", 3, resumed)
+                assertTrue(state.users.isEmpty())
+                assertEquals(
+                    removesBefore + 1,
+                    server.commandsMatching("/tool/user-manager/user/remove").size,
+                )
+                assertEquals(
+                    0,
+                    db.generatedBatchDao().getById("BATCH-DEL")!!.count,
+                )
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `bulk disable skips already disabled and trap names failed`() =
+        runBlocking {
+        val server = ScriptableMockServer()
+        try {
+            val state = MockUmState()
+            state.add("c1", "pw1"); state.add("c2", "pw2")
+            state.add("c3", "pw3")
+            state.disabledByName["c2"] = true
+            state.trapOnSetFor = "c3"
+            server.handler = state::handler
+            val db = newDb()
+            val repo = connect(server, db)
+            var error: String? = null
+            repo.bulkToggleUserManagerUsers(
+                listOf("c1", "c2", "c3"),
+                active = false,
+                onSuccess = { error = "unexpected success" },
+                onError = { error = it },
+            )
+            pumpMainUntil { error != null }
+            assertTrue(error!!, error!!.contains("فشل مؤكد"))
+            assertTrue(error!!.contains("c3"))
+            assertEquals(true, state.disabledByName["c1"])
+            assertEquals(true, state.disabledByName["c2"])
+            // Only c1 and c3 were written; c2 already disabled.
+            assertEquals(
+                2,
+                server.commandsMatching("/tool/user-manager/user/set").size,
+            )
+            val journal = db.credentialChangeJournalDao()
+                .byId(operationIdFrom(error!!))!!
+            assertEquals("DISABLE", journal.kind)
+            assertEquals(
+                listOf("APPLIED", "APPLIED", "FAILED"),
+                journal.items().map { it.status },
+            )
         } finally {
             server.shutdown()
         }

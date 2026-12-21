@@ -381,6 +381,71 @@ object BatchCredentialChange {
         else -> null
     }
 
+    // ---- Bulk delete / enable / disable (same journal + outcomes) ----
+
+    /** Bulk UM card operation journaled exactly like a credential edit. */
+    enum class BulkAction(val labelAr: String) {
+        DELETE("حذف جماعي"),
+        ENABLE("تفعيل جماعي"),
+        DISABLE("تعطيل جماعي"),
+    }
+
+    /** Shape validation for a bulk delete/enable/disable selection. */
+    fun validateBulkUsernames(usernames: List<String>): String? = when {
+        usernames.isEmpty() -> "لم يُختر أي كرت"
+        usernames.any { it.isBlank() } -> "يوجد كرت بلا اسم مستخدم في الاختيار"
+        usernames.distinct().size != usernames.size ->
+            "أسماء الكروت مكررة داخل الاختيار الجماعي"
+        else -> null
+    }
+
+    /**
+     * Reconciles journaled bulk items against a FRESH router read
+     * ([freshDisabledByName]: username -> disabled flag; absent = the card
+     * is not on the router). Pure and total:
+     * - already APPLIED items are never rewritten;
+     * - DELETE of a card absent on resume counts APPLIED (the lost reply
+     *   evidently landed, or it was removed meanwhile — either way the
+     *   goal state holds), while absent on a fresh plan is a named FAILED;
+     * - ENABLE/DISABLE of a card already in the target state counts
+     *   APPLIED without a write; absent is a named FAILED;
+     * - everything else returns to PENDING for sequential execution.
+     */
+    fun reconcileBulkItems(
+        action: BulkAction,
+        items: List<ItemOutcome>,
+        freshDisabledByName: Map<String, Boolean>,
+        isResume: Boolean,
+    ): List<ItemOutcome> = items.map { item ->
+        if (item.status == ItemStatus.APPLIED) return@map item
+        val disabled = freshDisabledByName[item.oldName]
+        when (action) {
+            BulkAction.DELETE -> when {
+                disabled != null ->
+                    item.copy(status = ItemStatus.PENDING, error = "")
+                isResume ->
+                    item.copy(status = ItemStatus.APPLIED, error = "")
+                else -> item.copy(
+                    status = ItemStatus.FAILED,
+                    error = "غير موجود على الراوتر عند المزامنة الطازجة",
+                )
+            }
+            BulkAction.ENABLE, BulkAction.DISABLE -> {
+                val targetDisabled = action == BulkAction.DISABLE
+                when {
+                    disabled == null -> item.copy(
+                        status = ItemStatus.FAILED,
+                        error = "غير موجود على الراوتر عند المزامنة الطازجة",
+                    )
+                    disabled == targetDisabled ->
+                        item.copy(status = ItemStatus.APPLIED, error = "")
+                    else ->
+                        item.copy(status = ItemStatus.PENDING, error = "")
+                }
+            }
+        }
+    }
+
     // ---- Execution outcomes (shared by repository + journal) ----
 
     enum class ItemStatus { PENDING, APPLIED, FAILED, UNKNOWN, NOT_ATTEMPTED }

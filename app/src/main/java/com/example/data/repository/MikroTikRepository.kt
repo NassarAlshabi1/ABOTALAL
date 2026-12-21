@@ -3123,88 +3123,78 @@ class MikroTikRepository(
         }
     }
 
-    fun bulkDeleteUserManagerUsers(usernames: List<String>, onSuccess: (Int) -> Unit, onError: (String) -> Unit)  {
-        // Capture the session at acceptance time: a queued operation must
-        // never run on, or publish into, a later login's router.
-        val session = captureSession()
-        if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
-            return
-        }
-        val (generation, capturedApi) = session
-        val capturedConnection = _currentConnection.value
-        launchSessionBound(generation) {
-            val api: MikroTikNativeApi? = capturedApi
-            if (api == null) {
-                deliverIfCurrent(generation) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launchSessionBound
-            }
-            var deleted = 0
-            val succeeded = mutableSetOf<String>()
-            var firstErr: String? = null
-            val idsByUsername = umResolveUserIds(api, usernames)
-            usernames.forEach { u ->
-                try {
-                    umWrite(api, "user/remove", mapOf("numbers" to (idsByUsername[u] ?: u)))
-                    deleted++
-                    succeeded.add(u)
-                } catch (e: Exception) {
-                    if (firstErr == null) firstErr = e.message
-                }
-            }
-            if (deleted > 0) {
-                requireCurrent(generation)
-                _userManagerUsers.update { it.filter { u -> u.username !in succeeded } }
-            }
-            insertActivityLog("حذف جماعي", "تم حذف $deleted كرت من نظام اليوزر مانجر", capturedConnection?.host ?: "")
-            deliverIfCurrent(generation) {
-                if (deleted == usernames.size) onSuccess(deleted)
-                else onError("حُذف $deleted من ${usernames.size}. خطأ: ${firstErr ?: "غير معروف"}")
-            }
-        }
+    /**
+     * Bulk delete with the same guarantees as a bulk credential edit:
+     * fresh router read, encrypted write-ahead journal BEFORE the first
+     * write, sequential execution on the captured session only, a !trap
+     * fails that card and continues, any ambiguous transport failure
+     * (timeout/EOF/!fatal) or session change stops the batch with the
+     * rest NOT_ATTEMPTED, and partial results name failed / unknown /
+     * not-attempted cards and stay resumable from the journal (a card
+     * already gone on resume counts as applied, never re-deleted).
+     * Progress + cooperative cancel ride [credentialChangeProgress] /
+     * [cancelCredentialChange], shared with credential edits because the
+     * two must never overlap on the same UM table.
+     */
+    fun bulkDeleteUserManagerUsers(
+        usernames: List<String>,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        launchBulkUmOperation(
+            action = com.example.domain.cards.BatchCredentialChange.BulkAction.DELETE,
+            usernames = usernames,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
     }
 
-    fun bulkToggleUserManagerUsers(usernames: List<String>, active: Boolean, onSuccess: (Int) -> Unit, onError: (String) -> Unit = {})  {
-        // Capture the session at acceptance time: a queued operation must
-        // never run on, or publish into, a later login's router.
-        val session = captureSession()
-        if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
-            return
-        }
-        val (generation, capturedApi) = session
-        val capturedConnection = _currentConnection.value
-        launchSessionBound(generation) {
-            val api: MikroTikNativeApi? = capturedApi
-            if (api == null) {
-                deliverIfCurrent(generation) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
-                return@launchSessionBound
+    /** Bulk enable/disable; same journaled contract as [bulkDeleteUserManagerUsers]. */
+    fun bulkToggleUserManagerUsers(
+        usernames: List<String>,
+        active: Boolean,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit = {},
+    ) {
+        launchBulkUmOperation(
+            action = if (active) {
+                com.example.domain.cards.BatchCredentialChange.BulkAction.ENABLE
+            } else {
+                com.example.domain.cards.BatchCredentialChange.BulkAction.DISABLE
+            },
+            usernames = usernames,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+    }
+
+    private fun launchBulkUmOperation(
+        action: com.example.domain.cards.BatchCredentialChange.BulkAction,
+        usernames: List<String>,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        com.example.domain.cards.BatchCredentialChange
+            .validateBulkUsernames(usernames)?.let { error ->
+                repositoryScope.launch(Dispatchers.Main) { onError(error) }
+                return
             }
-            val succeeded = mutableSetOf<String>()
-            var done = 0
-            var firstErr: String? = null
-            val idsByUsername = umResolveUserIds(api, usernames)
-            usernames.forEach { u ->
-                try {
-                    umWrite(api, "user/set", mapOf("numbers" to (idsByUsername[u] ?: u), "disabled" to if (active) "no" else "yes"))
-                    done++
-                    succeeded.add(u)
-                } catch (e: Exception) {
-                    if (firstErr == null) firstErr = e.message
-                }
-            }
-            if (done > 0) {
-                requireCurrent(generation)
-                _userManagerUsers.update { list ->
-                    list.map { if (it.username in succeeded) it.copy(active = active) else it }
-                }
-            }
-            insertActivityLog("تفعيل/تعطيل جماعي", "تم ${if (active) "تفعيل" else "تعطيل"} $done كرت في اليوزر مانجر", capturedConnection?.host ?: "")
-            deliverIfCurrent(generation) {
-                if (done == usernames.size) onSuccess(done)
-                else onError("تم ${if (active) "تفعيل" else "تعطيل"} $done من ${usernames.size}. خطأ: ${firstErr ?: "غير معروف"}")
-            }
-        }
+        launchCredentialChange(
+            kind = when (action) {
+                com.example.domain.cards.BatchCredentialChange.BulkAction.DELETE ->
+                    CredentialChangeKind.DELETE
+                com.example.domain.cards.BatchCredentialChange.BulkAction.ENABLE ->
+                    CredentialChangeKind.ENABLE
+                com.example.domain.cards.BatchCredentialChange.BulkAction.DISABLE ->
+                    CredentialChangeKind.DISABLE
+            },
+            initialItems = usernames.map {
+                com.example.domain.cards.BatchCredentialChange.ItemOutcome(oldName = it)
+            },
+            resumeOperationId = null,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
     }
 
     /**
@@ -3310,7 +3300,7 @@ class MikroTikRepository(
             return
         }
         if (!credentialInFlight.compareAndSet(false, true)) {
-            deliverError("عملية تغيير اعتماد دفعة جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
+            deliverError("عملية جماعية مسجلة جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
             return
         }
         val session = captureSession()
@@ -3443,6 +3433,29 @@ class MikroTikRepository(
         val kindLabelAr = when (resolvedKind) {
             CredentialChangeKind.PASSWORD -> "تغيير كلمات مرور دفعة"
             CredentialChangeKind.RENAME -> "حواف أسماء دفعة"
+            CredentialChangeKind.DELETE -> "حذف جماعي"
+            CredentialChangeKind.ENABLE -> "تفعيل جماعي"
+            CredentialChangeKind.DISABLE -> "تعطيل جماعي"
+        }
+        // Bulk delete/enable/disable share this journal, guard, progress
+        // and cancel path; only their reconcile/write/finalise differ.
+        if (resolvedKind == CredentialChangeKind.DELETE ||
+            resolvedKind == CredentialChangeKind.ENABLE ||
+            resolvedKind == CredentialChangeKind.DISABLE
+        ) {
+            runBulkUmOperation(
+                kind = resolvedKind,
+                kindLabelAr = kindLabelAr,
+                initialJournal = journal,
+                initialItems = items,
+                isResume = resumeOperationId != null,
+                generation = generation,
+                api = api,
+                connection = connection,
+                onSuccess = onSuccess,
+                onError = onError,
+            )
+            return
         }
         _credentialChangeProgress.value = CredentialChangeProgress(
             operationId = journal.operationId,
@@ -3755,6 +3768,8 @@ class MikroTikRepository(
                         user.copy(password = hit.newPassword)
                     CredentialChangeKind.RENAME ->
                         user.copy(username = hit.newName)
+                    // Bulk kinds never reach this credential-only path.
+                    else -> user
                 }
             }
             if (sessionGuard.isActive(generation)) {
@@ -3794,6 +3809,345 @@ class MikroTikRepository(
                 else onError(headline + summary + recordNote + journalNote)
             }
             if (cancelled) throw CancellationException("credential change cancelled")
+        }
+    }
+
+    /**
+     * Executes one journaled bulk delete/enable/disable. Called only from
+     * [runCredentialChange] after the shared guard/session/journal load, so
+     * exactly one journaled UM operation runs at a time on one session.
+     */
+    private suspend fun runBulkUmOperation(
+        kind: CredentialChangeKind,
+        kindLabelAr: String,
+        initialJournal: CredentialChangeJournalEntity,
+        initialItems: List<com.example.domain.cards.BatchCredentialChange.ItemOutcome>,
+        isResume: Boolean,
+        generation: Long,
+        api: MikroTikNativeApi,
+        connection: RouterConnection,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val change = com.example.domain.cards.BatchCredentialChange
+        val action = when (kind) {
+            CredentialChangeKind.DELETE -> change.BulkAction.DELETE
+            CredentialChangeKind.ENABLE -> change.BulkAction.ENABLE
+            CredentialChangeKind.DISABLE -> change.BulkAction.DISABLE
+            else -> error("runBulkUmOperation called with $kind")
+        }
+        fun deliverError(message: String) {
+            repositoryScope.launch(Dispatchers.Main) { onError(message) }
+        }
+        val dao = credentialJournalDao
+        if (dao == null) {
+            deliverError(
+                "سجل العمليات الجماعية غير متاح محلياً؛ لم يُكتب أي كرت على " +
+                    "الراوتر حتى لا تُنفَّذ عملية جماعية دون سجل قابل للاستئناف"
+            )
+            return
+        }
+        val routerKey = RouterIdentity.of(connection)
+        var journal = initialJournal
+        var items = initialItems.toMutableList()
+
+        suspend fun persistJournal(state: String, lastError: String = ""): Boolean {
+            journal = journal.copy(
+                state = state,
+                lastError = lastError,
+                updatedAt = System.currentTimeMillis(),
+                itemsJson = encodeCredentialChangeItems(items.map { item ->
+                    CredentialChangeItem(
+                        oldName = item.oldName,
+                        status = item.status.name,
+                        error = item.error,
+                    )
+                }),
+            )
+            return runCatching { dao.upsert(journal) }.isSuccess
+        }
+        fun publishProgress() {
+            _credentialChangeProgress.value = CredentialChangeProgress(
+                operationId = journal.operationId,
+                kindLabelAr = kindLabelAr,
+                done = items.count {
+                    it.status == change.ItemStatus.APPLIED ||
+                        it.status == change.ItemStatus.FAILED
+                },
+                total = items.size,
+            )
+        }
+        publishProgress()
+
+        // 1) Fresh router read before any write; ids and disabled flags
+        // come from THIS read, never a stale local list.
+        val freshRows = try {
+            fetchUmUserRowsFresh(api)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            deliverError(
+                "تعذر التحقق من كروت الراوتر قبل $kindLabelAr: " +
+                    "${e.message ?: "خطأ غير معروف"}؛ لم يُكتب أي كرت"
+            )
+            return
+        }
+        if (!sessionGuard.isActive(generation)) {
+            deliverError(
+                "تغيّرت جلسة الاتصال أثناء التحقق قبل $kindLabelAr؛ لم يُكتب أي كرت"
+            )
+            return
+        }
+        val freshDisabledByName = freshRows.mapNotNull { row ->
+            val name = (row["username"] ?: row["name"])
+                ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            name to isDisabledValue(row["disabled"])
+        }.toMap()
+        val idsByName = freshRows.mapNotNull { row ->
+            val name = row["username"] ?: row["name"]
+            val id = row[".id"]
+            if (name != null && id != null) name to id else null
+        }.toMap()
+        // Fresh rows carry actual-profile only; keep the assigned profile
+        // from the current list where the fresh read has none, so
+        // publishing the reconciled list cannot blank expired cards.
+        val currentByName = _userManagerUsers.value.associateBy { it.username }
+        val freshUsers = mapUserManagerRows(freshRows).map { user ->
+            if (user.profile.isBlank()) {
+                user.copy(profile = currentByName[user.username]?.profile ?: "")
+            } else {
+                user
+            }
+        }
+
+        // 2) Reconcile against the fresh read (pure domain logic).
+        items = change.reconcileBulkItems(
+            action = action,
+            items = items,
+            freshDisabledByName = freshDisabledByName,
+            isResume = isResume,
+        ).toMutableList()
+        publishProgress()
+
+        // 3) Write-ahead journal BEFORE the first router write.
+        if (!persistJournal("IN_PROGRESS")) {
+            deliverError(
+                "تعذر حفظ سجل $kindLabelAr محلياً؛ لم يُكتب أي كرت على " +
+                    "الراوتر. تحقق من مساحة التخزين ثم أعد المحاولة"
+            )
+            return
+        }
+
+        // 4) Sequential execution on the captured session only.
+        var journalWriteFailed = false
+        var lastPersistMs = System.currentTimeMillis()
+        var stopReason: String? = null
+        var cancelled = false
+        fun markRemainingNotAttempted(fromIndex: Int, reason: String) {
+            for (i in fromIndex until items.size) {
+                if (items[i].status == change.ItemStatus.PENDING) {
+                    items[i] = items[i].copy(
+                        status = change.ItemStatus.NOT_ATTEMPTED, error = reason,
+                    )
+                }
+            }
+        }
+        var index = 0
+        while (index < items.size) {
+            val item = items[index]
+            if (item.status != change.ItemStatus.PENDING) {
+                index++
+                continue
+            }
+            if (credentialCancelRequested) {
+                stopReason = "أُلغيت العملية قبل إكمالها"
+                markRemainingNotAttempted(index, "أُلغيت قبل المحاولة")
+                break
+            }
+            if (!sessionGuard.isActive(generation)) {
+                stopReason = "تغيّرت جلسة الاتصال أثناء العملية"
+                markRemainingNotAttempted(index, "تغيّرت الجلسة قبل المحاولة")
+                break
+            }
+            try {
+                val numbers = idsByName[item.oldName] ?: item.oldName
+                when (action) {
+                    change.BulkAction.DELETE ->
+                        umWrite(api, "user/remove", mapOf("numbers" to numbers))
+                    change.BulkAction.ENABLE -> umWrite(
+                        api, "user/set",
+                        mapOf("numbers" to numbers, "disabled" to "no"),
+                    )
+                    change.BulkAction.DISABLE -> umWrite(
+                        api, "user/set",
+                        mapOf("numbers" to numbers, "disabled" to "yes"),
+                    )
+                }
+                items[index] = item.copy(
+                    status = change.ItemStatus.APPLIED, error = "",
+                )
+            } catch (e: CancellationException) {
+                items[index] = item.copy(
+                    status = change.ItemStatus.UNKNOWN,
+                    error = "انقطعت الجلسة أثناء الكتابة؛ قد تكون طُبّقت",
+                )
+                markRemainingNotAttempted(index + 1, "انقطعت الجلسة قبل المحاولة")
+                stopReason = "انقطعت جلسة الاتصال أثناء العملية"
+                cancelled = true
+                break
+            } catch (e: Exception) {
+                val status = change.classifyWriteFailure(api.lastErrorWasTrap())
+                items[index] = item.copy(
+                    status = status,
+                    error = (e.message ?: "خطأ غير معروف").take(200),
+                )
+                if (status == change.ItemStatus.UNKNOWN) {
+                    // Ambiguous: RouterOS may have applied it. Stop and
+                    // name the rest NOT_ATTEMPTED instead of pressing a
+                    // weak router and under-counting reality.
+                    markRemainingNotAttempted(
+                        index + 1, "أُوقفت العملية بعد نتيجة غامضة",
+                    )
+                    stopReason = "أُوقفت العملية بعد مهلة/انقطاع غامض التنفيذ"
+                    break
+                }
+                // Confirmed !trap: this card failed, the rest may proceed.
+            }
+            publishProgress()
+            val now = System.currentTimeMillis()
+            if (now - lastPersistMs >= 250) {
+                lastPersistMs = now
+                if (!persistJournal("IN_PROGRESS")) journalWriteFailed = true
+            }
+            index++
+        }
+
+        // 5) Finalise even when cancelled/session-changed.
+        withContext(NonCancellable) {
+            val applied = items.filter { it.status == change.ItemStatus.APPLIED }
+            val complete = applied.size == items.size
+            val summary = change.resultSummaryAr(
+                kindLabelAr, items, journal.operationId,
+            )
+            val journalOk = persistJournal(
+                if (complete) "COMPLETED" else "PARTIAL",
+                lastError = if (complete) "" else summary.take(500),
+            )
+            val appliedNames = applied.map { it.oldName }.toSet()
+            val reconciledUsers = freshUsers.mapNotNull { user ->
+                if (user.username !in appliedNames) {
+                    user
+                } else when (action) {
+                    change.BulkAction.DELETE -> null
+                    change.BulkAction.ENABLE -> user.copy(active = true)
+                    change.BulkAction.DISABLE -> user.copy(active = false)
+                }
+            }
+            if (sessionGuard.isActive(generation)) {
+                _userManagerUsers.value = reconciledUsers
+            }
+            runCatching { cacheUserManagerSnapshot(connection, reconciledUsers) }
+            val recordNote = runCatching {
+                reconcileBulkBatchRecords(
+                    routerKey = routerKey,
+                    action = action,
+                    items = items,
+                    operationId = journal.operationId,
+                )
+            }.getOrElse {
+                " تحذير: تعذر تحديث سجل الدفعات المحلي بعد $kindLabelAr؛ " +
+                    "تحقق من الكروت على الراوتر قبل إعادة طباعة أي دفعة."
+            }
+            insertActivityLog(
+                kindLabelAr,
+                "طُبّقت على ${applied.size} من ${items.size} كرت " +
+                    "(${journal.operationId})" +
+                    (stopReason?.let { " — $it" } ?: ""),
+                connection.host,
+            )
+            val headline = stopReason?.let { "$it. " } ?: ""
+            val journalNote = if (!journalOk || journalWriteFailed) {
+                " تحذير: تعذر تحديث سجل العملية محلياً أثناء التنفيذ؛ " +
+                    "تحقق من الكروت على الراوتر قبل أي محاولة جديدة."
+            } else ""
+            repositoryScope.launch(Dispatchers.Main) {
+                if (complete) onSuccess(applied.size)
+                else onError(headline + summary + recordNote + journalNote)
+            }
+            if (cancelled) throw CancellationException("bulk UM operation cancelled")
+        }
+    }
+
+    /**
+     * Brings generated-batch records in line with a bulk delete/toggle:
+     * confirmed deletes leave the frozen record (count follows), confirmed
+     * toggles update the frozen active flag, and unknown items mark their
+     * batches stale so reprint/export demands explicit verification.
+     */
+    private suspend fun reconcileBulkBatchRecords(
+        routerKey: String,
+        action: com.example.domain.cards.BatchCredentialChange.BulkAction,
+        items: List<com.example.domain.cards.BatchCredentialChange.ItemOutcome>,
+        operationId: String,
+    ): String {
+        val change = com.example.domain.cards.BatchCredentialChange
+        val batchDao = generatedBatchDao
+            ?: return " تحذير: سجل الدفعات غير متاح لتحديثه بعد العملية؛" +
+                " تحقق من الكروت على الراوتر قبل إعادة طباعة أي دفعة."
+        val appliedNames = items
+            .filter { it.status == change.ItemStatus.APPLIED }
+            .map { it.oldName }.toSet()
+        val unknownNames = items
+            .filter { it.status == change.ItemStatus.UNKNOWN }
+            .map { it.oldName }.toSet()
+        if (appliedNames.isEmpty() && unknownNames.isEmpty()) return ""
+        val batches = batchDao.getForRouter(routerKey).first()
+        var recordsUpdated = 0
+        var staleMarked = 0
+        for (batch in batches) {
+            val cards = runCatching { batch.toCards() }.getOrNull() ?: continue
+            val appliedHits = cards.filter { it.username in appliedNames }
+            if (appliedHits.isNotEmpty()) {
+                val newCards = cards.mapNotNull { card ->
+                    if (card.username !in appliedNames) {
+                        card
+                    } else when (action) {
+                        change.BulkAction.DELETE -> null
+                        change.BulkAction.ENABLE -> card.copy(active = true)
+                        change.BulkAction.DISABLE -> card.copy(active = false)
+                    }
+                }
+                batchDao.update(
+                    batch.copy(
+                        count = newCards.size,
+                        cardsJson = StoredCardsJson(encodeBatchCardsJson(newCards)),
+                    )
+                )
+                recordsUpdated++
+            }
+            val unknownHits = cards.filter { it.username in unknownNames }
+            if (unknownHits.isNotEmpty()) {
+                credentialStaleDao?.upsert(
+                    BatchCredentialStaleEntity(
+                        batchId = batch.batchId,
+                        routerKey = routerKey,
+                        reason = "op:$operationId names:" +
+                            unknownHits.joinToString(",") { it.username },
+                    )
+                )
+                staleMarked++
+            }
+        }
+        return buildString {
+            if (recordsUpdated > 0) {
+                append(" حُدّث سجل $recordsUpdated دفعة بنتيجة العملية.")
+            }
+            if (staleMarked > 0) {
+                append(
+                    " وُسمت $staleMarked دفعة بأن سجلها قديم غير مؤكد؛ " +
+                        "لن تُطبع أو تُصدَّر إلا بعد تأكيد تحقق صريح."
+                )
+            }
         }
     }
 
@@ -3845,6 +4199,8 @@ class MikroTikRepository(
                             card.copy(password = hit.newPassword)
                         CredentialChangeKind.RENAME ->
                             card.copy(username = hit.newName)
+                        // Bulk kinds reconcile via reconcileBulkBatchRecords.
+                        else -> card
                     }
                 }
                 batchDao.update(

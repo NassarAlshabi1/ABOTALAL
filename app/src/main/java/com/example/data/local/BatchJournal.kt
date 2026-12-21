@@ -227,8 +227,10 @@ interface MaintenanceStateDao {
 // Credential-change journal (batch password change / username-edge rename)
 // ---------------------------------------------------------------------
 
-/** Which bulk credential edit a [CredentialChangeJournalEntity] records. */
-enum class CredentialChangeKind { PASSWORD, RENAME }
+/** Which journaled bulk UM operation a [CredentialChangeJournalEntity]
+ *  records. DELETE/ENABLE/DISABLE carry no credential (oldName only);
+ *  the kind column is TEXT, so new kinds need no schema migration. */
+enum class CredentialChangeKind { PASSWORD, RENAME, DELETE, ENABLE, DISABLE }
 
 /**
  * One item of a credential-change journal. [newPassword] is the NEW
