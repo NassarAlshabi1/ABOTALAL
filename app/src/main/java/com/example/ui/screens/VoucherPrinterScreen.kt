@@ -63,8 +63,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.example.data.local.GeneratedBatchEntity
+import com.example.data.local.RouterConnection
+import com.example.data.local.RouterIdentity
+import com.example.data.local.fromCards
+import com.example.data.local.toCards
+import com.example.data.model.HotspotProfile
 import com.example.data.model.HotspotUser
+import com.example.data.model.UserManagerProfile
 import com.example.data.model.UserManagerUser
+import com.example.domain.cards.CardCreationOptions
+import com.example.domain.cards.CardImport
 import com.example.feature.print.CardPrintLayout
 import com.example.domain.cards.CredentialStrength
 import com.example.feature.print.VoucherBackgroundStore
@@ -124,11 +134,16 @@ private data class VoucherPreviewParams(
     val profile: String,
     val quantity: Int,
     val prefix: String,
+    val suffix: String,
     val sequential: Boolean,
     val usernameLength: Int,
+    val usernameKind: CardCreationOptions.CharSetKind,
+    val excludedChars: Set<Char>,
     val startSeqNum: Int,
-    val passwordMode: VoucherPasswordMode,
-    val numericPasswordLength: Int
+    val passwordPattern: CardCreationOptions.PasswordPattern,
+    val passwordLength: Int,
+    val passwordKind: CardCreationOptions.CharSetKind,
+    val fixedPassword: String
 )
 
 /**
@@ -146,12 +161,21 @@ private data class VoucherBatchSnapshot(
     val price: Int,
     val quantity: Int,
     val prefix: String,
+    val suffix: String = "",
     val sequential: Boolean,
     val usernameLength: Int,
     val startSeqNum: Int,
-    val passwordMode: VoucherPasswordMode,
-    val numericPasswordLength: Int,
+    val passwordPattern: CardCreationOptions.PasswordPattern =
+        CardCreationOptions.PasswordPattern.SAME_AS_USERNAME,
     val vouchers: List<TempVoucher>,
+    val posName: String = "",
+    val showPosOnCard: Boolean = false,
+    val registration: CardCreationOptions.BatchRegistration =
+        CardCreationOptions.BatchRegistration.NEW,
+    val existingBatchId: String? = null,
+    val existingBatchLabel: String = "",
+    val note: String = "",
+    val comment: String = "",
     val htmlStyle: VoucherHtmlTemplate.Style,
     val voucherStyle: VoucherCardStyle,
     val columns: Int,
@@ -173,6 +197,11 @@ fun VoucherPrinterScreen(
     val userManagerProfiles by viewModel.userManagerProfiles.collectAsState()
     val parallelSessions by viewModel.parallelVoucherSessions.collectAsState()
     val batchProgress by viewModel.batchProgress.collectAsState()
+    val savedConnections by viewModel.savedConnections.collectAsState()
+    val currentConnection by viewModel.currentConnection.collectAsState()
+    val isConnectingRouter by viewModel.isConnecting.collectAsState()
+    val routerConnectionError by viewModel.connectionError.collectAsState()
+    val batchHistory by viewModel.batchHistory.collectAsState()
 
     // 2. Settings States
     var selectedMode by remember { mutableStateOf(initialMode) }
@@ -220,11 +249,76 @@ fun VoucherPrinterScreen(
     // requires a risk confirmation before creation.
     var generationTypeSeq by remember { mutableStateOf(false) } // true = sequential numbers, false = random
     var usernameLength by remember { mutableStateOf(CredentialStrength.VOUCHER_DEFAULT_USERNAME_LENGTH) }
+    var usernameKind by remember {
+        mutableStateOf(CardCreationOptions.CharSetKind.READABLE_UPPER_DIGITS)
+    }
     var prefixText by remember { mutableStateOf("A") }
+    var suffixText by remember { mutableStateOf("") }
+    var excludedCharInput by remember { mutableStateOf("") }
     var qtyToGenerate by remember { mutableStateOf(10) }
+    var pageCountInput by remember { mutableStateOf("") }
     var startSeqNum by remember { mutableStateOf(1001) }
-    var passwordMode by remember { mutableStateOf(VoucherPasswordMode.MATCH_USERNAME) }
-    var numericPasswordLength by remember { mutableStateOf(6) }
+    var sequenceStartInput by remember { mutableStateOf("1001") }
+    var sequenceEndInput by remember { mutableStateOf("") }
+    // Password patterns: same as username / random (length + charset) /
+    // one fixed password for the batch (explicitly weak, always confirms).
+    var passwordPattern by remember {
+        mutableStateOf(CardCreationOptions.PasswordPattern.SAME_AS_USERNAME)
+    }
+    var passwordLength by remember { mutableStateOf(6) }
+    var passwordKind by remember {
+        mutableStateOf(CardCreationOptions.CharSetKind.READABLE_UPPER_DIGITS)
+    }
+    var fixedPasswordInput by remember { mutableStateOf("") }
+
+    // Searchable package/router options + add dialogs.
+    var optionsSearchQuery by remember { mutableStateOf("") }
+    var pendingRouterSwitch by remember { mutableStateOf<RouterConnection?>(null) }
+    var showAddRouterDialog by remember { mutableStateOf(false) }
+    var newRouterNameInput by remember { mutableStateOf("") }
+    var newRouterHostInput by remember { mutableStateOf("") }
+    var newRouterPortInput by remember { mutableStateOf("8729") }
+    var newRouterUserInput by remember { mutableStateOf("") }
+    var newRouterPasswordInput by remember { mutableStateOf("") }
+    var newRouterUseSsl by remember { mutableStateOf(true) }
+    var newRouterRememberPassword by remember { mutableStateOf(true) }
+    var showAddProfileDialog by remember { mutableStateOf(false) }
+    var newProfileNameInput by remember { mutableStateOf("") }
+    var newProfilePriceInput by remember { mutableStateOf("") }
+    var newProfileSharedInput by remember { mutableStateOf("1") }
+    var newProfileRateInput by remember { mutableStateOf("") }
+
+    // Point of sale: options persist in the shared template prefs (same
+    // key the User Manager dialog reads), shown on the card on request.
+    val posPrefs = remember {
+        context.getSharedPreferences("card_templates_prefs", Context.MODE_PRIVATE)
+    }
+    var posList by remember {
+        mutableStateOf(
+            listOf(CardCreationOptions.NO_POS_LABEL) +
+                CardCreationOptions.decodePosOptions(
+                    posPrefs.getString("pos_options", null)
+                )
+        )
+    }
+    var selectedPos by remember { mutableStateOf(CardCreationOptions.NO_POS_LABEL) }
+    var showPosOnCard by remember { mutableStateOf(false) }
+    var showAddPosDialog by remember { mutableStateOf(false) }
+    var newPosInput by remember { mutableStateOf("") }
+
+    // Batch registration: new record or join an existing batch + note.
+    var batchRegistration by remember {
+        mutableStateOf(CardCreationOptions.BatchRegistration.NEW)
+    }
+    var existingBatchId by remember { mutableStateOf<String?>(null) }
+    var existingBatchLabel by remember { mutableStateOf("") }
+    var batchNoteInput by remember { mutableStateOf("") }
+    var batchTablePage by remember { mutableIntStateOf(1) }
+    var selectedBatchId by remember { mutableStateOf<String?>(null) }
+
+    // Excel/CSV import through the existing CardImport engine.
+    var importFileResult by remember { mutableStateOf<CardImport.Result?>(null) }
+    var importFileIdentity by remember { mutableStateOf("") }
     // Set when prefix input was cut at the length cap, so the field can
     // explain the truncation instead of silently swallowing characters.
     var prefixTruncated by remember { mutableStateOf(false) }
@@ -325,6 +419,17 @@ fun VoucherPrinterScreen(
     val effectiveColumns = sentSnapshot?.columns ?: columnsCount
     val effectiveLimitPerPage = sentSnapshot?.limitPerPage ?: limitPerPage
     val effectiveRenderer = sentSnapshot?.renderer ?: voucherRenderer
+    // Point of sale frozen with the batch; live selection only pre-send.
+    val effectivePosName = sentSnapshot?.posName ?: selectedPos
+    val effectiveShowPos = sentSnapshot?.showPosOnCard ?: showPosOnCard
+
+    /** Display copy carrying the POS in the details line; router data stays clean. */
+    fun withPosDetails(voucher: TempVoucher): TempVoucher =
+        voucher.copy(
+            profile = CardCreationOptions.profileDetailsText(
+                voucher.profile, effectivePosName, effectiveShowPos
+            )
+        )
 
     fun htmlCards(vouchers: List<TempVoucher>): List<VoucherHtmlTemplate.Card> =
         vouchers.map { voucher ->
@@ -334,7 +439,9 @@ fun VoucherPrinterScreen(
                 // No invented profile: a blank profile stays blank and
                 // the card is excluded from print/export below. Price comes
                 // from the frozen batch snapshot, not the live selection.
-                profile = voucher.profile,
+                profile = CardCreationOptions.profileDetailsText(
+                    voucher.profile, effectivePosName, effectiveShowPos
+                ),
                 priceText = CardPrintLayout.formatPrice(effectivePrice)
             )
         }
@@ -451,7 +558,12 @@ fun VoucherPrinterScreen(
         params: VoucherPreviewParams,
         occupied: Set<String>
     ): List<TempVoucher> {
-        val allowedChars = CredentialStrength.ALPHANUMERIC_POOL
+        val allowedChars = CardCreationOptions.pool(
+            params.usernameKind, params.excludedChars
+        )
+        val passwordChars = CardCreationOptions.pool(
+            params.passwordKind, params.excludedChars
+        )
         val used = occupied.toMutableSet()
         val result = ArrayList<TempVoucher>(params.quantity)
         var nextSequence = params.startSeqNum
@@ -460,7 +572,7 @@ fun VoucherPrinterScreen(
                 var candidate: String
                 var attempts = 0
                 do {
-                    candidate = "${params.prefix}${nextSequence++}"
+                    candidate = "${params.prefix}${nextSequence++}${params.suffix}"
                     attempts++
                 } while (candidate in used && attempts < 100_000)
                 candidate
@@ -471,30 +583,31 @@ fun VoucherPrinterScreen(
                     val randomSeq = (1..params.usernameLength)
                         .map { allowedChars[secureRandom.nextInt(allowedChars.length)] }
                         .joinToString("")
-                    candidate = "${params.prefix}$randomSeq"
+                    candidate = "${params.prefix}$randomSeq${params.suffix}"
                     attempts++
                 } while (candidate in used && attempts < 100)
                 // Practically unreachable; guarantees uniqueness even if the
                 // random space is exhausted.
                 if (candidate in used) {
-                    candidate = "${params.prefix}${UUID.randomUUID().toString().take(8)}"
+                    candidate =
+                        "${params.prefix}${UUID.randomUUID().toString().take(8)}${params.suffix}"
                 }
                 candidate
             }
             used.add(userStr)
-            // Password per explicit mode: matching, separate alphanumeric
-            // (6 chars, 30 bits; audit G08), or separate numeric-only
-            // (4/6/8 digits, SecureRandom, leading zeros kept).
-            val passStr = when (params.passwordMode) {
-                VoucherPasswordMode.MATCH_USERNAME -> userStr
-                VoucherPasswordMode.SEPARATE_ALPHANUMERIC ->
-                    (1..CredentialStrength.SEPARATE_PASSWORD_LENGTH)
-                        .map { allowedChars[secureRandom.nextInt(allowedChars.length)] }
+            // Password per explicit pattern: same as username, random
+            // (operator length + charset, SecureRandom), or one fixed
+            // password for the whole batch (explicitly weak, confirmed).
+            val passStr = when (params.passwordPattern) {
+                CardCreationOptions.PasswordPattern.SAME_AS_USERNAME -> userStr
+                CardCreationOptions.PasswordPattern.RANDOM ->
+                    (1..params.passwordLength)
+                        .map {
+                            passwordChars[secureRandom.nextInt(passwordChars.length)]
+                        }
                         .joinToString("")
-                VoucherPasswordMode.SEPARATE_NUMERIC ->
-                    VoucherPrinterPolicy.generateNumericPassword(
-                        params.numericPasswordLength, secureRandom
-                    )
+                CardCreationOptions.PasswordPattern.FIXED -> params.fixedPassword
+                CardCreationOptions.PasswordPattern.EMPTY -> ""
             }
             result.add(
                 TempVoucher(
@@ -511,17 +624,141 @@ fun VoucherPrinterScreen(
         return result
     }
 
+    fun excludedCharsNow(): Set<Char> =
+        CardCreationOptions.normalizeDigits(excludedCharInput).toSet()
+
     fun currentPreviewParams(): VoucherPreviewParams = VoucherPreviewParams(
         mode = selectedMode,
         profile = selectedProfile,
         quantity = qtyToGenerate.coerceIn(0, MAX_VOUCHERS_PER_BATCH),
-        prefix = prefixText,
+        prefix = CardCreationOptions.normalizeDigits(prefixText),
+        suffix = CardCreationOptions.normalizeDigits(suffixText),
         sequential = generationTypeSeq,
         usernameLength = usernameLength,
+        usernameKind = usernameKind,
+        excludedChars = excludedCharsNow(),
         startSeqNum = startSeqNum,
-        passwordMode = passwordMode,
-        numericPasswordLength = numericPasswordLength
+        passwordPattern = passwordPattern,
+        passwordLength = passwordLength,
+        passwordKind = passwordKind,
+        fixedPassword = fixedPasswordInput
     )
+
+    /** Domain assessment of the current generation controls. */
+    fun currentAssessment(): CardCreationOptions.Assessment {
+        val params = currentPreviewParams()
+        return CardCreationOptions.assess(
+            CardCreationOptions.Spec(
+                sequential = params.sequential,
+                usernameCoreLength = params.usernameLength,
+                usernamePool = CardCreationOptions.pool(
+                    params.usernameKind, params.excludedChars
+                ),
+                passwordPattern = params.passwordPattern,
+                passwordLength = params.passwordLength,
+                passwordPool = CardCreationOptions.pool(
+                    params.passwordKind, params.excludedChars
+                )
+            )
+        )
+    }
+
+    /** Error when registering into an existing batch is not yet valid. */
+    fun registrationError(): String? {
+        if (batchRegistration != CardCreationOptions.BatchRegistration.EXISTING) {
+            return null
+        }
+        return if (selectedMode == VoucherMode.USER_MANAGER) {
+            val existing = batchHistory.firstOrNull { it.batchId == existingBatchId }
+            when {
+                existing == null ->
+                    "اختر الدفعة الموجودة التي ستُسجَّل فيها الكروت أولاً"
+                existing.profileName != selectedProfile ->
+                    "الدفعة الموجودة المختارة لباقة \"${existing.profileName}\" " +
+                        "لا لباقة \"$selectedProfile\"؛ اختر دفعة من الباقة " +
+                        "نفسها أو سجّل دفعة جديدة"
+                else -> null
+            }
+        } else {
+            // Hotspot has no local batch registry; the existing batch is
+            // identified by its label in every card comment.
+            if (existingBatchLabel.isBlank()) {
+                "أدخل اسم أو رقم الدفعة الموجودة لتسجيل كروت Hotspot فيها"
+            } else {
+                null
+            }
+        }
+    }
+
+    /** Card comment freezing registration + POS + note for this submission. */
+    fun submissionComment(): String = CardCreationOptions.batchComment(
+        registration = batchRegistration,
+        existingBatchRef = if (selectedMode == VoucherMode.USER_MANAGER) {
+            existingBatchId.orEmpty()
+        } else {
+            existingBatchLabel.trim()
+        },
+        posName = selectedPos,
+        showPosOnCard = showPosOnCard,
+        note = batchNoteInput
+    )
+
+    // Two-way pages<->cards and sequence start/end/count synchronisation.
+    fun syncPagesFromQty() {
+        pageCountInput = if (qtyToGenerate > 0) {
+            CardCreationOptions.pagesForCards(qtyToGenerate, limitPerPage)
+                .toString()
+        } else {
+            ""
+        }
+    }
+
+    fun syncSequenceEndFromQty() {
+        if (!generationTypeSeq) return
+        sequenceEndInput = CardCreationOptions.sequenceEnd(
+            startSeqNum.toLong(), qtyToGenerate.toLong()
+        )?.toString().orEmpty()
+    }
+
+    fun onQtyInput(raw: String) {
+        qtyToGenerate = (CardCreationOptions.parseNonNegativeInt(raw) ?: 0)
+            .coerceIn(0, MAX_VOUCHERS_PER_BATCH)
+        syncPagesFromQty()
+        syncSequenceEndFromQty()
+    }
+
+    fun onPageCountInput(raw: String) {
+        pageCountInput = CardCreationOptions.normalizeDigits(raw)
+            .filter { it.isDigit() }
+        val pages = CardCreationOptions.parseNonNegativeInt(pageCountInput)
+        if (pages != null && pages > 0) {
+            qtyToGenerate = CardCreationOptions.cardsForPages(pages, limitPerPage)
+                .coerceAtMost(MAX_VOUCHERS_PER_BATCH)
+            syncSequenceEndFromQty()
+        }
+    }
+
+    fun onSequenceStartInput(raw: String) {
+        sequenceStartInput = CardCreationOptions.normalizeDigits(raw)
+            .filter { it.isDigit() }
+        startSeqNum = CardCreationOptions.parseNonNegativeInt(sequenceStartInput) ?: 0
+        syncSequenceEndFromQty()
+    }
+
+    fun onSequenceEndInput(raw: String) {
+        sequenceEndInput = CardCreationOptions.normalizeDigits(raw)
+            .filter { it.isDigit() }
+        val end = CardCreationOptions.parseNonNegativeInt(sequenceEndInput)
+        if (end != null && startSeqNum >= 1) {
+            val count = CardCreationOptions.sequenceCount(
+                startSeqNum.toLong(), end.toLong()
+            )
+            if (count != null && count <= MAX_VOUCHERS_PER_BATCH.toLong()) {
+                qtyToGenerate = count.toInt()
+                syncPagesFromQty()
+            }
+        }
+    }
 
     // Regenerate the preview list from current inputs and record the exact
     // parameters it was built from, so send can verify identity.
@@ -532,7 +769,16 @@ fun VoucherPrinterScreen(
         previewParams = params
     }
 
-    LaunchedEffect(selectedMode, selectedProfile, qtyToGenerate, prefixText, usernameLength, generationTypeSeq, startSeqNum, passwordMode, numericPasswordLength, previewNonce) {
+    LaunchedEffect(limitPerPage) {
+        if (!controlsLocked) syncPagesFromQty()
+    }
+
+    LaunchedEffect(
+        selectedMode, selectedProfile, qtyToGenerate, prefixText, suffixText,
+        usernameLength, usernameKind, excludedCharInput, generationTypeSeq,
+        startSeqNum, passwordPattern, passwordLength, passwordKind,
+        fixedPasswordInput, previewNonce
+    ) {
         // Never regenerate the on-screen list while a batch snapshot exists
         // (syncing/sending/sent): the previewed credentials are the sent
         // ones, later reduced to the succeeded-only printable set.
@@ -547,6 +793,295 @@ fun VoucherPrinterScreen(
     // sends only that snapshot. If sync reveals collisions, nothing is
     // sent: preview codes are regenerated, shown, and the operator must
     // press send again — codes are never silently substituted (G03/G19).
+
+    /**
+     * Persist the User Manager batch record for created cards: a fresh
+     * record, or merged into the existing batch (printed-at and creation
+     * time preserved). Hotspot cards register through their router
+     * comment + activity log only; there is no local Hotspot registry.
+     */
+    fun saveBatchRecord(
+        snapshot: VoucherBatchSnapshot,
+        succeeded: List<TempVoucher>,
+        journalId: String,
+    ) {
+        if (snapshot.mode != VoucherMode.USER_MANAGER || succeeded.isEmpty()) return
+        val connection = viewModel.currentConnection.value ?: return
+        val created = succeeded.map { voucher ->
+            UserManagerUser(
+                username = voucher.username,
+                password = voucher.password,
+                profile = voucher.profile,
+                comment = snapshot.comment
+            )
+        }
+        val existing = if (
+            snapshot.registration == CardCreationOptions.BatchRegistration.EXISTING
+        ) {
+            batchHistory.firstOrNull { it.batchId == snapshot.existingBatchId }
+        } else {
+            null
+        }
+        if (existing != null) {
+            val existingCards = runCatching { existing.toCards() }.getOrNull()
+            if (existingCards == null) {
+                AppFeedback.error(
+                    "تعذر قراءة كروت الدفعة الموجودة ${existing.batchId} من " +
+                        "التخزين المحلي؛ أُنشئت الكروت على الراوتر ولم يُدمج " +
+                        "السجل حتى لا تُفقد كروته القديمة.",
+                    long = true
+                )
+                return
+            }
+            val merged = CardCreationOptions.mergeByKey(existingCards, created) {
+                it.username
+            }
+            viewModel.saveGeneratedBatch(
+                existing.copy(
+                    count = merged.size,
+                    cardsJson = GeneratedBatchEntity.fromCards(
+                        batchId = existing.batchId,
+                        routerKey = existing.routerKey,
+                        date = existing.date,
+                        profileName = existing.profileName,
+                        pricePerCard = existing.pricePerCard,
+                        prefix = existing.prefix,
+                        routerHost = existing.routerHost,
+                        cards = merged,
+                        createdAtEpochMs = existing.createdAtEpochMs
+                    ).cardsJson
+                )
+            )
+        } else {
+            viewModel.saveGeneratedBatch(
+                GeneratedBatchEntity.fromCards(
+                    batchId = journalId,
+                    routerKey = RouterIdentity.of(connection),
+                    date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+                        .format(Date()),
+                    profileName = snapshot.profile,
+                    pricePerCard = snapshot.price,
+                    prefix = snapshot.prefix,
+                    routerHost = connection.host,
+                    cards = created
+                )
+            )
+        }
+    }
+
+    // Excel/CSV import: existing CardImport engine + preview, then the
+    // same sync, journal/outbox creation and registration as generation.
+    fun startFileImport(
+        accepted: List<CardImport.ImportedCard>,
+        identity: String,
+    ) {
+        if (controlsLocked) return
+        if (accepted.size > MAX_VOUCHERS_PER_BATCH) {
+            AppFeedback.info(
+                "الحد الأقصى $MAX_VOUCHERS_PER_BATCH كرت في الدفعة هنا؛ " +
+                    "قسّم الملف أو استورده من شاشة User Manager.",
+                long = true
+            )
+            return
+        }
+        val otherProfiles = accepted.map { it.profile }.distinct()
+            .filter { it != selectedProfile }
+        if (otherProfiles.isNotEmpty()) {
+            AppFeedback.error(
+                "الملف يحمل كروتاً لباقات أخرى (${otherProfiles.joinToString("، ")}) " +
+                    "غير الباقة المختارة \"$selectedProfile\"؛ اختر باقة الملف " +
+                    "أو قسّمه. لم يُنشأ أي كرت.",
+                long = true
+            )
+            return
+        }
+        registrationError()?.let {
+            AppFeedback.info(it, long = true)
+            return
+        }
+        if (!viewModel.isConnected.value) {
+            AppFeedback.info("اتصل بالراوتر أولاً قبل الاستيراد.", long = true)
+            return
+        }
+        val comment = submissionComment()
+        val imported = accepted.map { card ->
+            TempVoucher(
+                username = card.username,
+                password = card.password,
+                profile = card.profile,
+                securityCode = "",
+                bindOnFirstLogin = false
+            )
+        }
+        val snapshot = VoucherBatchSnapshot(
+            mode = selectedMode,
+            profile = selectedProfile,
+            price = selectedProfilePrice,
+            quantity = imported.size,
+            prefix = "IMP",
+            sequential = false,
+            usernameLength = 0,
+            startSeqNum = 0,
+            vouchers = imported,
+            posName = selectedPos,
+            showPosOnCard = showPosOnCard,
+            registration = batchRegistration,
+            existingBatchId = existingBatchId,
+            existingBatchLabel = existingBatchLabel,
+            note = batchNoteInput,
+            comment = comment,
+            htmlStyle = htmlStyle,
+            voucherStyle = voucherStyle,
+            columns = columnsCount,
+            limitPerPage = limitPerPage,
+            renderer = voucherRenderer
+        )
+        sentSnapshot = snapshot
+        pushedToRouter = false
+        isGeneratingAndAdding = true
+        syncStatusText = "جاري مزامنة كروت الراوتر قبل الاستيراد..."
+        scope.launch {
+            var syncError: String? = null
+            val synced = withTimeoutOrNull(30_000L) {
+                suspendCancellableCoroutine { continuation ->
+                    viewModel.syncVoucherCards(
+                        useUserManager = snapshot.mode == VoucherMode.USER_MANAGER,
+                        onComplete = {
+                            if (continuation.isActive) continuation.resume(true)
+                        },
+                        onError = { message ->
+                            syncError = message
+                            if (continuation.isActive) continuation.resume(false)
+                        }
+                    )
+                }
+            } ?: false
+            if (!synced) {
+                isGeneratingAndAdding = false
+                sentSnapshot = null
+                syncStatusText = null
+                AppFeedback.error(
+                    syncError ?: "تعذرت مزامنة كروت الراوتر. لم يُستورد أي كرت."
+                )
+                return@launch
+            }
+            val occupied = occupiedUsernames(snapshot.mode)
+            val collisions = snapshot.vouchers.filter { it.username in occupied }
+            if (collisions.isNotEmpty()) {
+                isGeneratingAndAdding = false
+                sentSnapshot = null
+                syncStatusText = null
+                previewNonce++
+                AppFeedback.error(
+                    "أسماء موجودة أصلاً على الراوتر عند المزامنة الطازجة: " +
+                        collisions.take(10).joinToString("، ") { it.username } +
+                        ". لم يُستورد أي كرت.",
+                    long = true
+                )
+                return@launch
+            }
+            val journalId = identity.ifBlank { CardImport.newImportBatchName() }
+            fun finishImport(printableNames: Set<String>, errorMessage: String?) {
+                val succeeded = snapshot.vouchers
+                    .filter { it.username in printableNames }
+                generatedVouchersList.clear()
+                generatedVouchersList.addAll(succeeded)
+                isGeneratingAndAdding = false
+                syncStatusText = null
+                if (succeeded.isNotEmpty()) {
+                    pushedToRouter = true
+                    saveBatchRecord(snapshot, succeeded, journalId)
+                    viewModel.writeActivityLog(
+                        "استيراد كروت من ملف",
+                        "تم استيراد ${succeeded.size} كرت لباقة ${snapshot.profile}."
+                    )
+                } else {
+                    sentSnapshot = null
+                    pushedToRouter = false
+                    previewNonce++
+                }
+                when {
+                    errorMessage == null -> AppFeedback.success(
+                        "تم استيراد ${succeeded.size} كرت بنجاح."
+                    )
+                    succeeded.isNotEmpty() ->
+                        AppFeedback.warning(errorMessage, long = true)
+                    else -> AppFeedback.error(errorMessage, long = true)
+                }
+            }
+            if (snapshot.mode == VoucherMode.HOTSPOT) {
+                viewModel.batchAddHotspotUsers(
+                    users = snapshot.vouchers.map { voucher ->
+                        HotspotUser(
+                            name = voucher.username,
+                            password = voucher.password,
+                            profile = voucher.profile,
+                            comment = snapshot.comment
+                        )
+                    },
+                    batchName = journalId,
+                    onSuccess = { created ->
+                        finishImport(created.map { it.name }.toSet(), null)
+                    },
+                    onError = { err, created ->
+                        finishImport(created.map { it.name }.toSet(), err)
+                    }
+                )
+            } else {
+                viewModel.batchAddUserManagerUsers(
+                    users = snapshot.vouchers.map { voucher ->
+                        UserManagerUser(
+                            username = voucher.username,
+                            password = voucher.password,
+                            profile = voucher.profile,
+                            downloadLimit = "unlimited",
+                            comment = snapshot.comment
+                        )
+                    },
+                    batchName = journalId,
+                    onSuccess = { created ->
+                        finishImport(created.map { it.username }.toSet(), null)
+                    },
+                    onError = { err, created ->
+                        finishImport(created.map { it.username }.toSet(), err)
+                    }
+                )
+            }
+        }
+    }
+
+    val importFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use {
+                        CardImport.readLimited(it)
+                    } ?: error("تعذّرت قراءة الملف")
+                    CardImport.parseAuto(
+                        bytes = bytes,
+                        existingUsernames = occupiedUsernames(selectedMode),
+                        defaultProfile = selectedProfile,
+                        knownProfiles = if (selectedMode == VoucherMode.HOTSPOT) {
+                            viewModel.hotspotProfiles.value.map { it.name }.toSet()
+                        } else {
+                            viewModel.userManagerProfiles.value.map { it.name }.toSet()
+                        },
+                    )
+                }.getOrElse {
+                    CardImport.Result(
+                        emptyList(), emptyList(),
+                        it.message ?: "تعذّرت قراءة الملف"
+                    )
+                }
+            }
+            importFileIdentity = CardImport.newImportBatchName()
+            importFileResult = result
+        }
+    }
+
     fun startSend(confirmedWeak: Boolean) {
         if (controlsLocked) return
         val params = currentPreviewParams()
@@ -563,15 +1098,49 @@ fun VoucherPrinterScreen(
             AppFeedback.info("أدخل عدداً من 1 إلى $MAX_VOUCHERS_PER_BATCH كرت.", long = true)
             return
         }
-        if (!params.prefix.matches(Regex("^[A-Za-z0-9_-]*$"))) {
-            AppFeedback.info("البادئة يجب أن تكون أحرفاً إنجليزية أو أرقاماً أو - أو _ فقط.", long = true)
+        if (!params.prefix.matches(Regex("^[A-Za-z0-9_-]*$")) ||
+            !params.suffix.matches(Regex("^[A-Za-z0-9_-]*$"))
+        ) {
+            AppFeedback.info("البادئة واللاحقة يجب أن تكونا أحرفاً إنجليزية أو أرقاماً أو - أو _ فقط.", long = true)
             return
         }
-        if (params.prefix.length > VoucherPrinterPolicy.MAX_PREFIX_LENGTH) {
+        if (params.prefix.length > VoucherPrinterPolicy.MAX_PREFIX_LENGTH ||
+            params.suffix.length > VoucherPrinterPolicy.MAX_PREFIX_LENGTH
+        ) {
             AppFeedback.info(
-                "البادئة أطول من الحد الأقصى (${VoucherPrinterPolicy.MAX_PREFIX_LENGTH} حرفاً)؛ قصّرها أولاً.",
+                "البادئة أو اللاحقة أطول من الحد الأقصى (${VoucherPrinterPolicy.MAX_PREFIX_LENGTH} حرفاً)؛ قصّرها أولاً.",
                 long = true
             )
+            return
+        }
+        if (!params.sequential && CardCreationOptions.pool(
+                params.usernameKind, params.excludedChars
+            ).isEmpty()
+        ) {
+            AppFeedback.info("لا توجد محارف متاحة لاسم المستخدم بعد الاستبعاد.", long = true)
+            return
+        }
+        if (params.passwordPattern == CardCreationOptions.PasswordPattern.FIXED) {
+            CardCreationOptions.validateFixedPassword(params.fixedPassword)?.let {
+                AppFeedback.info(it, long = true)
+                return
+            }
+        }
+        if (params.passwordPattern == CardCreationOptions.PasswordPattern.RANDOM) {
+            if (params.passwordLength !in 4..30) {
+                AppFeedback.info("طول كلمة السر العشوائية يجب أن يكون من 4 إلى 30 حرفاً.", long = true)
+                return
+            }
+            if (CardCreationOptions.pool(
+                    params.passwordKind, params.excludedChars
+                ).isEmpty()
+            ) {
+                AppFeedback.info("لا توجد محارف متاحة لكلمة السر بعد الاستبعاد.", long = true)
+                return
+            }
+        }
+        registrationError()?.let {
+            AppFeedback.info(it, long = true)
             return
         }
         if (params.sequential &&
@@ -600,16 +1169,9 @@ fun VoucherPrinterScreen(
             return
         }
         if (!confirmedWeak) {
-            VoucherPrinterPolicy.weakWarningAr(
-                assessment = VoucherPrinterPolicy.assess(
-                    sequential = params.sequential,
-                    usernameLength = params.usernameLength,
-                    passwordMode = params.passwordMode,
-                    numericPasswordLength = params.numericPasswordLength
-                ),
-                passwordMode = params.passwordMode,
-                numericPasswordLength = params.numericPasswordLength
-            )?.let { warning ->
+            // Domain gate: sequential/fixed/empty/short configurations
+            // confirm explicitly; a fixed password is weak by definition.
+            currentAssessment().warningAr()?.let { warning ->
                 pendingWeakConfirmation = warning
                 return
             }
@@ -621,12 +1183,19 @@ fun VoucherPrinterScreen(
             price = selectedProfilePrice,
             quantity = params.quantity,
             prefix = params.prefix,
+            suffix = params.suffix,
             sequential = params.sequential,
             usernameLength = params.usernameLength,
             startSeqNum = params.startSeqNum,
-            passwordMode = params.passwordMode,
-            numericPasswordLength = params.numericPasswordLength,
+            passwordPattern = params.passwordPattern,
             vouchers = generatedVouchersList.toList(),
+            posName = selectedPos,
+            showPosOnCard = showPosOnCard,
+            registration = batchRegistration,
+            existingBatchId = existingBatchId,
+            existingBatchLabel = existingBatchLabel,
+            note = batchNoteInput,
+            comment = submissionComment(),
             htmlStyle = htmlStyle,
             voucherStyle = voucherStyle,
             columns = columnsCount,
@@ -713,6 +1282,7 @@ fun VoucherPrinterScreen(
                     else succeededVouchers.size.toFloat() / snapshot.vouchers.size
                 if (succeededVouchers.isNotEmpty()) {
                     pushedToRouter = true
+                    saveBatchRecord(snapshot, succeededVouchers, journalId)
                     viewModel.writeActivityLog(
                         "توليد كروت آلي",
                         "تمت إضافة ${succeededVouchers.size} كارت لبروفايل ${snapshot.profile}" +
@@ -744,7 +1314,7 @@ fun VoucherPrinterScreen(
                             name = voucher.username,
                             password = voucher.password,
                             profile = voucher.profile,
-                            comment = "توليد تلقائي بالجملة"
+                            comment = "توليد تلقائي بالجملة | ${snapshot.comment}"
                         )
                     },
                     batchName = journalId,
@@ -762,7 +1332,8 @@ fun VoucherPrinterScreen(
                             username = voucher.username,
                             password = voucher.password,
                             profile = voucher.profile,
-                            downloadLimit = "unlimited"
+                            downloadLimit = "unlimited",
+                            comment = snapshot.comment
                         )
                     },
                     batchName = journalId,
@@ -772,6 +1343,262 @@ fun VoucherPrinterScreen(
                     onError = { err, created ->
                         finishSend(created.map { it.username }.toSet(), err)
                     }
+                )
+            }
+        }
+    }
+
+
+    // Searchable option dropdown with an optional add button (package /
+    // router / point of sale / existing batch selectors).
+    @Composable
+    fun OptionDropdown(
+        label: String,
+        value: String,
+        options: List<String>,
+        onSelect: (String) -> Unit,
+        onAdd: (() -> Unit)? = null,
+        addDescription: String = "",
+        showSearch: Boolean = true,
+    ) {
+        var expanded by remember { mutableStateOf(false) }
+        var query by remember { mutableStateOf("") }
+        val filtered = CardCreationOptions.filterByQuery(options, query)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (showSearch) OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                enabled = !controlsLocked,
+                singleLine = true,
+                placeholder = { Text("ابحث…") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { expanded = true },
+                        enabled = !controlsLocked,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            value.ifBlank { "—" },
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Filled.UnfoldMore, contentDescription = null)
+                    }
+                    DropdownMenu(
+                        expanded = expanded && !controlsLocked,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        if (filtered.isEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("لا نتائج مطابقة للبحث") },
+                                enabled = false,
+                                onClick = {}
+                            )
+                        } else {
+                            filtered.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option) },
+                                    onClick = {
+                                        onSelect(option)
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (onAdd != null) {
+                    OutlinedButton(
+                        onClick = onAdd,
+                        enabled = !controlsLocked,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = addDescription)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Character-set / letter-case selector chips. */
+    @Composable
+    fun CharsetChips(
+        label: String,
+        selected: CardCreationOptions.CharSetKind,
+        onSelect: (CardCreationOptions.CharSetKind) -> Unit,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState())
+            ) {
+                CardCreationOptions.CharSetKind.entries.forEach { kind ->
+                    val isSelected = selected == kind
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isSelected) Brand.accent
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            .clickable(enabled = !controlsLocked) { onSelect(kind) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            kind.labelAr,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSelected) Color.White
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Batch registration section: new record or join an existing batch,
+    // plus the operator note. PDF export stays in the print step below.
+    @Composable
+    fun RegistrationSection() {
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "تسجيل الدفعة",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = batchRegistration ==
+                            CardCreationOptions.BatchRegistration.NEW,
+                        onClick = {
+                            batchRegistration =
+                                CardCreationOptions.BatchRegistration.NEW
+                        },
+                        enabled = !controlsLocked
+                    )
+                    Text("دفعة جديدة", style = MaterialTheme.typography.bodySmall)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    RadioButton(
+                        selected = batchRegistration ==
+                            CardCreationOptions.BatchRegistration.EXISTING,
+                        onClick = {
+                            batchRegistration =
+                                CardCreationOptions.BatchRegistration.EXISTING
+                        },
+                        enabled = !controlsLocked
+                    )
+                    Text(
+                        "إضافة إلى دفعة موجودة",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (batchRegistration ==
+                    CardCreationOptions.BatchRegistration.EXISTING
+                ) {
+                    if (selectedMode == VoucherMode.USER_MANAGER) {
+                        if (batchHistory.isEmpty()) {
+                            Text(
+                                "لا دفعات User Manager مسجلة على هذا الراوتر بعد؛ " +
+                                    "سجّل دفعة جديدة أولاً.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            val options = batchHistory.map { batch ->
+                                "${batch.batchId} • ${batch.profileName} • " +
+                                    "${batch.count} كرت • ${batch.date}"
+                            }
+                            val selectedLabel = batchHistory
+                                .firstOrNull { it.batchId == existingBatchId }
+                                ?.let { batch ->
+                                    "${batch.batchId} • ${batch.profileName} • " +
+                                        "${batch.count} كرت • ${batch.date}"
+                                }.orEmpty()
+                            OptionDropdown(
+                                label = "الدفعة الموجودة (يُختار معها باقة الدفعة نفسها)",
+                                value = selectedLabel,
+                                options = options,
+                                onSelect = { label ->
+                                    val batch = batchHistory.firstOrNull {
+                                        label.startsWith(it.batchId + " •")
+                                    }
+                                    if (batch != null) {
+                                        existingBatchId = batch.batchId
+                                        selectedProfile = batch.profileName
+                                        selectedBatchId = batch.batchId
+                                    }
+                                }
+                            )
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = existingBatchLabel,
+                            onValueChange = { existingBatchLabel = it },
+                            enabled = !controlsLocked,
+                            singleLine = true,
+                            label = { Text("اسم أو رقم الدفعة الموجودة") },
+                            supportingText = {
+                                Text(
+                                    "كروت Hotspot تُسجَّل بتعليق كل كرت على " +
+                                        "الراوتر وسجل النشاط؛ لا سجل دفعات محلياً لها"
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = batchNoteInput,
+                    onValueChange = {
+                        batchNoteInput = it.take(
+                            CardCreationOptions.MAX_NOTE_LENGTH
+                        )
+                    },
+                    enabled = !controlsLocked,
+                    singleLine = true,
+                    label = { Text("ملاحظة الدفعة (اختيارية)") },
+                    supportingText = {
+                        Text("تُحفظ مع التسجيل ونقطة البيع في تعليق كل كرت")
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "تصدير PDF متاح في خطوة الطباعة بعد إنشاء الكروت على الراوتر.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -916,22 +1743,97 @@ fun VoucherPrinterScreen(
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = VoucherPrinterPolicy.STEP_TITLES[0] + " (اختيار البروفايل)",
+                        text = VoucherPrinterPolicy.STEP_TITLES[0] + " (خيارات الباقة والراوتر)",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
+
+                    // Searchable package + router options: one field filters
+                    // the profile chips and the saved-router list.
+                    OutlinedTextField(
+                        value = optionsSearchQuery,
+                        onValueChange = { optionsSearchQuery = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        placeholder = { Text("ابحث في الباقات والراوترات…") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Search, contentDescription = null)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "الراوتر الحالي: " + (
+                            currentConnection?.let {
+                                "${it.name} (${it.host}:${it.port})"
+                            } ?: "غير متصل"
+                        ) + if (isConnectingRouter) " — جارٍ الاتصال…" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (routerConnectionError != null) {
+                        Text(
+                            routerConnectionError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    OptionDropdown(
+                        label = "تبديل الراوتر (راوترات محفوظة)",
+                        value = currentConnection?.let {
+                            "${it.name} (${it.host}:${it.port})"
+                        }.orEmpty(),
+                        options = CardCreationOptions.filterByQuery(
+                            savedConnections.map {
+                                "${it.name} (${it.host}:${it.port})"
+                            },
+                            optionsSearchQuery
+                        ),
+                        onSelect = { label ->
+                            val target = savedConnections.firstOrNull {
+                                "${it.name} (${it.host}:${it.port})" == label
+                            }
+                            if (target != null &&
+                                target.host != currentConnection?.host
+                            ) {
+                                pendingRouterSwitch = target
+                            }
+                        },
+                        onAdd = { showAddRouterDialog = true },
+                        addDescription = "إضافة راوتر",
+                        showSearch = false
+                    )
+
                     // Profile Picker
                     Column {
-                        Text("اختر بروفايل الخدمة المعتمد:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("اختر بروفايل الخدمة المعتمد:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            OutlinedButton(
+                                onClick = { showAddProfileDialog = true },
+                                enabled = !controlsLocked,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "إضافة باقة")
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("إضافة باقة", fontWeight = FontWeight.Bold)
+                            }
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.horizontalScroll(rememberScrollState())
                         ) {
-                            val activeList = if (selectedMode == VoucherMode.HOTSPOT) hotspotProfiles.map { it.name } else userManagerProfiles.map { it.name }
-                            if (activeList.isEmpty()) {
+                            val allProfiles = if (selectedMode == VoucherMode.HOTSPOT) hotspotProfiles.map { it.name } else userManagerProfiles.map { it.name }
+                            val activeList = CardCreationOptions.filterByQuery(
+                                allProfiles, optionsSearchQuery
+                            )
+                            if (allProfiles.isEmpty()) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -940,6 +1842,11 @@ fun VoucherPrinterScreen(
                                 ) {
                                     Text("لا توجد باقات متوفرة على الراوتر! أنشئ باقة أولاً؛ لن تُولّد كروت بباقة افتراضية.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                            } else if (activeList.isEmpty()) {
+                                Text(
+                                    "لا باقة مطابقة للبحث.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             } else {
                                 activeList.forEach { profileName ->
                                     val isSelected = selectedProfile == profileName
@@ -966,6 +1873,35 @@ fun VoucherPrinterScreen(
                         }
                     }
 
+                    // Point of sale + show-on-card (both modes).
+                    OptionDropdown(
+                        label = "نقطة البيع",
+                        value = selectedPos,
+                        options = posList,
+                        onSelect = { selectedPos = it },
+                        onAdd = { showAddPosDialog = true },
+                        addDescription = "إضافة نقطة بيع"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !controlsLocked) {
+                                showPosOnCard = !showPosOnCard
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = showPosOnCard,
+                            enabled = !controlsLocked,
+                            onCheckedChange = { showPosOnCard = it }
+                        )
+                        Text(
+                            "إظهار نقطة البيع على الكرت",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+
                     HorizontalDivider()
 
                     Text(
@@ -983,10 +1919,7 @@ fun VoucherPrinterScreen(
                     ) {
                         OutlinedTextField(
                             value = if (qtyToGenerate == 0) "" else qtyToGenerate.toString(),
-                            onValueChange = { raw ->
-                                qtyToGenerate = (raw.toIntOrNull() ?: 0)
-                                    .coerceIn(0, MAX_VOUCHERS_PER_BATCH)
-                            },
+                            onValueChange = { raw -> onQtyInput(raw) },
                             supportingText = {
                                 Text("الحد الأقصى $MAX_VOUCHERS_PER_BATCH كرت في الدفعة")
                             },
@@ -997,10 +1930,31 @@ fun VoucherPrinterScreen(
                             modifier = Modifier.weight(1f)
                         )
 
+                        // Pages <-> cards two-way sync (limitPerPage per page).
+                        OutlinedTextField(
+                            value = pageCountInput,
+                            onValueChange = { raw -> onPageCountInput(raw) },
+                            supportingText = {
+                                Text("متزامن مع الكروت ($limitPerPage بالصفحة)")
+                            },
+                            enabled = !controlsLocked,
+                            label = { Text("عدد الصفحات") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OutlinedTextField(
                             value = prefixText,
                             onValueChange = { raw ->
-                                val limited = VoucherPrinterPolicy.limitPrefixInput(raw)
+                                val limited = VoucherPrinterPolicy.limitPrefixInput(
+                                    CardCreationOptions.normalizeDigits(raw)
+                                )
                                 prefixText = limited.value
                                 prefixTruncated = limited.truncated
                             },
@@ -1018,6 +1972,23 @@ fun VoucherPrinterScreen(
                                 )
                             },
                             isError = prefixTruncated,
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        OutlinedTextField(
+                            value = suffixText,
+                            onValueChange = { raw ->
+                                suffixText = VoucherPrinterPolicy.limitPrefixInput(
+                                    CardCreationOptions.normalizeDigits(raw)
+                                ).value
+                            },
+                            enabled = !controlsLocked,
+                            label = { Text("لاحقة الكارت (Suffix)") },
+                            supportingText = {
+                                Text("الحد الأقصى ${VoucherPrinterPolicy.MAX_PREFIX_LENGTH} حرفاً")
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
@@ -1042,7 +2013,8 @@ fun VoucherPrinterScreen(
                         }
                     }
 
-                    // Conditional Sequential properties
+                    // Conditional Sequential properties: editable start and
+                    // end (Arabic digits normalised), synced with quantity.
                     AnimatedVisibility(visible = generationTypeSeq) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
@@ -1050,10 +2022,8 @@ fun VoucherPrinterScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedTextField(
-                                value = if (startSeqNum == 0) "" else startSeqNum.toString(),
-                                onValueChange = {
-                                    startSeqNum = (it.toIntOrNull() ?: 0).coerceAtLeast(0)
-                                },
+                                value = sequenceStartInput,
+                                onValueChange = { onSequenceStartInput(it) },
                                 enabled = !controlsLocked,
                                 label = { Text("رقم البداية التسلسلي") },
                                 supportingText = {
@@ -1067,52 +2037,96 @@ fun VoucherPrinterScreen(
                                 modifier = Modifier.weight(1.0f)
                             )
                             OutlinedTextField(
-                                // Nominal end only; "—" when quantity is 0
-                                // or the start is invalid (never start-1).
-                                value = VoucherPrinterPolicy.displayedSequenceEnd(
-                                    startSeqNum, qtyToGenerate
-                                )?.toString() ?: "—",
-                                onValueChange = {},
-                                enabled = false,
-                                label = { Text("رقم النهاية الاسمي") },
+                                value = sequenceEndInput,
+                                onValueChange = { onSequenceEndInput(it) },
+                                enabled = !controlsLocked,
+                                label = { Text("رقم النهاية التسلسلي") },
                                 supportingText = {
                                     if (qtyToGenerate < 1) {
                                         Text("أدخل عدد كروت 1 أو أكثر")
+                                    } else {
+                                        Text("كتابة النهاية تحسب العدد")
                                     }
                                 },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1.0f)
                             )
                         }
                         Text(
-                            text = "النهاية المعروضة اسمية دون تخطي الأسماء المشغولة على " +
+                            text = "النهاية اسمية دون تخطي الأسماء المشغولة على " +
                                 "الراوتر؛ عند وجود أسماء مشغولة داخل النطاق تتجاوز " +
-                                "النهاية الفعلية الرقم المعروض.",
+                                "النهاية الفعلية الرقم المدخل.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         }
                     }
 
-                    // Conditional Random properties
+                    // Conditional Random properties: length + charset/case.
                     AnimatedVisibility(visible = !generationTypeSeq) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("طول الرمز العشوائي:", style = MaterialTheme.typography.bodySmall)
-                            Slider(
-                                value = usernameLength.toFloat(),
-                                onValueChange = { usernameLength = it.toInt() },
-                                valueRange = CredentialStrength.MIN_CORE_LENGTH.toFloat()..12f,
-                                steps = 5,
-                                enabled = !controlsLocked,
-                                modifier = Modifier.padding(horizontal = 6.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("طول اسم المستخدم العشوائي:", style = MaterialTheme.typography.bodySmall)
+                                Slider(
+                                    value = usernameLength.toFloat(),
+                                    onValueChange = { usernameLength = it.toInt() },
+                                    valueRange = 4f..20f,
+                                    steps = 15,
+                                    enabled = !controlsLocked,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 6.dp)
+                                )
+                                Text("$usernameLength أحرف", fontWeight = FontWeight.Bold)
+                            }
+                            CharsetChips(
+                                label = "مجموعة محارف اسم المستخدم:",
+                                selected = usernameKind,
+                                onSelect = { usernameKind = it }
                             )
-                            Text("$usernameLength أحرف", fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    // Password mode: explicit three-way choice — matching,
-                    // separate alphanumeric (existing), or separate
-                    // numeric-only with a selectable 4/6/8-digit length.
+                    // Excluded characters (username + password pools).
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = excludedCharInput,
+                            onValueChange = {
+                                excludedCharInput =
+                                    CardCreationOptions.normalizeDigits(it)
+                            },
+                            enabled = !controlsLocked,
+                            singleLine = true,
+                            label = { Text("استبعاد محارف") },
+                            supportingText = {
+                                Text("مثال: 0O1Il — تُستبعد من الاسم وكلمة السر")
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                excludedCharInput = CredentialStrength
+                                    .withSimilarExcluded(excludedCharsNow())
+                                    .joinToString("")
+                            },
+                            enabled = !controlsLocked,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                "استبعاد المتشابهات (${CredentialStrength.SIMILAR_CHARS})",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Password pattern: same as username / random (length +
+                    // charset) / one fixed password (explicitly weak).
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             "كلمة المرور:",
@@ -1121,21 +2135,22 @@ fun VoucherPrinterScreen(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(
-                                selected = passwordMode ==
-                                    VoucherPasswordMode.MATCH_USERNAME,
+                                selected = passwordPattern ==
+                                    CardCreationOptions.PasswordPattern.SAME_AS_USERNAME,
                                 onClick = {
-                                    passwordMode = VoucherPasswordMode.MATCH_USERNAME
+                                    passwordPattern =
+                                        CardCreationOptions.PasswordPattern.SAME_AS_USERNAME
                                 },
                                 enabled = !controlsLocked
                             )
                             Column {
                                 Text(
-                                    "مطابقة لاسم المستخدم",
+                                    "مماثلة لاسم المستخدم",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "رمز دخول موحد (User = Pass) لتسهيل وتسريع تسجيل الدخول",
+                                    "رمز دخول موحد (User = Pass)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1143,124 +2158,122 @@ fun VoucherPrinterScreen(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(
-                                selected = passwordMode ==
-                                    VoucherPasswordMode.SEPARATE_ALPHANUMERIC,
+                                selected = passwordPattern ==
+                                    CardCreationOptions.PasswordPattern.RANDOM,
                                 onClick = {
-                                    passwordMode =
-                                        VoucherPasswordMode.SEPARATE_ALPHANUMERIC
+                                    passwordPattern =
+                                        CardCreationOptions.PasswordPattern.RANDOM
                                 },
                                 enabled = !controlsLocked
                             )
                             Column {
                                 Text(
-                                    "منفصلة: أحرف وأرقام",
+                                    "عشوائية لكل كرت",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "كلمة سر منفصلة ${CredentialStrength.SEPARATE_PASSWORD_LENGTH} أحرف وأرقام عشوائية لكل كرت",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(
-                                selected = passwordMode ==
-                                    VoucherPasswordMode.SEPARATE_NUMERIC,
-                                onClick = {
-                                    passwordMode = VoucherPasswordMode.SEPARATE_NUMERIC
-                                },
-                                enabled = !controlsLocked
-                            )
-                            Column {
-                                Text(
-                                    "منفصلة: رقمية فقط",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    "أرقام عشوائية فقط لكل كرت (SecureRandom)؛ " +
-                                        "4 أرقام ~13 بت فقط فهي ضعيفة وحدها",
+                                    "طول ومجموعة محارف من اختيارك (SecureRandom)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                         AnimatedVisibility(
-                            visible = passwordMode ==
-                                VoucherPasswordMode.SEPARATE_NUMERIC
+                            visible = passwordPattern ==
+                                CardCreationOptions.PasswordPattern.RANDOM
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    "طول كلمة المرور الرقمية:",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                VoucherPrinterPolicy.NUMERIC_PASSWORD_LENGTHS
-                                    .forEach { length ->
-                                        Button(
-                                            onClick = { numericPasswordLength = length },
-                                            enabled = !controlsLocked,
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor =
-                                                    if (numericPasswordLength == length) {
-                                                        Brand.accent
-                                                    } else {
-                                                        Brand.border
-                                                    },
-                                                contentColor =
-                                                    if (numericPasswordLength == length) {
-                                                        Color.White
-                                                    } else {
-                                                        Color.Black
-                                                    }
-                                            ),
-                                            contentPadding = PaddingValues(
-                                                horizontal = 10.dp, vertical = 4.dp
-                                            ),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                "$length أرقام (~" +
-                                                    String.format(
-                                                        Locale.US, "%.0f",
-                                                        VoucherPrinterPolicy
-                                                            .numericPasswordBits(length)
-                                                    ) + " بت)",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "طول كلمة السر:",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Slider(
+                                        value = passwordLength.toFloat(),
+                                        onValueChange = {
+                                            passwordLength = it.toInt()
+                                        },
+                                        valueRange = 4f..16f,
+                                        steps = 11,
+                                        enabled = !controlsLocked,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(horizontal = 6.dp)
+                                    )
+                                    Text(
+                                        "$passwordLength أحرف",
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
+                                CharsetChips(
+                                    label = "مجموعة محارف كلمة السر:",
+                                    selected = passwordKind,
+                                    onSelect = { passwordKind = it }
+                                )
                             }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = passwordPattern ==
+                                    CardCreationOptions.PasswordPattern.FIXED,
+                                onClick = {
+                                    passwordPattern =
+                                        CardCreationOptions.PasswordPattern.FIXED
+                                },
+                                enabled = !controlsLocked
+                            )
+                            Column {
+                                Text(
+                                    "ثابتة لكل الكروت",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "ضعيفة صراحة: من يعرفها يجرّبها على كل الأسماء",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Brand.onWarningContainer
+                                )
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = passwordPattern ==
+                                CardCreationOptions.PasswordPattern.FIXED
+                        ) {
+                            OutlinedTextField(
+                                value = fixedPasswordInput,
+                                onValueChange = { fixedPasswordInput = it },
+                                enabled = !controlsLocked,
+                                singleLine = true,
+                                label = { Text("كلمة السر الثابتة لكل الكروت") },
+                                supportingText = {
+                                    Text(
+                                        "0 بت إضافية من كلمة المرور؛ سيُطلب تأكيد " +
+                                            "صريح يسمّي الخطر قبل الإنشاء"
+                                    )
+                                },
+                                visualTransformation = PasswordVisualTransformation(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
 
-                    // Credential strength (audit G01/G02): sequential naming
-                    // is named as predictable/zero-entropy here and again in
-                    // the confirmation dialog before creation.
-                    val credentialAssessment = VoucherPrinterPolicy.assess(
-                        sequential = generationTypeSeq,
-                        usernameLength = usernameLength,
-                        passwordMode = passwordMode,
-                        numericPasswordLength = numericPasswordLength
-                    )
+                    // Credential strength (domain): sequential and fixed
+                    // configurations are named weak here and again in the
+                    // confirmation dialog before creation.
+                    val credentialAssessment = currentAssessment()
+                    val weakCredential = credentialAssessment.requiresConfirmation()
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (credentialAssessment.requiresConfirmation) {
+                        color = if (weakCredential) {
                             Color(0xFFFFFBEB)
                         } else {
                             Color(0xFFF0FDF4)
                         },
                         border = BorderStroke(
                             1.dp,
-                            if (credentialAssessment.requiresConfirmation) {
+                            if (weakCredential) {
                                 Color(0xFFFDE68A)
                             } else {
                                 Color(0xFFBBF7D0)
@@ -1274,12 +2287,10 @@ fun VoucherPrinterScreen(
                                 " بت (الموصى به " +
                                 String.format(Locale.US, "%.0f", CredentialStrength.MIN_RECOMMENDED_BITS) +
                                 " بت على الأقل)." +
-                                (VoucherPrinterPolicy.weakWarningAr(
-                                    credentialAssessment, passwordMode,
-                                    numericPasswordLength
-                                )?.let { " $it" } ?: ""),
+                                (credentialAssessment.warningAr()
+                                    ?.let { " $it" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (credentialAssessment.requiresConfirmation) {
+                            color = if (weakCredential) {
                                 Brand.onWarningContainer
                             } else {
                                 Brand.onSuccessContainer
@@ -1523,11 +2534,14 @@ fun VoucherPrinterScreen(
                     val previewSample = generatedVouchersList.firstOrNull()
                         ?: TempVoucher(
                             "NETCRAFT-101",
-                            when (passwordMode) {
-                                VoucherPasswordMode.MATCH_USERNAME -> "NETCRAFT-101"
-                                VoucherPasswordMode.SEPARATE_ALPHANUMERIC -> "K7M4Q9"
-                                VoucherPasswordMode.SEPARATE_NUMERIC ->
-                                    "48392071".take(numericPasswordLength)
+                            when (passwordPattern) {
+                                CardCreationOptions.PasswordPattern
+                                    .SAME_AS_USERNAME -> "NETCRAFT-101"
+                                CardCreationOptions.PasswordPattern.RANDOM ->
+                                    "•".repeat(passwordLength.coerceIn(1, 30))
+                                CardCreationOptions.PasswordPattern.FIXED ->
+                                    "••••••"
+                                CardCreationOptions.PasswordPattern.EMPTY -> ""
                             },
                             selectedProfile, "", false
                         )
@@ -1558,8 +2572,13 @@ fun VoucherPrinterScreen(
                                 .clip(RoundedCornerShape(16.dp))
                         )
                     } else {
-                        val livePreviewBitmap = remember(previewSample, effectiveVoucherStyle) {
-                            VoucherPrintRenderer.renderCardBitmap(previewSample, effectiveVoucherStyle)
+                        val livePreviewBitmap = remember(
+                            previewSample, effectiveVoucherStyle,
+                            effectivePosName, effectiveShowPos
+                        ) {
+                            VoucherPrintRenderer.renderCardBitmap(
+                                withPosDetails(previewSample), effectiveVoucherStyle
+                            )
                         }
                         Image(
                             bitmap = livePreviewBitmap.asImageBitmap(),
@@ -1609,7 +2628,8 @@ fun VoucherPrinterScreen(
                         // are being generated OR an actual card already
                         // carries a differing password that will print.
                         AnimatedVisibility(
-                            visible = passwordMode != VoucherPasswordMode.MATCH_USERNAME ||
+                            visible = passwordPattern !=
+                                CardCreationOptions.PasswordPattern.SAME_AS_USERNAME ||
                                 generatedVouchersList.any {
                                     VoucherHtmlTemplate.shouldShowPassword(
                                         it.username, it.password
@@ -1716,6 +2736,42 @@ fun VoucherPrinterScreen(
                                 }
                             }
                         }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = pageCountInput,
+                            onValueChange = { onPageCountInput(it) },
+                            enabled = !controlsLocked,
+                            singleLine = true,
+                            label = { Text("عدد الصفحات") },
+                            supportingText = {
+                                Text("متزامن مع عدد الكروت باتجاهين")
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = if (qtyToGenerate == 0) "" else qtyToGenerate.toString(),
+                            onValueChange = { onQtyInput(it) },
+                            enabled = !controlsLocked,
+                            singleLine = true,
+                            label = { Text("عدد الكروت") },
+                            supportingText = {
+                                Text("الحد الأقصى $MAX_VOUCHERS_PER_BATCH")
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
                     }
 
                     Row(
@@ -1909,9 +2965,15 @@ fun VoucherPrinterScreen(
 
                                     HorizontalDivider(color = Color(0xFFEDF2F7))
 
-                                    val pageBitmap = remember(pageVouchers, effectiveColumns, effectiveLimitPerPage, effectiveVoucherStyle) {
+                                    val pageBitmap = remember(
+                                        pageVouchers, effectiveColumns,
+                                        effectiveLimitPerPage, effectiveVoucherStyle,
+                                        effectivePosName, effectiveShowPos
+                                    ) {
                                         VoucherPrintRenderer.renderPageBitmap(
-                                            vouchers = pageVouchers,
+                                            vouchers = pageVouchers.map {
+                                                withPosDetails(it)
+                                            },
                                             columns = effectiveColumns,
                                             cardsPerPageLimit = effectiveLimitPerPage,
                                             style = effectiveVoucherStyle
@@ -1932,6 +2994,242 @@ fun VoucherPrinterScreen(
                               }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+
+        // Batch registration (new/existing + note).
+        item(span = { GridItemSpan(12) }) {
+            RegistrationSection()
+        }
+
+        // Recent User Manager batches: paginated table; selecting a row
+        // registers the next cards into it and adopts its profile. There
+        // is no navigation callback into batch management from this
+        // screen, so selection links registration instead of navigating.
+        item(span = { GridItemSpan(12) }) {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "آخر دفعات User Manager",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (selectedMode != VoucherMode.USER_MANAGER) {
+                        Text(
+                            "سجل الدفعات المحلي خاص بـUser Manager؛ كروت Hotspot " +
+                                "تُسجَّل بتعليق الكرت على الراوتر وسجل النشاط.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (batchHistory.isEmpty()) {
+                        Text(
+                            "لا دفعات مسجلة على هذا الراوتر بعد.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        val pageInfo = CardCreationOptions.paginate(
+                            batchHistory.size, batchTablePage, 5
+                        )
+                        CardCreationOptions.pageSlice(
+                            batchHistory, pageInfo.page, 5
+                        ).forEach { batch ->
+                            val isSelectedBatch = selectedBatchId == batch.batchId
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                                    .copy(alpha = 0.4f),
+                                border = BorderStroke(
+                                    if (isSelectedBatch) 2.dp else 1.dp,
+                                    if (isSelectedBatch) Brand.accent
+                                    else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !controlsLocked) {
+                                        selectedBatchId =
+                                            if (isSelectedBatch) null else batch.batchId
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        "${batch.batchId} • ${batch.count} كرت • " +
+                                            "${batch.profileName} • ${batch.date}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (isSelectedBatch) {
+                                        val batchCards = remember(batch.batchId) {
+                                            runCatching { batch.toCards() }
+                                                .getOrDefault(emptyList())
+                                        }
+                                        val parsedComment = CardCreationOptions
+                                            .parseBatchComment(
+                                                batchCards.firstOrNull()?.comment
+                                                    .orEmpty()
+                                            )
+                                        Text(
+                                            text = (parsedComment.posName?.let {
+                                                "نقطة البيع: $it • "
+                                            } ?: "") +
+                                                (parsedComment.note?.let {
+                                                    "ملاحظة: $it • "
+                                                } ?: "") +
+                                                if (batchCards.isNotEmpty()) {
+                                                    "الكروت: " + batchCards.take(20)
+                                                        .joinToString("، ") {
+                                                            it.username
+                                                        } +
+                                                        if (batchCards.size > 20) {
+                                                            " و${batchCards.size - 20} أخرى"
+                                                        } else {
+                                                            ""
+                                                        }
+                                                } else {
+                                                    "لا كروت مقروءة في سجل هذه الدفعة"
+                                                },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme
+                                                .onSurfaceVariant
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                batchRegistration =
+                                                    CardCreationOptions
+                                                        .BatchRegistration.EXISTING
+                                                existingBatchId = batch.batchId
+                                                selectedProfile = batch.profileName
+                                                AppFeedback.info(
+                                                    "ستُسجَّل الكروت القادمة في " +
+                                                        "الدفعة ${batch.batchId} " +
+                                                        "وباقتها ${batch.profileName}",
+                                                    long = true
+                                                )
+                                            },
+                                            enabled = !controlsLocked
+                                        ) {
+                                            Text(
+                                                "تسجيل الكروت القادمة في هذه الدفعة",
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (batchHistory.size > 5) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        batchTablePage =
+                                            (pageInfo.page - 1).coerceAtLeast(1)
+                                    },
+                                    enabled = pageInfo.page > 1 && !controlsLocked
+                                ) {
+                                    Text("السابق")
+                                }
+                                Text(
+                                    "صفحة ${pageInfo.page} من ${pageInfo.pageCount} " +
+                                        "(${batchHistory.size} دفعة)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(
+                                    onClick = {
+                                        batchTablePage = (pageInfo.page + 1)
+                                            .coerceAtMost(pageInfo.pageCount)
+                                    },
+                                    enabled = pageInfo.page < pageInfo.pageCount &&
+                                        !controlsLocked
+                                ) {
+                                    Text("التالي")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Excel/CSV import tab-equivalent section: existing CardImport
+        // engine + preview, then the same creation/registration path.
+        item(span = { GridItemSpan(12) }) {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "استيراد Excel أو CSV",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "يُقرأ الملف بمحرك الاستيراد القائم وتظهر معاينة " +
+                            "بالمقبول والمرفوض والاعتماد الضعيف قبل أي إنشاء؛ " +
+                            "الصفوف بلا باقة تأخذ الباقة المختارة أعلاه، ثم " +
+                            "تُزامَن الكروت ويُفحص التصادم وتُسجَّل الدفعة " +
+                            "كالتوليد تماماً (الحد $MAX_VOUCHERS_PER_BATCH كرت هنا).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (selectedProfile.isBlank()) {
+                                AppFeedback.info(
+                                    "اختر باقة أولاً؛ الصفوف بلا باقة في " +
+                                        "الملف تأخذ اختيارك الصريح",
+                                    long = true
+                                )
+                            } else {
+                                importFilePicker.launch(
+                                    arrayOf(
+                                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                        "text/csv",
+                                        "text/plain",
+                                        "application/octet-stream"
+                                    )
+                                )
+                            }
+                        },
+                        enabled = !controlsLocked,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.TableChart, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "اختيار ملف Excel أو CSV للاستيراد",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -2159,7 +3457,7 @@ fun VoucherPrinterScreen(
                             }
                             val printerHelper = VoucherPDFPrinter(
                                 context = context,
-                                vouchers = printable,
+                                vouchers = printable.map { withPosDetails(it) },
                                 style = effectiveVoucherStyle,
                                 cols = effectiveColumns,
                                 cardsPerPage = effectiveLimitPerPage
@@ -2360,5 +3658,364 @@ fun VoucherPrinterScreen(
         item(span = { GridItemSpan(12) }) {
             Spacer(modifier = Modifier.height(40.dp))
         }
+    }
+
+    // --- Add point of sale (persisted, shared with User Manager) ---
+    if (showAddPosDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddPosDialog = false },
+            title = { Text("إضافة نقطة بيع جديدة", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = newPosInput,
+                    onValueChange = { newPosInput = it },
+                    enabled = !controlsLocked,
+                    singleLine = true,
+                    label = { Text("اسم نقطة البيع أو المتجر") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newPosInput.isNotBlank()) {
+                            posList = listOf(CardCreationOptions.NO_POS_LABEL) +
+                                CardCreationOptions.withPosOption(
+                                    posList.drop(1), newPosInput
+                                )
+                            posPrefs.edit()
+                                .putString(
+                                    "pos_options",
+                                    CardCreationOptions.encodePosOptions(posList)
+                                )
+                                .apply()
+                            selectedPos = newPosInput.trim()
+                            newPosInput = ""
+                            showAddPosDialog = false
+                        }
+                    }
+                ) {
+                    Text("إضافة")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddPosDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // --- Add package for the current mode ---
+    if (showAddProfileDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddProfileDialog = false },
+            title = {
+                Text(
+                    if (selectedMode == VoucherMode.HOTSPOT) {
+                        "إضافة باقة Hotspot جديدة"
+                    } else {
+                        "إضافة باقة User Manager جديدة"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newProfileNameInput,
+                        onValueChange = { newProfileNameInput = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("اسم الباقة") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    if (selectedMode == VoucherMode.USER_MANAGER) {
+                        OutlinedTextField(
+                            value = newProfilePriceInput,
+                            onValueChange = {
+                                newProfilePriceInput = CardCreationOptions
+                                    .normalizeDigits(it)
+                                    .filter { ch -> ch.isDigit() }
+                            },
+                            enabled = !controlsLocked,
+                            singleLine = true,
+                            label = { Text("السعر") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = newProfileSharedInput,
+                            onValueChange = {
+                                newProfileSharedInput = CardCreationOptions
+                                    .normalizeDigits(it)
+                                    .filter { ch -> ch.isDigit() }
+                            },
+                            enabled = !controlsLocked,
+                            singleLine = true,
+                            label = { Text("عدد المستخدمين المشتركين") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        OutlinedTextField(
+                            value = newProfileRateInput,
+                            onValueChange = { newProfileRateInput = it },
+                            enabled = !controlsLocked,
+                            singleLine = true,
+                            label = { Text("حد السرعة (اختياري، مثال 2M/2M)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !controlsLocked && newProfileNameInput.isNotBlank(),
+                    onClick = {
+                        val profName = newProfileNameInput.trim()
+                        val existingNames = if (
+                            selectedMode == VoucherMode.HOTSPOT
+                        ) {
+                            hotspotProfiles.map { it.name }
+                        } else {
+                            userManagerProfiles.map { it.name }
+                        }
+                        if (profName in existingNames) {
+                            AppFeedback.info(
+                                "الباقة \"$profName\" موجودة أصلاً على الراوتر",
+                                long = true
+                            )
+                            return@Button
+                        }
+                        if (selectedMode == VoucherMode.HOTSPOT) {
+                            viewModel.addHotspotProfile(
+                                HotspotProfile(
+                                    name = profName,
+                                    sharedUsers = newProfileSharedInput
+                                        .ifBlank { "1" },
+                                    rateLimit = newProfileRateInput.trim()
+                                        .ifBlank { "unlimited" }
+                                ),
+                                onSuccess = {
+                                    selectedProfile = profName
+                                    newProfileNameInput = ""
+                                    showAddProfileDialog = false
+                                    AppFeedback.success("تمت إضافة الباقة $profName")
+                                },
+                                onError = { err -> AppFeedback.error(err, long = true) }
+                            )
+                        } else {
+                            viewModel.addUserManagerProfile(
+                                profile = UserManagerProfile(
+                                    name = profName,
+                                    validity = "30d",
+                                    price = CardCreationOptions
+                                        .parseNonNegativeInt(newProfilePriceInput)
+                                        ?: 0,
+                                    sharedUsers = 1
+                                ),
+                                onSuccess = {
+                                    selectedProfile = profName
+                                    newProfileNameInput = ""
+                                    showAddProfileDialog = false
+                                    AppFeedback.success("تمت إضافة الباقة $profName")
+                                },
+                                onError = { err -> AppFeedback.error(err, long = true) }
+                            )
+                        }
+                    }
+                ) {
+                    Text("حفظ الباقة")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddProfileDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // --- Confirm router switch ---
+    pendingRouterSwitch?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingRouterSwitch = null },
+            title = { Text("تبديل الراوتر", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "الاتصال بـ \"${target.name}\" (${target.host}:${target.port})؟ " +
+                        "ستُعاد مزامنة الباقات والكروت من الراوتر الجديد، " +
+                        "ولن يُنشأ أي كرت أثناء التبديل."
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !controlsLocked && !isConnectingRouter,
+                    onClick = {
+                        pendingRouterSwitch = null
+                        viewModel.connectRouter(target) {
+                            AppFeedback.success("تم الاتصال بالراوتر ${target.name}")
+                        }
+                    }
+                ) {
+                    Text("اتصال", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRouterSwitch = null }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // --- Add router (connect + save through the existing flow) ---
+    if (showAddRouterDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddRouterDialog = false },
+            title = { Text("إضافة راوتر", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newRouterNameInput,
+                        onValueChange = { newRouterNameInput = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("اسم الراوتر") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    OutlinedTextField(
+                        value = newRouterHostInput,
+                        onValueChange = { newRouterHostInput = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("العنوان (IP أو نطاق)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    OutlinedTextField(
+                        value = newRouterPortInput,
+                        onValueChange = {
+                            newRouterPortInput = CardCreationOptions
+                                .normalizeDigits(it)
+                                .filter { ch -> ch.isDigit() }
+                        },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("المنفذ") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    OutlinedTextField(
+                        value = newRouterUserInput,
+                        onValueChange = { newRouterUserInput = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("اسم مستخدم الراوتر") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    OutlinedTextField(
+                        value = newRouterPasswordInput,
+                        onValueChange = { newRouterPasswordInput = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("كلمة مرور الراوتر") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = newRouterUseSsl,
+                            onCheckedChange = { newRouterUseSsl = it },
+                            enabled = !controlsLocked
+                        )
+                        Text("اتصال آمن SSL", style = MaterialTheme.typography.bodySmall)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Checkbox(
+                            checked = newRouterRememberPassword,
+                            onCheckedChange = { newRouterRememberPassword = it },
+                            enabled = !controlsLocked
+                        )
+                        Text("حفظ كلمة المرور", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (routerConnectionError != null) {
+                        Text(
+                            routerConnectionError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !controlsLocked && !isConnectingRouter &&
+                        newRouterHostInput.isNotBlank() &&
+                        newRouterUserInput.isNotBlank(),
+                    onClick = {
+                        val port = CardCreationOptions
+                            .parseNonNegativeInt(newRouterPortInput)
+                            ?.takeIf { it in 1..65535 }
+                        if (port == null) {
+                            AppFeedback.info(
+                                "أدخل منفذاً صحيحاً من 1 إلى 65535", long = true
+                            )
+                            return@Button
+                        }
+                        viewModel.connectManualRouter(
+                            name = newRouterNameInput.trim(),
+                            host = newRouterHostInput.trim(),
+                            port = port,
+                            username = newRouterUserInput.trim(),
+                            password = newRouterPasswordInput,
+                            useSsl = newRouterUseSsl,
+                            rememberPassword = newRouterRememberPassword,
+                            onSuccess = {
+                                showAddRouterDialog = false
+                                newRouterPasswordInput = ""
+                                AppFeedback.success("تم الاتصال بالراوتر وحفظه")
+                            }
+                        )
+                    }
+                ) {
+                    Text("اتصال وحفظ", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddRouterDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // --- Excel/CSV import preview (existing CardImport dialog) ---
+    importFileResult?.let { result ->
+        CardImportPreviewDialog(
+            result = result,
+            batchIdentity = importFileIdentity,
+            sessionCount = parallelSessions,
+            onDismiss = { importFileResult = null },
+            onConfirm = { accepted ->
+                importFileResult = null
+                startFileImport(accepted, importFileIdentity)
+            }
+        )
     }
 }

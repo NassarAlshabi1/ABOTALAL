@@ -55,7 +55,13 @@ import com.example.data.model.UserManagerUser
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.feature.print.CardPrintAndExportHelper
-import com.example.domain.cards.BatchCredentialChange
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.example.data.local.RouterConnection
+import com.example.domain.cards.CardCreationOptions
+import com.example.domain.cards.CardImport
 import com.example.domain.cards.CredentialStrength
 import com.example.domain.cards.SampleCardPreview
 import com.example.ui.components.LiveCardPreview
@@ -64,6 +70,7 @@ import com.example.core.routeros.toAsciiDigits
 import com.example.ui.theme.Brand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -81,7 +88,11 @@ private data class BatchSubmissionSnapshot(
     val posName: String,
     val showPosOnCard: Boolean,
     val templateName: String,
-    val users: List<UserManagerUser>
+    val users: List<UserManagerUser>,
+    val registration: CardCreationOptions.BatchRegistration =
+        CardCreationOptions.BatchRegistration.NEW,
+    val existingBatchId: String? = null,
+    val note: String = ""
 )
 
 /**
@@ -114,6 +125,10 @@ fun UserManagerBatchFullDialog(
     val userManagerUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
     val parallelSessions by viewModel.parallelVoucherSessions.collectAsStateWithLifecycle()
     val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
+    val savedConnections by viewModel.savedConnections.collectAsStateWithLifecycle()
+    val currentConnection by viewModel.currentConnection.collectAsStateWithLifecycle()
+    val isConnectingRouter by viewModel.isConnecting.collectAsStateWithLifecycle()
+    val routerConnectionError by viewModel.connectionError.collectAsStateWithLifecycle()
 
     // Sending state is declared before any effect/control that must respect
     // it. While a batch is being sent (create or import), every control that
@@ -141,17 +156,34 @@ fun UserManagerBatchFullDialog(
         }
     }
     var profileDropdownExpanded by remember { mutableStateOf(false) }
+    // One search field filters both the package list and the saved-router
+    // list in the package-options section.
+    var optionsSearchQuery by remember { mutableStateOf("") }
+    var pendingRouterSwitch by remember { mutableStateOf<RouterConnection?>(null) }
+    var showAddRouterDialog by remember { mutableStateOf(false) }
+    var newRouterNameInput by remember { mutableStateOf("") }
+    var newRouterHostInput by remember { mutableStateOf("") }
+    var newRouterPortInput by remember { mutableStateOf("8729") }
+    var newRouterUserInput by remember { mutableStateOf("") }
+    var newRouterPasswordInput by remember { mutableStateOf("") }
+    var newRouterUseSsl by remember { mutableStateOf(true) }
+    var newRouterRememberPassword by remember { mutableStateOf(true) }
     var showAddProfileDialog by remember { mutableStateOf(false) }
     var newProfileNameInput by remember { mutableStateOf("") }
     var newProfilePriceInput by remember { mutableStateOf("") }
 
-    // POS / نقطة البيع
+    // POS / نقطة البيع. Options persist in the shared template prefs (same
+    // key the voucher screen reads) so both creation paths offer one list.
     var posList by remember {
         mutableStateOf(
-            listOf("بدون نقطة بيع")
+            listOf(CardCreationOptions.NO_POS_LABEL) +
+                CardCreationOptions.decodePosOptions(
+                    sharedPrefs.getString("pos_options", null)
+                )
         )
     }
-    var selectedPos by remember { mutableStateOf("بدون نقطة بيع") }
+    var selectedPos by remember { mutableStateOf(CardCreationOptions.NO_POS_LABEL) }
+    var posSearchQuery by remember { mutableStateOf("") }
     var posDropdownExpanded by remember { mutableStateOf(false) }
     var showAddPosDialog by remember { mutableStateOf(false) }
     var newPosInput by remember { mutableStateOf("") }
@@ -164,18 +196,38 @@ fun UserManagerBatchFullDialog(
     var showLinkTemplateDialog by remember { mutableStateOf(false) }
 
     // Section 2: مواصفات الكروت
+    // Password patterns: empty / same as username / random (preset or
+    // custom length+charset) / one fixed password for the whole batch.
+    // The fixed pattern is explicitly weak and always confirms (domain).
+    val customPasswordCardType = "كلمة سر عشوائية مخصصة"
+    val fixedPasswordCardType = "كلمة سر ثابتة"
     val cardTypeOptions = listOf(
         CredentialStrength.UM_CARD_TYPE_EMPTY,
         CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME,
         CredentialStrength.UM_CARD_TYPE_SEPARATE,
         CredentialStrength.UM_CARD_TYPE_COMBINED,
-        CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT
+        CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT,
+        customPasswordCardType,
+        fixedPasswordCardType
     )
+    var customPasswordLengthInput by rememberSaveable { mutableStateOf("8") }
+    var customPasswordKind by remember {
+        mutableStateOf(CardCreationOptions.CharSetKind.READABLE_UPPER_DIGITS)
+    }
+    var customPasswordKindExpanded by remember { mutableStateOf(false) }
+    var fixedPasswordInput by remember { mutableStateOf("") }
     // Strong default (audit G02): combined independent password, not empty.
     var selectedCardType by rememberSaveable { mutableStateOf(CredentialStrength.UM_DEFAULT_CARD_TYPE) }
     var cardTypeDropdownExpanded by remember { mutableStateOf(false) }
 
-    val namePatternOptions = listOf("ارقام فقط", "احرف وارقام", "احرف صغيرة فقط", "احرف كبيرة فقط")
+    val namePatternOptions = listOf(
+        "ارقام فقط", "احرف وارقام", "احرف صغيرة فقط", "احرف كبيرة فقط",
+        CardCreationOptions.UM_NAME_PATTERN_MIXED
+    )
+    // Naming: random core (default) or a sequential start..end range.
+    var sequentialNaming by rememberSaveable { mutableStateOf(false) }
+    var sequenceStartInput by rememberSaveable { mutableStateOf("1001") }
+    var sequenceEndInput by rememberSaveable { mutableStateOf("") }
     // Strong default (audit G02): alphanumeric 9 (45 bits), not digits 9.
     var selectedNamePattern by rememberSaveable { mutableStateOf(CredentialStrength.UM_DEFAULT_NAME_PATTERN) }
     var namePatternDropdownExpanded by remember { mutableStateOf(false) }
@@ -195,6 +247,9 @@ fun UserManagerBatchFullDialog(
         .coerceIn(1, CardPrintAndExportHelper.MAX_ROWS)
     val cardsPerPage = templateCols * templateRows
     var cardCountInput by rememberSaveable { mutableStateOf("1") }
+    // Editable page count, kept in sync with the card count both ways:
+    // typing pages fills whole pages, typing cards recomputes pages.
+    var pageCountInput by rememberSaveable { mutableStateOf("") }
     // Accurate sheet count from the full template config (fixed-size cards
     // can fit fewer per A4 sheet than columns*rows); grid estimate only
     // when no saved design/template is linked.
@@ -230,6 +285,7 @@ fun UserManagerBatchFullDialog(
     // profile's template (audit H2).
     var previewBatchTemplateName by remember { mutableStateOf("") }
     var previewBatchShowPosOnCard by remember { mutableStateOf(false) }
+    var previewBatchPosName by remember { mutableStateOf("") }
     // Explicit risk confirmation (weak credential and/or no print template)
     // pending for "create" or "import"; nothing is sent until confirmed.
     var pendingRiskAction by remember { mutableStateOf<String?>(null) }
@@ -240,14 +296,394 @@ fun UserManagerBatchFullDialog(
     // require confirmation instead of deleting on the first tap.
     var pendingDeleteBatch by remember { mutableStateOf<GeneratedBatchRecord?>(null) }
 
+    // Batch registration: open a new record or join an existing batch,
+    // with an operator note. Shared by create, text import and file import.
+    var batchRegistration by remember {
+        mutableStateOf(CardCreationOptions.BatchRegistration.NEW)
+    }
+    var existingBatchId by remember { mutableStateOf<String?>(null) }
+    var batchNoteInput by remember { mutableStateOf("") }
+    // Recent-batches table: pagination + row selection.
+    var batchTablePage by remember { mutableIntStateOf(1) }
+    var selectedBatchId by remember { mutableStateOf<String?>(null) }
+    var templateSearchQuery by remember { mutableStateOf("") }
+
     // Import Batch State
     var importRawText by remember { mutableStateOf("") }
+    // Excel/CSV file import through the existing CardImport engine.
+    var importFileResult by remember { mutableStateOf<CardImport.Result?>(null) }
+    var importFileIdentity by remember { mutableStateOf("") }
+    var pendingFileImport by remember {
+        mutableStateOf<Pair<List<CardImport.ImportedCard>, String>?>(null)
+    }
 
     // Update template link when profile changes
     LaunchedEffect(selectedProfileName) {
         if (!controlsLocked) {
             linkedTemplateName = sharedPrefs.getString("${selectedProfileName}_template", "") ?: ""
         }
+    }
+
+
+    // ---- Shared creation-option helpers (domain: CardCreationOptions) ----
+
+    fun excludedCharsNow(): Set<Char> =
+        if (excludeCharEnabled) excludedCharInput.toAsciiDigits().toSet()
+        else emptySet()
+
+    fun passwordPatternFor(cardType: String): CardCreationOptions.PasswordPattern =
+        when (cardType) {
+            CredentialStrength.UM_CARD_TYPE_EMPTY ->
+                CardCreationOptions.PasswordPattern.EMPTY
+            CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME ->
+                CardCreationOptions.PasswordPattern.SAME_AS_USERNAME
+            fixedPasswordCardType -> CardCreationOptions.PasswordPattern.FIXED
+            else -> CardCreationOptions.PasswordPattern.RANDOM
+        }
+
+    fun passwordPoolFor(cardType: String, excluded: Set<Char>): String =
+        if (cardType == customPasswordCardType) {
+            CardCreationOptions.pool(customPasswordKind, excluded)
+        } else {
+            CredentialStrength.umPasswordPool(cardType, excluded)
+        }
+
+    fun passwordLengthFor(cardType: String): Int =
+        if (cardType == customPasswordCardType) {
+            CardCreationOptions.parseNonNegativeInt(customPasswordLengthInput) ?: 0
+        } else {
+            CredentialStrength.umPasswordLength(cardType)
+        }
+
+    /** Domain assessment of the current controls, or null on bad lengths. */
+    fun currentAssessment(): CardCreationOptions.Assessment? {
+        val excluded = excludedCharsNow()
+        val coreLength = if (sequentialNaming) {
+            0
+        } else {
+            val len = CardCreationOptions.parseNonNegativeInt(nameLengthInput)
+                ?: return null
+            (len - cardPrefixInput.toAsciiDigits().length -
+                cardSuffixInput.toAsciiDigits().length).coerceAtLeast(0)
+        }
+        return CardCreationOptions.assess(
+            CardCreationOptions.Spec(
+                sequential = sequentialNaming,
+                usernameCoreLength = coreLength,
+                usernamePool = cardCodeCharacterPool(selectedNamePattern, excluded),
+                passwordPattern = passwordPatternFor(selectedCardType),
+                passwordLength = passwordLengthFor(selectedCardType),
+                passwordPool = passwordPoolFor(selectedCardType, excluded),
+            )
+        )
+    }
+
+    /** Error when registering into an existing batch is not yet valid. */
+    fun registrationError(): String? {
+        if (batchRegistration != CardCreationOptions.BatchRegistration.EXISTING) {
+            return null
+        }
+        val existing = batchRecords.firstOrNull { it.batchId == existingBatchId }
+            ?: return "اختر الدفعة الموجودة التي ستُسجَّل فيها الكروت أولاً"
+        if (existing.profileName != selectedProfileName) {
+            return "الدفعة الموجودة المختارة لباقة \"${existing.profileName}\" " +
+                "لا لباقة \"$selectedProfileName\"؛ اختر دفعة من الباقة نفسها " +
+                "أو سجّل دفعة جديدة حتى لا تختلط الباقات في سجل واحد"
+        }
+        return null
+    }
+
+    /** Card comment freezing registration + POS + note for this submission. */
+    fun submissionComment(): String = CardCreationOptions.batchComment(
+        registration = batchRegistration,
+        existingBatchRef = existingBatchId.orEmpty(),
+        posName = selectedPos,
+        showPosOnCard = showPosOnCard,
+        note = batchNoteInput,
+    )
+
+    /**
+     * Record to persist for [created]: a fresh record for a new batch, or
+     * the existing record with the created cards merged in (never
+     * duplicated) when registering into an existing batch.
+     */
+    fun recordForRegistration(
+        created: List<UserManagerUser>,
+        snapshot: BatchSubmissionSnapshot,
+        newBatchId: String,
+        date: String,
+    ): GeneratedBatchRecord {
+        val existing = if (
+            snapshot.registration == CardCreationOptions.BatchRegistration.EXISTING
+        ) {
+            batchRecords.firstOrNull { it.batchId == snapshot.existingBatchId }
+        } else {
+            null
+        }
+        return if (existing != null) {
+            val merged = CardCreationOptions.mergeByKey(existing.cards, created) {
+                it.username
+            }
+            existing.copy(count = merged.size, cards = merged)
+        } else {
+            GeneratedBatchRecord(
+                batchId = newBatchId,
+                date = date,
+                profileName = snapshot.profileName,
+                count = created.size,
+                pricePerCard = snapshot.pricePerCard,
+                prefix = snapshot.prefix,
+                cards = created
+            )
+        }
+    }
+
+    // Two-way pages<->cards and sequence start/end/count synchronisation.
+    // Arabic digits are normalised as the operator types.
+    fun syncSequenceEndFromCount() {
+        if (!sequentialNaming) return
+        val start = CardCreationOptions.parseNonNegativeInt(sequenceStartInput)
+        val count = CardCreationOptions.parseNonNegativeInt(cardCountInput)
+        sequenceEndInput = if (start != null && count != null) {
+            CardCreationOptions.sequenceEnd(start.toLong(), count.toLong())
+                ?.toString().orEmpty()
+        } else {
+            ""
+        }
+    }
+
+    fun syncPagesFromCount() {
+        val count = CardCreationOptions.parseNonNegativeInt(cardCountInput)
+        pageCountInput = if (count != null && count > 0) {
+            CardCreationOptions.pagesForCards(count, cardsPerPage).toString()
+        } else {
+            ""
+        }
+    }
+
+    fun onCardCountInput(raw: String) {
+        cardCountInput = CardCreationOptions.normalizeDigits(raw)
+            .filter { it.isDigit() }
+        syncPagesFromCount()
+        syncSequenceEndFromCount()
+    }
+
+    fun onPageCountInput(raw: String) {
+        pageCountInput = CardCreationOptions.normalizeDigits(raw)
+            .filter { it.isDigit() }
+        val pages = CardCreationOptions.parseNonNegativeInt(pageCountInput)
+        if (pages != null && pages > 0) {
+            val cards = CardCreationOptions.cardsForPages(pages, cardsPerPage)
+                .coerceAtMost(5000)
+            cardCountInput = cards.toString()
+            syncSequenceEndFromCount()
+        }
+    }
+
+    fun onSequenceStartInput(raw: String) {
+        sequenceStartInput = CardCreationOptions.normalizeDigits(raw)
+            .filter { it.isDigit() }
+        syncSequenceEndFromCount()
+    }
+
+    fun onSequenceEndInput(raw: String) {
+        sequenceEndInput = CardCreationOptions.normalizeDigits(raw)
+            .filter { it.isDigit() }
+        val start = CardCreationOptions.parseNonNegativeInt(sequenceStartInput)
+        val end = CardCreationOptions.parseNonNegativeInt(sequenceEndInput)
+        if (start != null && end != null) {
+            val count = CardCreationOptions.sequenceCount(
+                start.toLong(), end.toLong()
+            )
+            if (count != null && count <= 5000L) {
+                cardCountInput = count.toString()
+                syncPagesFromCount()
+            }
+        }
+    }
+
+    // Excel/CSV file import: the existing CardImport engine parses and
+    // validates (preview dialog confirms weak/large), then the cards go
+    // through the same sync + journal/outbox batch path as every creation.
+    fun executeFileImport(
+        accepted: List<CardImport.ImportedCard>,
+        identity: String,
+        confirmedTemplateRisk: Boolean,
+    ) {
+        if (controlsLocked) return
+        val otherProfiles = accepted.map { it.profile }.distinct()
+            .filter { it != selectedProfileName }
+        if (otherProfiles.isNotEmpty()) {
+            AppFeedback.error(
+                "الملف يحمل كروتاً لباقات أخرى (${otherProfiles.joinToString("، ")}) " +
+                    "غير الباقة المختارة \"$selectedProfileName\"؛ اختر باقة الملف " +
+                    "أو قسّم الملف حتى يبقى سجل الدفعة لباقة واحدة. لم يُنشأ أي كرت.",
+                long = true
+            )
+            return
+        }
+        registrationError()?.let {
+            AppFeedback.info(it, long = true)
+            return
+        }
+        if (!confirmedTemplateRisk &&
+            CredentialStrength.requiresTemplateConfirmation(linkedTemplateName)
+        ) {
+            pendingFileImport = accepted to identity
+            pendingRiskMessage =
+                "الباقة \"$selectedProfileName\" غير مرتبطة بقالب طباعة: " +
+                    "ستُستورد الكروت إلى الراوتر بلا قالب، ولن تُطبع هذه " +
+                    "الدفعة إلا بعد ربط قالب بباقة الدفعة نفسها."
+            pendingRiskAction = "fileImport"
+            return
+        }
+        val profileName = selectedProfileName
+        val posName = selectedPos
+        val showPos = showPosOnCard
+        val templateName = linkedTemplateName
+        val comment = submissionComment()
+        val users = accepted.map { card ->
+            UserManagerUser(
+                username = card.username,
+                password = card.password,
+                profile = card.profile,
+                active = true,
+                uptimeUsed = "0s",
+                downloadLimit = "unlimited",
+                comment = listOf(card.comment, comment)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" | ")
+            )
+        }
+        isImporting = true
+        viewModel.syncVoucherCards(
+            useUserManager = true,
+            onComplete = {
+                val freshProfile = viewModel.userManagerProfiles.value
+                    .firstOrNull { it.name == profileName }
+                if (freshProfile == null) {
+                    isImporting = false
+                    AppFeedback.error(
+                        "الباقة \"$profileName\" لم تعد موجودة بعد المزامنة؛ " +
+                            "لم يُستورد أي كرت.",
+                        long = true
+                    )
+                    return@syncVoucherCards
+                }
+                val existingNames = viewModel.userManagerUsers.value
+                    .map { it.username }.toSet()
+                val colliding = users.filter { it.username in existingNames }
+                if (colliding.isNotEmpty()) {
+                    isImporting = false
+                    AppFeedback.error(
+                        "أسماء موجودة أصلاً على الراوتر عند المزامنة الطازجة: " +
+                            colliding.take(10).joinToString("، ") { it.username } +
+                            ". لم يُستورد أي كرت.",
+                        long = true
+                    )
+                    return@syncVoucherCards
+                }
+                val recordId = "IMPORT-${UUID.randomUUID()}"
+                val snapshot = BatchSubmissionSnapshot(
+                    profileName = profileName,
+                    pricePerCard = freshProfile.price,
+                    prefix = "IMP",
+                    posName = posName,
+                    showPosOnCard = showPos,
+                    templateName = templateName,
+                    users = users,
+                    registration = batchRegistration,
+                    existingBatchId = existingBatchId,
+                    note = batchNoteInput
+                )
+                viewModel.batchAddUserManagerUsers(
+                    users = snapshot.users,
+                    batchName = identity.ifBlank { CardImport.newImportBatchName() },
+                    onSuccess = { created ->
+                        val record = recordForRegistration(
+                            created, snapshot, recordId,
+                            SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+                                .format(Date())
+                        )
+                        onInsertBatch(record)
+                        selectedTopTab = 0
+                        partialNotification = null
+                        successNotification =
+                            "تم استيراد ${created.size} كرت من الملف وإضافتها للراوتر بنجاح!"
+                        previewBatchForPrint = record
+                        previewBatchUsers = created
+                        previewBatchTemplateName = snapshot.templateName
+                        previewBatchShowPosOnCard = snapshot.showPosOnCard
+                        previewBatchPosName = snapshot.posName
+                        isImporting = false
+                    },
+                    onError = { err, created ->
+                        isImporting = false
+                        if (created.isNotEmpty()) {
+                            val record = recordForRegistration(
+                                created, snapshot, recordId,
+                                SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+                                    .format(Date())
+                            )
+                            onInsertBatch(record)
+                            previewBatchForPrint = record
+                            previewBatchUsers = created
+                            previewBatchTemplateName = snapshot.templateName
+                            previewBatchShowPosOnCard = snapshot.showPosOnCard
+                            previewBatchPosName = snapshot.posName
+                        }
+                        selectedTopTab = 0
+                        successNotification = null
+                        partialNotification =
+                            "اكتمل استيراد الملف جزئياً: جاهز للطباعة " +
+                                "${created.size} من ${snapshot.users.size}. $err"
+                        AppFeedback.error("خطأ أثناء الاستيراد: $err", long = true)
+                    }
+                )
+            },
+            onError = { err ->
+                isImporting = false
+                AppFeedback.error(
+                    "فشلت مزامنة User Manager قبل الاستيراد؛ لم يُستورد أي كرت " +
+                        "على بيانات قديمة. $err",
+                    long = true
+                )
+            }
+        )
+    }
+
+    val importFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        dialogScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use {
+                        CardImport.readLimited(it)
+                    } ?: error("تعذّرت قراءة الملف")
+                    CardImport.parseAuto(
+                        bytes = bytes,
+                        existingUsernames = viewModel.userManagerUsers.value
+                            .map { it.username }.toSet(),
+                        defaultProfile = selectedProfileName,
+                        knownProfiles = viewModel.userManagerProfiles.value
+                            .map { it.name }.toSet(),
+                    )
+                }.getOrElse {
+                    CardImport.Result(
+                        emptyList(), emptyList(),
+                        it.message ?: "تعذّرت قراءة الملف"
+                    )
+                }
+            }
+            importFileIdentity = CardImport.newImportBatchName()
+            importFileResult = result
+        }
+    }
+
+    LaunchedEffect(cardsPerPage) {
+        if (!controlsLocked) syncPagesFromCount()
     }
 
     // Create/import entry points. Both validate first, then require an
@@ -263,12 +699,43 @@ fun UserManagerBatchFullDialog(
             AppFeedback.info("يرجى اختيار باقة User Manager موجودة أولاً", long = true)
             return
         }
-        val count = cardCountInput.toAsciiDigits().toIntOrNull()
+        // Arabic digits are accepted everywhere and normalised (domain).
+        val sequenceStart = if (sequentialNaming) {
+            CardCreationOptions.parseNonNegativeInt(sequenceStartInput)
+        } else {
+            null
+        }
+        val sequenceEnd = if (sequentialNaming) {
+            CardCreationOptions.parseNonNegativeInt(sequenceEndInput)
+        } else {
+            null
+        }
+        val count = if (sequentialNaming && sequenceStart != null &&
+            sequenceEnd != null
+        ) {
+            // The typed range is authoritative; the count field mirrors it.
+            CardCreationOptions.sequenceCount(
+                sequenceStart.toLong(), sequenceEnd.toLong()
+            )?.takeIf { it <= 5000L }?.toInt()
+        } else {
+            CardCreationOptions.parseNonNegativeInt(cardCountInput)
+        }
         if (count == null || count !in 1..5000) {
             AppFeedback.info("أدخل عددًا صحيحًا من 1 إلى 5000 كرت", long = true)
             return
         }
-        val len = nameLengthInput.toAsciiDigits().toIntOrNull()
+        if (sequentialNaming && (sequenceStart == null || sequenceStart < 1)) {
+            AppFeedback.info("رقم بداية التسلسل يجب أن يكون 1 أو أكبر", long = true)
+            return
+        }
+        val len = if (sequentialNaming) {
+            // Sequential name length is prefix + number + suffix.
+            cardPrefixInput.toAsciiDigits().length +
+                (sequenceEnd ?: (sequenceStart!! + count - 1)).toString().length +
+                cardSuffixInput.toAsciiDigits().length
+        } else {
+            CardCreationOptions.parseNonNegativeInt(nameLengthInput)
+        }
         if (len == null || len !in CredentialStrength.UM_MIN_NAME_LENGTH..CredentialStrength.UM_MAX_NAME_LENGTH) {
             AppFeedback.info("طول اسم المستخدم يجب أن يكون من ${CredentialStrength.UM_MIN_NAME_LENGTH} إلى ${CredentialStrength.UM_MAX_NAME_LENGTH} حرفًا", long = true)
             return
@@ -281,8 +748,26 @@ fun UserManagerBatchFullDialog(
             AppFeedback.info("البادئة واللاحقة يجب أن تكونا أحرفاً إنجليزية أو أرقاماً أو - أو _ فقط، بلا مسافات", long = true)
             return
         }
-        if (!CredentialStrength.isValidUmNameShape(len, cleanPrefix.length, cleanSuffix.length)) {
+        if (!sequentialNaming &&
+            !CredentialStrength.isValidUmNameShape(len, cleanPrefix.length, cleanSuffix.length)
+        ) {
             AppFeedback.info("البادئة واللاحقة يجب أن تتركا مساحة لحرفين عشوائيين على الأقل ضمن الطول المحدد", long = true)
+            return
+        }
+        if (selectedCardType == fixedPasswordCardType) {
+            CardCreationOptions.validateFixedPassword(fixedPasswordInput)?.let {
+                AppFeedback.info(it, long = true)
+                return
+            }
+        }
+        if (selectedCardType == customPasswordCardType &&
+            passwordLengthFor(selectedCardType) !in 4..30
+        ) {
+            AppFeedback.info("طول كلمة السر العشوائية يجب أن يكون من 4 إلى 30 حرفاً", long = true)
+            return
+        }
+        registrationError()?.let {
+            AppFeedback.info(it, long = true)
             return
         }
         // Freeze every input the sync continuation will use; controls lock
@@ -295,14 +780,24 @@ fun UserManagerBatchFullDialog(
         val templateName = linkedTemplateName
         val posName = selectedPos
         val showPos = showPosOnCard
-        val excluded = if (excludeCharEnabled) excludedCharInput.toAsciiDigits().toSet() else emptySet()
+        val sequential = sequentialNaming
+        val seqStart: Long = sequenceStart?.toLong() ?: 0L
+        val fixedPassword = fixedPasswordInput
+        val customPasswordLength = passwordLengthFor(cardType)
+        val frozenPasswordPool = passwordPoolFor(cardType, excludedCharsNow())
+        val registration = batchRegistration
+        val existingId = existingBatchId
+        val note = batchNoteInput
+        val comment = submissionComment()
+        val excluded = excludedCharsNow()
         val allowedChars = cardCodeCharacterPool(namePattern, excluded)
-        if (allowedChars.isEmpty()) {
+        if (!sequential && allowedChars.isEmpty()) {
             AppFeedback.info("لا توجد أحرف متاحة بعد تطبيق الاستثناءات", long = true)
             return
         }
-        if (CredentialStrength.umPasswordLength(cardType) > 0 &&
-            CredentialStrength.umPasswordPool(cardType, excluded).isEmpty()
+        if (passwordPatternFor(cardType) ==
+            CardCreationOptions.PasswordPattern.RANDOM &&
+            passwordPoolFor(cardType, excluded).isEmpty()
         ) {
             AppFeedback.info("لا توجد أحرف متاحة لكلمة السر بعد تطبيق الاستثناءات", long = true)
             return
@@ -312,23 +807,15 @@ fun UserManagerBatchFullDialog(
         // a print template (audit G02/H2): name the risk, send nothing yet.
         if (!confirmedRisks) {
             val risks = mutableListOf<String>()
-            val assessment = CredentialStrength.assessUm(
-                pattern = namePattern,
-                totalLength = len,
-                prefixLength = cleanPrefix.length,
-                suffixLength = cleanSuffix.length,
-                cardType = cardType,
-                excludedChars = excluded
-            )
-            assessment.warningAr()?.let { risks += it }
-            // A 4-digit (or otherwise short) password stays weak even when
-            // a long random username lifts the combined total: the name is
-            // printed and known, so it must not hide the password's bits.
-            if (assessment.warningAr() == null) {
-                BatchCredentialChange.generationPasswordWarningAr(
-                    cardType, excluded,
-                )?.let { risks += it }
-            }
+            // Domain assessment covers every pattern: sequential names add
+            // 0 bits, a fixed password is explicitly weak and always
+            // confirms, and the password floor keeps a short random
+            // password (e.g. 4 digits) weak under a long printed username.
+            currentAssessment()
+                ?.warningAr(
+                    passwordFloorBits = CredentialStrength.MIN_RECOMMENDED_BITS
+                )
+                ?.let { risks += it }
             if (CredentialStrength.requiresTemplateConfirmation(templateName)) {
                 risks += "الباقة \"$profileName\" غير مرتبطة بقالب طباعة: ستُنشأ الكروت على الراوتر بلا قالب، ولن تُطبع هذه الدفعة إلا بعد ربط قالب بباقة الدفعة نفسها (لن يُستخدم قالب باقة أخرى ولا قالب افتراضي صامت)."
             }
@@ -367,7 +854,11 @@ fun UserManagerBatchFullDialog(
                     return@launch
                 }
                 val freshPrice = freshProfile.price
-                val coreLength = nameLength - cleanPrefix.length - cleanSuffix.length
+                val coreLength = if (sequential) {
+                    0
+                } else {
+                    nameLength - cleanPrefix.length - cleanSuffix.length
+                }
                 val usedUsernames = viewModel.userManagerUsers.value
                     .mapTo(mutableSetOf()) { it.username }
                 val alreadyUsedCodes = usedUsernames.count { username ->
@@ -378,7 +869,7 @@ fun UserManagerBatchFullDialog(
                             username.length - cleanSuffix.length.coerceAtMost(username.length)
                         ).all { it in allowedChars }
                 }
-                if (!CredentialStrength.hasEnoughUmCombinations(
+                if (!sequential && !CredentialStrength.hasEnoughUmCombinations(
                         poolSize = allowedChars.length,
                         coreLength = coreLength,
                         alreadyUsed = alreadyUsedCodes,
@@ -394,23 +885,36 @@ fun UserManagerBatchFullDialog(
                 }
 
                 // Build exactly the requested number of unique usernames.
+                // Sequential names skip numbers already on the router, so
+                // the actual end can pass the nominal typed end; nothing
+                // already sold is ever recreated.
                 val uniqueUsernames = usedUsernames
                 val generatedUsers = ArrayList<UserManagerUser>(requestedCount)
                 var attempts = 0
-                val maxAttempts = requestedCount * 100
+                val maxAttempts = requestedCount * 100 + usedUsernames.size
+                var nextSequence = seqStart
                 while (generatedUsers.size < requestedCount && attempts < maxAttempts) {
                     attempts++
-                    val uname = generateCardCode(
-                        prefix = cleanPrefix,
-                        suffix = cleanSuffix,
-                        length = nameLength,
-                        pattern = namePattern,
-                        excludedChars = excluded
-                    )
+                    val uname = if (sequential) {
+                        "$cleanPrefix${nextSequence++}$cleanSuffix"
+                    } else {
+                        generateCardCode(
+                            prefix = cleanPrefix,
+                            suffix = cleanSuffix,
+                            length = nameLength,
+                            pattern = namePattern,
+                            excludedChars = excluded
+                        )
+                    }
                     if (!uniqueUsernames.add(uname)) continue
                     val pwd = when (cardType) {
                         CredentialStrength.UM_CARD_TYPE_EMPTY -> ""
                         CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME -> uname
+                        fixedPasswordCardType -> fixedPassword
+                        customPasswordCardType -> generateRandomFromPool(
+                            frozenPasswordPool,
+                            customPasswordLength
+                        )
                         CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT ->
                             // SecureRandom digits; leading zeros kept.
                             generateRandomFromPool(
@@ -429,7 +933,8 @@ fun UserManagerBatchFullDialog(
                             profile = profileName,
                             active = true,
                             uptimeUsed = "0s",
-                            downloadLimit = "unlimited"
+                            downloadLimit = "unlimited",
+                            comment = comment
                         )
                     )
                 }
@@ -447,7 +952,10 @@ fun UserManagerBatchFullDialog(
                     posName = posName,
                     showPosOnCard = showPos,
                     templateName = templateName,
-                    users = generatedUsers.toList()
+                    users = generatedUsers.toList(),
+                    registration = registration,
+                    existingBatchId = existingId,
+                    note = note
                 )
 
                 // Send to router via ViewModel
@@ -455,23 +963,28 @@ fun UserManagerBatchFullDialog(
                     users = snapshot.users,
                     batchName = batchCode,
                     onSuccess = { created ->
-                        val newRecord = GeneratedBatchRecord(
-                            batchId = batchCode,
-                            date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date()),
-                            profileName = snapshot.profileName,
-                            count = created.size,
-                            pricePerCard = snapshot.pricePerCard,
-                            prefix = snapshot.prefix,
-                            cards = created
+                        val newRecord = recordForRegistration(
+                            created, snapshot, batchCode,
+                            SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+                                .format(Date())
                         )
                         onInsertBatch(newRecord)
                         isGenerating = false
                         partialNotification = null
-                        successNotification = "تم توليد وإضافة ${created.size} كرت بنجاح في راوتر المايكروتيك!"
+                        successNotification =
+                            "تم توليد وإضافة ${created.size} كرت بنجاح في راوتر المايكروتيك!" +
+                                if (snapshot.registration ==
+                                    CardCreationOptions.BatchRegistration.EXISTING
+                                ) {
+                                    " وسُجّلت في الدفعة الموجودة ${newRecord.batchId}."
+                                } else {
+                                    ""
+                                }
                         previewBatchForPrint = newRecord
                         previewBatchUsers = created
                         previewBatchTemplateName = snapshot.templateName
                         previewBatchShowPosOnCard = snapshot.showPosOnCard
+                        previewBatchPosName = snapshot.posName
                     },
                     onError = { err, created ->
                         isGenerating = false
@@ -480,20 +993,17 @@ fun UserManagerBatchFullDialog(
                         // banner names the failed cards with their reasons
                         // (the repository error already lists them).
                         if (created.isNotEmpty()) {
-                            val partialRecord = GeneratedBatchRecord(
-                                batchId = batchCode,
-                                date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date()),
-                                profileName = snapshot.profileName,
-                                count = created.size,
-                                pricePerCard = snapshot.pricePerCard,
-                                prefix = snapshot.prefix,
-                                cards = created
+                            val partialRecord = recordForRegistration(
+                                created, snapshot, batchCode,
+                                SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+                                    .format(Date())
                             )
                             onInsertBatch(partialRecord)
                             previewBatchForPrint = partialRecord
                             previewBatchUsers = created
                             previewBatchTemplateName = snapshot.templateName
                             previewBatchShowPosOnCard = snapshot.showPosOnCard
+                            previewBatchPosName = snapshot.posName
                         } else {
                             previewBatchForPrint = null
                             previewBatchUsers = emptyList()
@@ -559,11 +1069,16 @@ fun UserManagerBatchFullDialog(
             return
         }
 
+        registrationError()?.let {
+            AppFeedback.info(it, long = true)
+            return
+        }
         // Freeze every input the sync continuation will use.
         val profileName = selectedProfileName
         val posName = selectedPos
         val showPos = showPosOnCard
         val templateName = linkedTemplateName
+        val comment = submissionComment()
         val users = parsed.users.map { (u, p) ->
             UserManagerUser(
                 username = u,
@@ -571,7 +1086,8 @@ fun UserManagerBatchFullDialog(
                 profile = profileName,
                 active = true,
                 uptimeUsed = "0s",
-                downloadLimit = "unlimited"
+                downloadLimit = "unlimited",
+                comment = comment
             )
         }
 
@@ -661,20 +1177,19 @@ fun UserManagerBatchFullDialog(
                     posName = posName,
                     showPosOnCard = showPos,
                     templateName = templateName,
-                    users = users.toList()
+                    users = users.toList(),
+                    registration = batchRegistration,
+                    existingBatchId = existingBatchId,
+                    note = batchNoteInput
                 )
                 viewModel.batchAddUserManagerUsers(
                     users = snapshot.users,
                     batchName = batchId,
                     onSuccess = { created ->
-                        val record = GeneratedBatchRecord(
-                            batchId = batchId,
-                            date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date()),
-                            profileName = snapshot.profileName,
-                            count = created.size,
-                            pricePerCard = snapshot.pricePerCard,
-                            prefix = snapshot.prefix,
-                            cards = created
+                        val record = recordForRegistration(
+                            created, snapshot, batchId,
+                            SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+                                .format(Date())
                         )
                         onInsertBatch(record)
                         importRawText = ""
@@ -685,6 +1200,7 @@ fun UserManagerBatchFullDialog(
                         previewBatchUsers = created
                         previewBatchTemplateName = snapshot.templateName
                         previewBatchShowPosOnCard = snapshot.showPosOnCard
+                        previewBatchPosName = snapshot.posName
                         isImporting = false
                     },
                     onError = { err, created ->
@@ -692,20 +1208,17 @@ fun UserManagerBatchFullDialog(
                         // Partial failure gets the same immediate preview/banner
                         // treatment as creation (accepted cards + named failures).
                         if (created.isNotEmpty()) {
-                            val partialRecord = GeneratedBatchRecord(
-                                batchId = batchId,
-                                date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date()),
-                                profileName = snapshot.profileName,
-                                count = created.size,
-                                pricePerCard = snapshot.pricePerCard,
-                                prefix = snapshot.prefix,
-                                cards = created
+                            val partialRecord = recordForRegistration(
+                                created, snapshot, batchId,
+                                SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+                                    .format(Date())
                             )
                             onInsertBatch(partialRecord)
                             previewBatchForPrint = partialRecord
                             previewBatchUsers = created
                             previewBatchTemplateName = snapshot.templateName
                             previewBatchShowPosOnCard = snapshot.showPosOnCard
+                            previewBatchPosName = snapshot.posName
                         } else {
                             previewBatchForPrint = null
                             previewBatchUsers = emptyList()
@@ -741,6 +1254,322 @@ fun UserManagerBatchFullDialog(
         if (credentialWarningConfirmedId == batch.batchId) return false
         pendingCredentialWarningBatch = batch
         return true
+    }
+
+    /**
+     * PDF of the newest created cards, with the template and point of sale
+     * frozen at submission. Same stale/reprint gates as print.
+     */
+    fun exportNewestBatchPdf() {
+        val batch = previewBatchForPrint ?: return
+        if (previewBatchUsers.isEmpty()) return
+        if (credentialGate(batch)) return
+        if (batch.printedAtEpochMs > 0 && reprintConfirmedId != batch.batchId) {
+            pendingReprintBatch = batch
+            return
+        }
+        val batchTemplateName = CredentialStrength.resolveBatchPrintTemplate(
+            frozenTemplateName = previewBatchTemplateName,
+            batchProfileTemplateName =
+                sharedPrefs.getString("${batch.profileName}_template", "")
+        )
+        val printDesign = savedDesigns.firstOrNull { it.name == batchTemplateName }
+        if (batchTemplateName.isEmpty() || printDesign == null) {
+            AppFeedback.warning(
+                "دفعة الباقة \"${batch.profileName}\" بلا قالب طباعة مرتبط؛ " +
+                    "اربط قالباً بهذه الباقة أولاً ثم صدّر PDF.",
+                long = true
+            )
+            return
+        }
+        CardPrintAndExportHelper.saveDesignAsTemplate(context, printDesign)
+        val templateCfg =
+            CardPrintAndExportHelper.loadTemplateConfig(context, batchTemplateName)
+        val posText = CardCreationOptions.posDisplayName(
+            previewBatchPosName, previewBatchShowPosOnCard
+        )
+        CardPrintAndExportHelper.saveBatchAsPdf(
+            context = context,
+            batch = batch,
+            users = previewBatchUsers,
+            config = templateCfg.copy(
+                posConfig = templateCfg.posConfig.copy(
+                    visible = posText != null,
+                    titleText = posText ?: templateCfg.posConfig.titleText
+                )
+            ),
+            onComplete = {}
+        )
+    }
+
+
+    // Searchable option dropdown with an optional add button, shared by the
+    // package / router / point-of-sale / existing-batch selectors.
+    @Composable
+    fun OptionDropdown(
+        label: String,
+        value: String,
+        options: List<String>,
+        onSelect: (String) -> Unit,
+        onAdd: (() -> Unit)? = null,
+        addDescription: String = "",
+        showSearch: Boolean = true,
+    ) {
+        var expanded by remember { mutableStateOf(false) }
+        var query by remember { mutableStateOf("") }
+        val filtered = CardCreationOptions.filterByQuery(options, query)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = label,
+                fontFamily = CairoFontFamily,
+                fontSize = 12.sp,
+                color = Brand.textSecondary,
+                fontWeight = FontWeight.Medium
+            )
+            if (showSearch) OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                enabled = !controlsLocked,
+                singleLine = true,
+                placeholder = {
+                    Text("ابحث…", fontFamily = CairoFontFamily, fontSize = 12.sp)
+                },
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Brand.borderStrong),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clickable(enabled = !controlsLocked) { expanded = true }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = value.ifBlank { "—" },
+                                fontFamily = CairoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = Brand.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.UnfoldMore,
+                                contentDescription = null,
+                                tint = Brand.textMuted
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = expanded && !controlsLocked,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        if (filtered.isEmpty()) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "لا نتائج مطابقة للبحث",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                enabled = false,
+                                onClick = {}
+                            )
+                        } else {
+                            filtered.forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(option, fontFamily = CairoFontFamily)
+                                    },
+                                    onClick = {
+                                        onSelect(option)
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (onAdd != null) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Brand.primary),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clickable(enabled = !controlsLocked) { onAdd() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = addDescription,
+                                tint = Brand.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Batch registration section: new record or join an existing batch,
+    // plus the operator note. Used by both tabs so create and import
+    // register identically; PDF export lives on the success banner and
+    // the recent-batches table.
+    @Composable
+    fun RegistrationSection() {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Brand.border),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AppRegistration,
+                        contentDescription = null,
+                        tint = Brand.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "تسجيل الدفعة",
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = Brand.textPrimary
+                    )
+                }
+                HorizontalDivider(color = Brand.surfaceSubtle)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = batchRegistration ==
+                            CardCreationOptions.BatchRegistration.NEW,
+                        onClick = {
+                            batchRegistration =
+                                CardCreationOptions.BatchRegistration.NEW
+                        },
+                        enabled = !controlsLocked
+                    )
+                    Text(
+                        "دفعة جديدة",
+                        fontFamily = CairoFontFamily,
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    RadioButton(
+                        selected = batchRegistration ==
+                            CardCreationOptions.BatchRegistration.EXISTING,
+                        onClick = {
+                            batchRegistration =
+                                CardCreationOptions.BatchRegistration.EXISTING
+                        },
+                        enabled = !controlsLocked
+                    )
+                    Text(
+                        "إضافة إلى دفعة موجودة",
+                        fontFamily = CairoFontFamily,
+                        fontSize = 13.sp
+                    )
+                }
+                if (batchRegistration ==
+                    CardCreationOptions.BatchRegistration.EXISTING
+                ) {
+                    val existingOptions = batchRecords.map { batch ->
+                        "${batch.batchId} • ${batch.profileName} • " +
+                            "${batch.count} كرت • ${batch.date}"
+                    }
+                    val selectedLabel = batchRecords
+                        .firstOrNull { it.batchId == existingBatchId }
+                        ?.let { batch ->
+                            "${batch.batchId} • ${batch.profileName} • " +
+                                "${batch.count} كرت • ${batch.date}"
+                        }.orEmpty()
+                    if (batchRecords.isEmpty()) {
+                        Text(
+                            "لا دفعات مسجلة على هذا الراوتر بعد؛ سجّل دفعة جديدة أولاً.",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 12.sp,
+                            color = Brand.textMuted
+                        )
+                    } else {
+                        OptionDropdown(
+                            label = "الدفعة الموجودة (يُختار معها باقة الدفعة نفسها)",
+                            value = selectedLabel,
+                            options = existingOptions,
+                            onSelect = { label ->
+                                val batch = batchRecords.firstOrNull {
+                                    label.startsWith(it.batchId + " •")
+                                }
+                                if (batch != null) {
+                                    existingBatchId = batch.batchId
+                                    selectedProfileName = batch.profileName
+                                    selectedBatchId = batch.batchId
+                                }
+                            }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = batchNoteInput,
+                    onValueChange = {
+                        batchNoteInput = it.take(
+                            CardCreationOptions.MAX_NOTE_LENGTH
+                        )
+                    },
+                    enabled = !controlsLocked,
+                    singleLine = true,
+                    label = { Text("ملاحظة الدفعة (اختيارية)", fontFamily = CairoFontFamily) },
+                    supportingText = {
+                        Text(
+                            "تُحفظ مع التسجيل ونقطة البيع في تعليق كل كرت على " +
+                                "الراوتر وفي سجل الدفعة المحلي",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 11.sp
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                )
+                Text(
+                    "بعد الإنشاء أو الاستيراد يمكنك تصدير PDF من إشعار النجاح " +
+                        "أو من جدول آخر الدفعات.",
+                    fontFamily = CairoFontFamily,
+                    fontSize = 11.sp,
+                    color = Brand.textMuted
+                )
+            }
+        }
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -971,6 +1800,15 @@ fun UserManagerBatchFullDialog(
                                                     Spacer(Modifier.width(4.dp))
                                                     Text("معاينة وطباعة", fontFamily = CairoFontFamily, color = Brand.onSuccessContainer)
                                                 }
+                                                TextButton(
+                                                    onClick = { exportNewestBatchPdf() },
+                                                    enabled = !controlsLocked,
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = Brand.onSuccessContainer)
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("تصدير PDF", fontFamily = CairoFontFamily, color = Brand.onSuccessContainer)
+                                                }
                                             }
                                             IconButton(
                                                 onClick = { successNotification = null },
@@ -1029,6 +1867,15 @@ fun UserManagerBatchFullDialog(
                                                     Spacer(Modifier.width(4.dp))
                                                     Text("معاينة وطباعة", fontFamily = CairoFontFamily, color = Brand.onWarningContainer)
                                                 }
+                                                TextButton(
+                                                    onClick = { exportNewestBatchPdf() },
+                                                    enabled = !controlsLocked,
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = Brand.onWarningContainer)
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("تصدير PDF", fontFamily = CairoFontFamily, color = Brand.onWarningContainer)
+                                                }
                                             }
                                             IconButton(
                                                 onClick = { partialNotification = null },
@@ -1073,7 +1920,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "خيارات الباقة",
+                                                    text = "خيارات الباقة والراوتر",
                                                     fontFamily = CairoFontFamily,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 14.sp,
@@ -1083,6 +1930,81 @@ fun UserManagerBatchFullDialog(
                                         }
 
                                         HorizontalDivider(color = Brand.surfaceSubtle)
+
+                                        // Searchable package + router options: one
+                                        // field filters both lists below.
+                                        OutlinedTextField(
+                                            value = optionsSearchQuery,
+                                            onValueChange = { optionsSearchQuery = it },
+                                            enabled = !controlsLocked,
+                                            singleLine = true,
+                                            placeholder = {
+                                                Text(
+                                                    "ابحث في الباقات والراوترات…",
+                                                    fontFamily = CairoFontFamily,
+                                                    fontSize = 12.sp
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Filled.Search,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+
+                                        Text(
+                                            text = "الراوتر الحالي: " + (
+                                                currentConnection?.let {
+                                                    "${it.name} (${it.host}:${it.port})"
+                                                } ?: "غير متصل"
+                                            ) + if (isConnectingRouter) {
+                                                " — جارٍ الاتصال…"
+                                            } else {
+                                                ""
+                                            },
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 12.sp,
+                                            color = Brand.textSecondary,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        if (routerConnectionError != null) {
+                                            Text(
+                                                text = routerConnectionError!!,
+                                                fontFamily = CairoFontFamily,
+                                                fontSize = 11.sp,
+                                                color = Brand.error
+                                            )
+                                        }
+                                        OptionDropdown(
+                                            label = "تبديل الراوتر (راوترات محفوظة)",
+                                            value = currentConnection?.let {
+                                                "${it.name} (${it.host}:${it.port})"
+                                            }.orEmpty(),
+                                            options = CardCreationOptions.filterByQuery(
+                                                savedConnections.map {
+                                                    "${it.name} (${it.host}:${it.port})"
+                                                },
+                                                optionsSearchQuery
+                                            ),
+                                            onSelect = { label ->
+                                                val target = savedConnections
+                                                    .firstOrNull {
+                                                        "${it.name} (${it.host}:${it.port})" == label
+                                                    }
+                                                if (target != null &&
+                                                    target.host != currentConnection?.host
+                                                ) {
+                                                    pendingRouterSwitch = target
+                                                }
+                                            },
+                                            onAdd = { showAddRouterDialog = true },
+                                            addDescription = "إضافة راوتر",
+                                            showSearch = false
+                                        )
+
 
                                         // باقات اليوزارمنجر (Selector with EQ Icon & '+' button)
                                         Text(
@@ -1158,7 +2080,22 @@ fun UserManagerBatchFullDialog(
                                                             onClick = {}
                                                         )
                                                     } else {
-                                                        userManagerProfiles.forEach { prof ->
+                                                        val visibleProfiles =
+                                                            userManagerProfiles.filter { prof ->
+                                                                CardCreationOptions
+                                                                    .filterByQuery(
+                                                                        listOf(prof.name),
+                                                                        optionsSearchQuery
+                                                                    ).isNotEmpty()
+                                                            }
+                                                        if (visibleProfiles.isEmpty()) {
+                                                            DropdownMenuItem(
+                                                                text = { Text("لا باقة مطابقة للبحث", fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                                                enabled = false,
+                                                                onClick = {}
+                                                            )
+                                                        }
+                                                        visibleProfiles.forEach { prof ->
                                                             DropdownMenuItem(
                                                                 text = { Text(prof.name, fontFamily = CairoFontFamily) },
                                                                 onClick = {
@@ -1234,6 +2171,27 @@ fun UserManagerBatchFullDialog(
                                         }
 
                                         // نقطة البيع (POS Selector)
+                                        OutlinedTextField(
+                                            value = posSearchQuery,
+                                            onValueChange = { posSearchQuery = it },
+                                            enabled = !controlsLocked,
+                                            singleLine = true,
+                                            placeholder = {
+                                                Text(
+                                                    "ابحث في نقاط البيع…",
+                                                    fontFamily = CairoFontFamily,
+                                                    fontSize = 12.sp
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Filled.Search,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
                                         Text(
                                             text = "نقطة البيع",
                                             fontFamily = CairoFontFamily,
@@ -1300,7 +2258,9 @@ fun UserManagerBatchFullDialog(
                                                     expanded = posDropdownExpanded && !controlsLocked,
                                                     onDismissRequest = { posDropdownExpanded = false }
                                                 ) {
-                                                    posList.forEach { pos ->
+                                                    CardCreationOptions.filterByQuery(
+                                                        posList, posSearchQuery
+                                                    ).forEach { pos ->
                                                         DropdownMenuItem(
                                                             text = { Text(pos, fontFamily = CairoFontFamily) },
                                                             onClick = {
@@ -1455,8 +2415,172 @@ fun UserManagerBatchFullDialog(
                                             }
                                         }
 
+
+                                        // Custom random password: length + charset/case.
+                                        if (selectedCardType == customPasswordCardType) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Column(modifier = Modifier.weight(0.4f)) {
+                                                    Text(
+                                                        "طول كلمة السر",
+                                                        fontFamily = CairoFontFamily,
+                                                        fontSize = 12.sp,
+                                                        color = Brand.textSecondary,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    OutlinedTextField(
+                                                        value = customPasswordLengthInput,
+                                                        onValueChange = {
+                                                            customPasswordLengthInput =
+                                                                CardCreationOptions
+                                                                    .normalizeDigits(it)
+                                                                    .filter { ch -> ch.isDigit() }
+                                                        },
+                                                        enabled = !controlsLocked,
+                                                        singleLine = true,
+                                                        keyboardOptions = KeyboardOptions(
+                                                            keyboardType = KeyboardType.Number
+                                                        ),
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(0.6f)) {
+                                                    OptionDropdown(
+                                                        label = "مجموعة محارف كلمة السر",
+                                                        value = customPasswordKind.labelAr,
+                                                        options = CardCreationOptions
+                                                            .CharSetKind.entries
+                                                            .map { it.labelAr },
+                                                        onSelect = { label ->
+                                                            customPasswordKind =
+                                                                CardCreationOptions
+                                                                    .CharSetKind.entries
+                                                                    .first { it.labelAr == label }
+                                                        },
+                                                        showSearch = false
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        // Fixed password: one secret for the batch,
+                                        // explicitly weak, always confirmed.
+                                        if (selectedCardType == fixedPasswordCardType) {
+                                            Column(
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                OutlinedTextField(
+                                                    value = fixedPasswordInput,
+                                                    onValueChange = { fixedPasswordInput = it },
+                                                    enabled = !controlsLocked,
+                                                    singleLine = true,
+                                                    label = {
+                                                        Text(
+                                                            "كلمة السر الثابتة لكل الكروت",
+                                                            fontFamily = CairoFontFamily
+                                                        )
+                                                    },
+                                                    visualTransformation =
+                                                        PasswordVisualTransformation(),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                                Text(
+                                                    "تنبيه: كلمة ثابتة واحدة ضعيفة صراحة " +
+                                                        "(0 بت إضافية)؛ من يعرفها يستطيع " +
+                                                        "تجربتها على كل أسماء الدفعة، " +
+                                                        "وسيُطلب تأكيد صريح قبل الإنشاء.",
+                                                    fontFamily = CairoFontFamily,
+                                                    fontSize = 11.sp,
+                                                    color = Brand.onWarningContainer
+                                                )
+                                            }
+                                        }
+
+                                        // Naming mode: random core or sequential range.
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "طريقة التسمية:",
+                                                fontFamily = CairoFontFamily,
+                                                fontSize = 12.sp,
+                                                color = Brand.textSecondary,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            RadioButton(
+                                                selected = !sequentialNaming,
+                                                onClick = { sequentialNaming = false },
+                                                enabled = !controlsLocked
+                                            )
+                                            Text(
+                                                "عشوائية",
+                                                fontFamily = CairoFontFamily,
+                                                fontSize = 13.sp
+                                            )
+                                            RadioButton(
+                                                selected = sequentialNaming,
+                                                onClick = {
+                                                    sequentialNaming = true
+                                                    syncSequenceEndFromCount()
+                                                },
+                                                enabled = !controlsLocked
+                                            )
+                                            Text(
+                                                "تسلسلية",
+                                                fontFamily = CairoFontFamily,
+                                                fontSize = 13.sp
+                                            )
+                                        }
+                                        if (sequentialNaming) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                OutlinedTextField(
+                                                    value = sequenceStartInput,
+                                                    onValueChange = { onSequenceStartInput(it) },
+                                                    enabled = !controlsLocked,
+                                                    singleLine = true,
+                                                    label = {
+                                                        Text("رقم البداية", fontFamily = CairoFontFamily)
+                                                    },
+                                                    keyboardOptions = KeyboardOptions(
+                                                        keyboardType = KeyboardType.Number
+                                                    ),
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                                OutlinedTextField(
+                                                    value = sequenceEndInput,
+                                                    onValueChange = { onSequenceEndInput(it) },
+                                                    enabled = !controlsLocked,
+                                                    singleLine = true,
+                                                    label = {
+                                                        Text("رقم النهاية", fontFamily = CairoFontFamily)
+                                                    },
+                                                    keyboardOptions = KeyboardOptions(
+                                                        keyboardType = KeyboardType.Number
+                                                    ),
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                            }
+                                            Text(
+                                                "الاسم = بداية الكرت + الرقم + نهاية الكرت. " +
+                                                    "الأرقام المشغولة على الراوتر تُتخطى، " +
+                                                    "فقد تتجاوز النهاية الفعلية الرقم المدخل. " +
+                                                    "الأسماء التسلسلية متوقعة (0 بت).",
+                                                fontFamily = CairoFontFamily,
+                                                fontSize = 11.sp,
+                                                color = Brand.textMuted
+                                            )
+                                        }
+
                                         // نمط الاسم و عدد (Row with Name Pattern & Username Length)
-                                        Row(
+                                        if (!sequentialNaming) Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
@@ -1531,7 +2655,11 @@ fun UserManagerBatchFullDialog(
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 OutlinedTextField(
                                                     value = nameLengthInput,
-                                                    onValueChange = { nameLengthInput = it },
+                                                    onValueChange = {
+                                                        nameLengthInput = CardCreationOptions
+                                                            .normalizeDigits(it)
+                                                            .filter { ch -> ch.isDigit() }
+                                                    },
                                                     enabled = !controlsLocked,
                                                     singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1548,23 +2676,39 @@ fun UserManagerBatchFullDialog(
                                             }
                                         }
 
-                                        // عدد الصفحات (Pages Count)
+                                        // عدد الصفحات (Pages Count): editable, synced
+                                        // with the card count in both directions.
                                         Text(
-                                            text = "عدد الصفحات (محسوب من عدد الكروت)",
+                                            text = "عدد الصفحات (متزامن مع عدد الكروت)",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
                                             color = Brand.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
                                         OutlinedTextField(
-                                            value = pageCountDisplay,
-                                            onValueChange = {},
-                                            readOnly = true,
+                                            value = pageCountInput,
+                                            onValueChange = { onPageCountInput(it) },
+                                            enabled = !controlsLocked,
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(10.dp),
-                                            placeholder = { Text("1 صفحة A4 ($cardsPerPage كرت)", fontFamily = CairoFontFamily, fontSize = 12.sp) }
+                                            placeholder = { Text("1 صفحة A4 ($cardsPerPage كرت)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                            supportingText = {
+                                                Text(
+                                                    "كتابة الصفحات تملأ صفحات كاملة " +
+                                                        "($cardsPerPage كرت بالصفحة)، وكتابة " +
+                                                        "الكروت تعيد حساب الصفحات" +
+                                                        if (pageCountDisplay.isNotBlank()) {
+                                                            "؛ الصفحات الفعلية بقالب " +
+                                                                "الطباعة: $pageCountDisplay"
+                                                        } else {
+                                                            ""
+                                                        },
+                                                    fontFamily = CairoFontFamily,
+                                                    fontSize = 11.sp
+                                                )
+                                            }
                                         )
 
                                         // عدد الكروت (Cards Count)
@@ -1577,7 +2721,7 @@ fun UserManagerBatchFullDialog(
                                         )
                                         OutlinedTextField(
                                             value = cardCountInput,
-                                            onValueChange = { cardCountInput = it },
+                                            onValueChange = { onCardCountInput(it) },
                                             enabled = !controlsLocked,
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1596,7 +2740,10 @@ fun UserManagerBatchFullDialog(
                                         )
                                         OutlinedTextField(
                                             value = cardSuffixInput,
-                                            onValueChange = { cardSuffixInput = it },
+                                            onValueChange = {
+                                                cardSuffixInput =
+                                                    CardCreationOptions.normalizeDigits(it)
+                                            },
                                             enabled = !controlsLocked,
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth(),
@@ -1614,7 +2761,10 @@ fun UserManagerBatchFullDialog(
                                         )
                                         OutlinedTextField(
                                             value = cardPrefixInput,
-                                            onValueChange = { cardPrefixInput = it },
+                                            onValueChange = {
+                                                cardPrefixInput =
+                                                    CardCreationOptions.normalizeDigits(it)
+                                            },
                                             enabled = !controlsLocked,
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth(),
@@ -1704,34 +2854,14 @@ fun UserManagerBatchFullDialog(
                             // Credential strength (audit G02): live entropy estimate;
                             // weak configurations require explicit confirmation.
                             item {
-                                val parsedLength = nameLengthInput.toAsciiDigits().toIntOrNull()
-                                val assessment = parsedLength?.let { len ->
-                                    CredentialStrength.assessUm(
-                                        pattern = selectedNamePattern,
-                                        totalLength = len,
-                                        prefixLength = cardPrefixInput.toAsciiDigits().length,
-                                        suffixLength = cardSuffixInput.toAsciiDigits().length,
-                                        cardType = selectedCardType,
-                                        excludedChars = if (excludeCharEnabled) {
-                                            excludedCharInput.toAsciiDigits().toSet()
-                                        } else {
-                                            emptySet()
-                                        }
-                                    )
-                                }
+                                val assessment = currentAssessment()
                                 // Password-alone weakness counts too: a
-                                // 4-digit password is weak even when a
-                                // long username lifts the combined total.
-                                val passwordWeak = BatchCredentialChange
-                                    .generationPasswordRequiresConfirmation(
-                                        selectedCardType,
-                                        if (excludeCharEnabled) {
-                                            excludedCharInput.toAsciiDigits().toSet()
-                                        } else {
-                                            emptySet()
-                                        }
-                                    )
-                                val weak = assessment?.requiresConfirmation == true ||
+                                // 4-digit or fixed password is weak even
+                                // when a long username lifts the total.
+                                val weak = assessment?.requiresConfirmation(
+                                    passwordFloorBits =
+                                        CredentialStrength.MIN_RECOMMENDED_BITS
+                                ) == true
                                     passwordWeak
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -1763,6 +2893,10 @@ fun UserManagerBatchFullDialog(
                                         )
                                         Text(
                                             text = when (selectedCardType) {
+                                                fixedPasswordCardType ->
+                                                    "كلمة سر ثابتة واحدة لكل الدفعة: ضعيفة صراحة (0 بت إضافية)؛ من يعرفها يجرّبها على كل الأسماء."
+                                                customPasswordCardType ->
+                                                    "كلمة سر عشوائية مخصصة: ${passwordLengthFor(selectedCardType)} محرفاً من مجموعة «${customPasswordKind.labelAr}»."
                                                 CredentialStrength.UM_CARD_TYPE_SEPARATE ->
                                                     "كلمة سر منفصلة: ${CredentialStrength.SEPARATE_PASSWORD_LENGTH} أحرف وأرقام عشوائية."
                                                 CredentialStrength.UM_CARD_TYPE_COMBINED ->
@@ -1789,7 +2923,7 @@ fun UserManagerBatchFullDialog(
                             // Live shape-only preview: updates with every
                             // spec change, never a real credential.
                             item {
-                                val sample = SampleCardPreview.sample(
+                                val baseSample = SampleCardPreview.sample(
                                     prefix = cardPrefixInput.trim(),
                                     suffix = cardSuffixInput.trim(),
                                     totalLength = nameLengthInput.toAsciiDigits().toIntOrNull()
@@ -1797,12 +2931,53 @@ fun UserManagerBatchFullDialog(
                                     namePattern = selectedNamePattern,
                                     cardType = selectedCardType,
                                 )
+                                val sample = when {
+                                    sequentialNaming -> SampleCardPreview.Sample(
+                                        username = cardPrefixInput.trim() +
+                                            (CardCreationOptions.parseNonNegativeInt(
+                                                sequenceStartInput
+                                            )?.toString() ?: "1001") +
+                                            cardSuffixInput.trim(),
+                                        passwordDisplay = when (selectedCardType) {
+                                            CredentialStrength.UM_CARD_TYPE_EMPTY -> ""
+                                            CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME ->
+                                                cardPrefixInput.trim() +
+                                                    (CardCreationOptions
+                                                        .parseNonNegativeInt(
+                                                            sequenceStartInput
+                                                        )?.toString() ?: "1001") +
+                                                    cardSuffixInput.trim()
+                                            fixedPasswordCardType -> "••••••"
+                                            customPasswordCardType ->
+                                                "•".repeat(
+                                                    passwordLengthFor(selectedCardType)
+                                                        .coerceIn(1, 30)
+                                                )
+                                            else -> baseSample.passwordDisplay
+                                        }
+                                    )
+                                    selectedCardType == fixedPasswordCardType ->
+                                        baseSample.copy(passwordDisplay = "••••••")
+                                    selectedCardType == customPasswordCardType ->
+                                        baseSample.copy(
+                                            passwordDisplay = "•".repeat(
+                                                passwordLengthFor(selectedCardType)
+                                                    .coerceIn(1, 30)
+                                            )
+                                        )
+                                    else -> baseSample
+                                }
                                 LiveCardPreview(
                                     username = sample.username,
                                     password = sample.passwordDisplay,
                                     profile = selectedProfileName,
                                     previewOnly = true,
                                 )
+                            }
+
+                            // Batch registration (new/existing + note).
+                            item {
+                                RegistrationSection()
                             }
 
                             // Parallel creation sessions + live progress/cancel.
@@ -1963,6 +3138,43 @@ fun UserManagerBatchFullDialog(
                                                 }
                                             }
                                         }
+                                        // Template preview: the linked design rendered
+                                        // by the same card renderer as print, with
+                                        // illustrative data only (not a created card).
+                                        val previewDesign = linkedDesign
+                                        if (previewDesign != null) {
+                                            val templateBitmap = remember(
+                                                previewDesign.name
+                                            ) {
+                                                runCatching {
+                                                    CardPrintAndExportHelper
+                                                        .renderDesignPreviewBitmap(
+                                                            context, previewDesign
+                                                        )
+                                                }.getOrNull()
+                                            }
+                                            if (templateBitmap != null) {
+                                                Text(
+                                                    "معاينة القالب المرتبط (بيانات توضيحية، " +
+                                                        "ليست كرتاً منشأ):",
+                                                    fontFamily = CairoFontFamily,
+                                                    fontSize = 11.sp,
+                                                    color = Brand.textMuted
+                                                )
+                                                Image(
+                                                    bitmap = templateBitmap.asImageBitmap(),
+                                                    contentDescription = "معاينة قالب الطباعة",
+                                                    contentScale = ContentScale.FillWidth,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .border(
+                                                            1.dp, Brand.border,
+                                                            RoundedCornerShape(10.dp)
+                                                        )
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2047,12 +3259,35 @@ fun UserManagerBatchFullDialog(
                                                 Text("لا توجد دفعات مسجلة حالياً", fontFamily = CairoFontFamily, color = Color(0xFF94A3B8), fontSize = 12.sp)
                                             }
                                         } else {
-                                            batchRecords.forEach { batch ->
+                                            val pageInfo = CardCreationOptions.paginate(
+                                                batchRecords.size, batchTablePage, 5
+                                            )
+                                            CardCreationOptions.pageSlice(
+                                                batchRecords, pageInfo.page, 5
+                                            ).forEach { batch ->
+                                                val isSelectedBatch =
+                                                    selectedBatchId == batch.batchId
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
                                                     color = Brand.surfaceSubtle,
-                                                    border = BorderStroke(1.dp, Brand.border),
-                                                    modifier = Modifier.fillMaxWidth()
+                                                    border = BorderStroke(
+                                                        if (isSelectedBatch) 2.dp else 1.dp,
+                                                        if (isSelectedBatch) {
+                                                            Brand.primary
+                                                        } else {
+                                                            Brand.border
+                                                        }
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable(enabled = !controlsLocked) {
+                                                            selectedBatchId =
+                                                                if (isSelectedBatch) {
+                                                                    null
+                                                                } else {
+                                                                    batch.batchId
+                                                                }
+                                                        }
                                                 ) {
                                                     Column(modifier = Modifier.padding(8.dp)) {
                                                         Row(
@@ -2082,6 +3317,82 @@ fun UserManagerBatchFullDialog(
                                                                 fontSize = 11.sp,
                                                                 color = Brand.onWarningContainer
                                                             )
+                                                        }
+
+                                                        if (isSelectedBatch) {
+                                                            val parsedComment =
+                                                                CardCreationOptions
+                                                                    .parseBatchComment(
+                                                                        batch.cards
+                                                                            .firstOrNull()
+                                                                            ?.comment
+                                                                            .orEmpty()
+                                                                    )
+                                                            Column(
+                                                                verticalArrangement =
+                                                                    Arrangement.spacedBy(4.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = "دفعة مختارة: " +
+                                                                        "${batch.count} كرت • " +
+                                                                        "باقة ${batch.profileName} • " +
+                                                                        "${batch.date}" +
+                                                                        (parsedComment.posName
+                                                                            ?.let {
+                                                                                " • نقطة البيع: $it"
+                                                                            } ?: "") +
+                                                                        (parsedComment.note
+                                                                            ?.let {
+                                                                                " • ملاحظة: $it"
+                                                                            } ?: ""),
+                                                                    fontFamily = CairoFontFamily,
+                                                                    fontSize = 11.sp,
+                                                                    color = Brand.textPrimary
+                                                                )
+                                                                if (batch.cards.isNotEmpty()) {
+                                                                    Text(
+                                                                        text = "الكروت: " +
+                                                                            batch.cards
+                                                                                .take(20)
+                                                                                .joinToString("، ") {
+                                                                                    it.username
+                                                                                } +
+                                                                            if (batch.cards.size > 20) {
+                                                                                " و${batch.cards.size - 20} أخرى"
+                                                                            } else {
+                                                                                ""
+                                                                            },
+                                                                        fontFamily = CairoFontFamily,
+                                                                        fontSize = 11.sp,
+                                                                        color = Brand.textMuted
+                                                                    )
+                                                                }
+                                                                TextButton(
+                                                                    onClick = {
+                                                                        batchRegistration =
+                                                                            CardCreationOptions
+                                                                                .BatchRegistration
+                                                                                .EXISTING
+                                                                        existingBatchId =
+                                                                            batch.batchId
+                                                                        selectedProfileName =
+                                                                            batch.profileName
+                                                                        AppFeedback.info(
+                                                                            "ستُسجَّل الكروت القادمة في الدفعة ${batch.batchId} وباقتها ${batch.profileName}",
+                                                                            long = true
+                                                                        )
+                                                                    },
+                                                                    enabled = !controlsLocked
+                                                                ) {
+                                                                    Text(
+                                                                        "تسجيل الكروت القادمة في هذه الدفعة",
+                                                                        fontFamily = CairoFontFamily,
+                                                                        fontSize = 11.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = Brand.primary
+                                                                    )
+                                                                }
+                                                            }
                                                         }
 
                                                         Spacer(modifier = Modifier.height(6.dp))
@@ -2116,11 +3427,29 @@ fun UserManagerBatchFullDialog(
                                                                     }
                                                                     CardPrintAndExportHelper.saveDesignAsTemplate(context, printDesign)
                                                                     val templateCfg = CardPrintAndExportHelper.loadTemplateConfig(context, batchTemplateName)
+                                                                    val parsedBatchComment = CardCreationOptions.parseBatchComment(
+                                                                        batch.cards.firstOrNull()?.comment.orEmpty()
+                                                                    )
+                                                                    val posTextForBatch = when {
+                                                                        parsedBatchComment.posName != null ->
+                                                                            parsedBatchComment.posName.takeIf {
+                                                                                parsedBatchComment.showPosOnCard
+                                                                            }
+                                                                        else -> CardCreationOptions.posDisplayName(
+                                                                            selectedPos, showPosOnCard
+                                                                        )
+                                                                    }
                                                                     CardPrintAndExportHelper.printVoucherBatchDirectly(
                                                                         context = context,
                                                                         batch = batch,
                                                                         users = usersForBatch,
-                                                                        config = templateCfg.copy(posConfig = templateCfg.posConfig.copy(visible = templateCfg.posConfig.visible && showPosOnCard))
+                                                                        config = templateCfg.copy(
+                                                                            posConfig = templateCfg.posConfig.copy(
+                                                                                visible = posTextForBatch != null,
+                                                                                titleText = posTextForBatch
+                                                                                    ?: templateCfg.posConfig.titleText
+                                                                            )
+                                                                        )
                                                                     )
                                                                     viewModel.markBatchPrinted(batch.batchId)
                                                                     reprintConfirmedId = null
@@ -2160,11 +3489,29 @@ fun UserManagerBatchFullDialog(
                                                                     }
                                                                     CardPrintAndExportHelper.saveDesignAsTemplate(context, printDesign)
                                                                     val templateCfg = CardPrintAndExportHelper.loadTemplateConfig(context, batchTemplateName)
+                                                                    val parsedBatchComment = CardCreationOptions.parseBatchComment(
+                                                                        batch.cards.firstOrNull()?.comment.orEmpty()
+                                                                    )
+                                                                    val posTextForBatch = when {
+                                                                        parsedBatchComment.posName != null ->
+                                                                            parsedBatchComment.posName.takeIf {
+                                                                                parsedBatchComment.showPosOnCard
+                                                                            }
+                                                                        else -> CardCreationOptions.posDisplayName(
+                                                                            selectedPos, showPosOnCard
+                                                                        )
+                                                                    }
                                                                     CardPrintAndExportHelper.saveBatchAsPdf(
                                                                         context = context,
                                                                         batch = batch,
                                                                         users = usersForBatch,
-                                                                        config = templateCfg.copy(posConfig = templateCfg.posConfig.copy(visible = templateCfg.posConfig.visible && showPosOnCard)),
+                                                                        config = templateCfg.copy(
+                                                                            posConfig = templateCfg.posConfig.copy(
+                                                                                visible = posTextForBatch != null,
+                                                                                titleText = posTextForBatch
+                                                                                    ?: templateCfg.posConfig.titleText
+                                                                            )
+                                                                        ),
                                                                         onComplete = {}
                                                                     )
                                                                 },
@@ -2189,7 +3536,9 @@ fun UserManagerBatchFullDialog(
                                                                         context = context,
                                                                         batch = batch,
                                                                         users = usersForBatch,
-                                                                        posName = selectedPos
+                                                                        posName = CardCreationOptions.parseBatchComment(
+                                                                            batch.cards.firstOrNull()?.comment.orEmpty()
+                                                                        ).posName ?: selectedPos
                                                                     )
                                                                 },
                                                                 enabled = !controlsLocked,
@@ -2213,7 +3562,9 @@ fun UserManagerBatchFullDialog(
                                                                         context = context,
                                                                         batch = batch,
                                                                         users = usersForBatch,
-                                                                        posName = selectedPos
+                                                                        posName = CardCreationOptions.parseBatchComment(
+                                                                            batch.cards.firstOrNull()?.comment.orEmpty()
+                                                                        ).posName ?: selectedPos
                                                                     )
                                                                 },
                                                                 enabled = !controlsLocked,
@@ -2236,6 +3587,47 @@ fun UserManagerBatchFullDialog(
                                                     }
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Recent-batches pagination (5 rows per page).
+                            if (batchRecords.size > 5) {
+                                item {
+                                    val pageInfo = CardCreationOptions.paginate(
+                                        batchRecords.size, batchTablePage, 5
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TextButton(
+                                            onClick = {
+                                                batchTablePage =
+                                                    (pageInfo.page - 1).coerceAtLeast(1)
+                                            },
+                                            enabled = pageInfo.page > 1 && !controlsLocked
+                                        ) {
+                                            Text("السابق", fontFamily = CairoFontFamily)
+                                        }
+                                        Text(
+                                            "صفحة ${pageInfo.page} من ${pageInfo.pageCount} " +
+                                                "(${batchRecords.size} دفعة)",
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 12.sp,
+                                            color = Brand.textMuted
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                batchTablePage = (pageInfo.page + 1)
+                                                    .coerceAtMost(pageInfo.pageCount)
+                                            },
+                                            enabled = pageInfo.page < pageInfo.pageCount &&
+                                                !controlsLocked
+                                        ) {
+                                            Text("التالي", fontFamily = CairoFontFamily)
                                         }
                                     }
                                 }
@@ -2316,6 +3708,110 @@ fun UserManagerBatchFullDialog(
                         ) {
                             item {
                                 Spacer(modifier = Modifier.height(10.dp))
+                            }
+                            item {
+                                // Package / router / POS for the import: the same
+                                // searchable, addable options as creation.
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, Brand.border)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            "خيارات الباقة والراوتر",
+                                            fontFamily = CairoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = Brand.textPrimary
+                                        )
+                                        OptionDropdown(
+                                            label = "باقة الاستيراد",
+                                            value = selectedProfileName,
+                                            options = userManagerProfiles.map { it.name },
+                                            onSelect = { selectedProfileName = it },
+                                            onAdd = { showAddProfileDialog = true },
+                                            addDescription = "إضافة باقة"
+                                        )
+                                        Text(
+                                            text = "الراوتر الحالي: " + (
+                                                currentConnection?.let {
+                                                    "${it.name} (${it.host}:${it.port})"
+                                                } ?: "غير متصل"
+                                            ),
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 12.sp,
+                                            color = Brand.textSecondary
+                                        )
+                                        OptionDropdown(
+                                            label = "تبديل الراوتر (راوترات محفوظة)",
+                                            value = currentConnection?.let {
+                                                "${it.name} (${it.host}:${it.port})"
+                                            }.orEmpty(),
+                                            options = savedConnections.map {
+                                                "${it.name} (${it.host}:${it.port})"
+                                            },
+                                            onSelect = { label ->
+                                                val target = savedConnections
+                                                    .firstOrNull {
+                                                        "${it.name} (${it.host}:${it.port})" == label
+                                                    }
+                                                if (target != null &&
+                                                    target.host != currentConnection?.host
+                                                ) {
+                                                    pendingRouterSwitch = target
+                                                }
+                                            },
+                                            onAdd = { showAddRouterDialog = true },
+                                            addDescription = "إضافة راوتر"
+                                        )
+                                        OptionDropdown(
+                                            label = "نقطة البيع",
+                                            value = selectedPos,
+                                            options = posList,
+                                            onSelect = { selectedPos = it },
+                                            onAdd = { showAddPosDialog = true },
+                                            addDescription = "إضافة نقطة بيع"
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(enabled = !controlsLocked) {
+                                                    showPosOnCard = !showPosOnCard
+                                                }
+                                                .padding(vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.End
+                                        ) {
+                                            Text(
+                                                text = "إظهار نقطة البيع على الكرت",
+                                                fontFamily = CairoFontFamily,
+                                                fontSize = 13.sp,
+                                                color = Color(0xFF334155)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Checkbox(
+                                                checked = showPosOnCard,
+                                                enabled = !controlsLocked,
+                                                onCheckedChange = { showPosOnCard = it },
+                                                colors = CheckboxDefaults.colors(
+                                                    checkedColor = Brand.primary
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                RegistrationSection()
+                            }
+                            item {
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
@@ -2337,6 +3833,53 @@ fun UserManagerBatchFullDialog(
                                         )
                                         Text(
                                             text = "الصق أسطر الكروت بصيغة: اسم_المستخدم,كلمة_المرور. السطر باسم فقط يعني كلمة مرور فارغة (بدون كلمة مرور) بعد تأكيد صريح، لا كلمة تساوي الاسم. قبل الإنشاء تُزامَن الباقات والكروت من الراوتر ويُفحص التصادم والضعف:",
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 12.sp,
+                                            color = Brand.textMuted
+                                        )
+
+                                        // Excel/CSV file through the existing
+                                        // CardImport engine + preview dialog.
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (selectedProfileName.isBlank()) {
+                                                    AppFeedback.info(
+                                                        "اختر باقة الاستيراد أولاً؛ " +
+                                                            "الصفوف بلا باقة في الملف " +
+                                                            "تأخذ اختيارك الصريح",
+                                                        long = true
+                                                    )
+                                                } else {
+                                                    importFilePicker.launch(
+                                                        arrayOf(
+                                                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                            "text/csv",
+                                                            "text/plain",
+                                                            "application/octet-stream"
+                                                        )
+                                                    )
+                                                }
+                                            },
+                                            enabled = !controlsLocked,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, Brand.success)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.TableChart,
+                                                contentDescription = null,
+                                                tint = Brand.success
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                "اختيار ملف Excel أو CSV للاستيراد",
+                                                fontFamily = CairoFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Brand.success
+                                            )
+                                        }
+                                        Text(
+                                            "أو الصق النص يدوياً:",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
                                             color = Brand.textMuted
@@ -2389,7 +3932,10 @@ fun UserManagerBatchFullDialog(
 
     // --- DIALOG: Link Template Dialog (ربط الباقة بقالب الطباعة المحفوظ) ---
     if (showLinkTemplateDialog) {
-        val availableTemplates = savedDesigns.map { it.name }.filter { it.isNotBlank() }.distinct()
+        val availableTemplates = CardCreationOptions.filterByQuery(
+            savedDesigns.map { it.name }.filter { it.isNotBlank() }.distinct(),
+            templateSearchQuery
+        )
 
         AlertDialog(
             onDismissRequest = { showLinkTemplateDialog = false },
@@ -2404,6 +3950,19 @@ fun UserManagerBatchFullDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    OutlinedTextField(
+                        value = templateSearchQuery,
+                        onValueChange = { templateSearchQuery = it },
+                        singleLine = true,
+                        placeholder = {
+                            Text("ابحث في القوالب…", fontFamily = CairoFontFamily, fontSize = 12.sp)
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Search, contentDescription = null)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
                     Text(
                         text = "اختر القالب الذي ترغب بربطه مع الباقة \"$selectedProfileName\":",
                         fontFamily = CairoFontFamily,
@@ -2491,7 +4050,16 @@ fun UserManagerBatchFullDialog(
                 Button(
                     onClick = {
                         if (newPosInput.isNotBlank()) {
-                            posList = posList + newPosInput.trim()
+                            posList = listOf(CardCreationOptions.NO_POS_LABEL) +
+                                CardCreationOptions.withPosOption(
+                                    posList.drop(1), newPosInput
+                                )
+                            sharedPrefs.edit {
+                                putString(
+                                    "pos_options",
+                                    CardCreationOptions.encodePosOptions(posList)
+                                )
+                            }
                             selectedPos = newPosInput.trim()
                             newPosInput = ""
                             showAddPosDialog = false
@@ -2543,7 +4111,15 @@ fun UserManagerBatchFullDialog(
                     onClick = {
                         if (newProfileNameInput.isNotBlank()) {
                             val profName = newProfileNameInput.trim()
-                            val price = newProfilePriceInput.toIntOrNull() ?: 0
+                            if (userManagerProfiles.any { it.name == profName }) {
+                                AppFeedback.info(
+                                    "الباقة \"$profName\" موجودة أصلاً على الراوتر",
+                                    long = true
+                                )
+                                return@Button
+                            }
+                            val price = CardCreationOptions
+                                .parseNonNegativeInt(newProfilePriceInput) ?: 0
                             viewModel.addUserManagerProfile(
                                 profile = UserManagerProfile(
                                     name = profName,
@@ -2596,16 +4172,22 @@ fun UserManagerBatchFullDialog(
                     enabled = !controlsLocked,
                     onClick = {
                         pendingRiskAction = null
-                        if (action == "import") {
-                            startImportBatch(confirmedRisks = true)
-                        } else {
-                            startCreateBatch(confirmedRisks = true)
+                        when (action) {
+                            "import" -> startImportBatch(confirmedRisks = true)
+                            "fileImport" -> pendingFileImport?.let { (accepted, identity) ->
+                                pendingFileImport = null
+                                executeFileImport(
+                                    accepted, identity,
+                                    confirmedTemplateRisk = true
+                                )
+                            }
+                            else -> startCreateBatch(confirmedRisks = true)
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Brand.warning)
                 ) {
                     Text(
-                        if (action == "import") "استيراد رغم ذلك" else "إنشاء رغم ذلك",
+                        if (action == "create") "إنشاء رغم ذلك" else "استيراد رغم ذلك",
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold
                     )
@@ -2714,6 +4296,194 @@ fun UserManagerBatchFullDialog(
         )
     }
 
+
+    // --- DIALOG: Confirm router switch ---
+    pendingRouterSwitch?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingRouterSwitch = null },
+            title = {
+                Text(
+                    "تبديل الراوتر",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    "الاتصال بـ \"${target.name}\" (${target.host}:${target.port})؟ " +
+                        "ستُعاد مزامنة الباقات والكروت والدفعات من الراوتر الجديد، " +
+                        "ولن يُنشأ أي كرت أثناء التبديل.",
+                    fontFamily = CairoFontFamily
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !controlsLocked && !isConnectingRouter,
+                    onClick = {
+                        pendingRouterSwitch = null
+                        viewModel.connectRouter(target) {
+                            AppFeedback.success("تم الاتصال بالراوتر ${target.name}")
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                ) {
+                    Text("اتصال", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRouterSwitch = null }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
+    // --- DIALOG: Add router (connect + save through the existing flow) ---
+    if (showAddRouterDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddRouterDialog = false },
+            title = {
+                Text(
+                    "إضافة راوتر",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newRouterNameInput,
+                        onValueChange = { newRouterNameInput = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("اسم الراوتر", fontFamily = CairoFontFamily) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    OutlinedTextField(
+                        value = newRouterHostInput,
+                        onValueChange = { newRouterHostInput = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("العنوان (IP أو نطاق)", fontFamily = CairoFontFamily) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    OutlinedTextField(
+                        value = newRouterPortInput,
+                        onValueChange = {
+                            newRouterPortInput = CardCreationOptions.normalizeDigits(it)
+                                .filter { ch -> ch.isDigit() }
+                        },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("المنفذ", fontFamily = CairoFontFamily) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    OutlinedTextField(
+                        value = newRouterUserInput,
+                        onValueChange = { newRouterUserInput = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("اسم مستخدم الراوتر", fontFamily = CairoFontFamily) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    OutlinedTextField(
+                        value = newRouterPasswordInput,
+                        onValueChange = { newRouterPasswordInput = it },
+                        enabled = !controlsLocked,
+                        singleLine = true,
+                        label = { Text("كلمة مرور الراوتر", fontFamily = CairoFontFamily) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = newRouterUseSsl,
+                            onCheckedChange = { newRouterUseSsl = it },
+                            enabled = !controlsLocked
+                        )
+                        Text("اتصال آمن SSL", fontFamily = CairoFontFamily, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Checkbox(
+                            checked = newRouterRememberPassword,
+                            onCheckedChange = { newRouterRememberPassword = it },
+                            enabled = !controlsLocked
+                        )
+                        Text("حفظ كلمة المرور", fontFamily = CairoFontFamily, fontSize = 13.sp)
+                    }
+                    if (routerConnectionError != null) {
+                        Text(
+                            routerConnectionError!!,
+                            fontFamily = CairoFontFamily,
+                            fontSize = 11.sp,
+                            color = Brand.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !controlsLocked && !isConnectingRouter &&
+                        newRouterHostInput.isNotBlank() &&
+                        newRouterUserInput.isNotBlank(),
+                    onClick = {
+                        val port = CardCreationOptions
+                            .parseNonNegativeInt(newRouterPortInput)
+                            ?.takeIf { it in 1..65535 }
+                        if (port == null) {
+                            AppFeedback.info("أدخل منفذاً صحيحاً من 1 إلى 65535", long = true)
+                            return@Button
+                        }
+                        viewModel.connectManualRouter(
+                            name = newRouterNameInput.trim(),
+                            host = newRouterHostInput.trim(),
+                            port = port,
+                            username = newRouterUserInput.trim(),
+                            password = newRouterPasswordInput,
+                            useSsl = newRouterUseSsl,
+                            rememberPassword = newRouterRememberPassword,
+                            onSuccess = {
+                                showAddRouterDialog = false
+                                newRouterPasswordInput = ""
+                                AppFeedback.success("تم الاتصال بالراوتر وحفظه")
+                            }
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                ) {
+                    Text("اتصال وحفظ", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddRouterDialog = false }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
+    // --- Excel/CSV import preview (existing CardImport dialog) ---
+    importFileResult?.let { result ->
+        CardImportPreviewDialog(
+            result = result,
+            batchIdentity = importFileIdentity,
+            sessionCount = parallelSessions,
+            onDismiss = { importFileResult = null },
+            onConfirm = { accepted ->
+                importFileResult = null
+                executeFileImport(
+                    accepted, importFileIdentity,
+                    confirmedTemplateRisk = false
+                )
+            }
+        )
+    }
+
     // --- NATIVE PRINT PREVIEW TRIGGER ---
     if (showInAppPrintPreview && previewBatchForPrint != null) {
         LaunchedEffect(previewBatchForPrint, previewBatchTemplateName, showInAppPrintPreview) {
@@ -2741,9 +4511,13 @@ fun UserManagerBatchFullDialog(
                 CardPrintAndExportHelper.saveDesignAsTemplate(context, it)
             }
             val loadedCfg = CardPrintAndExportHelper.loadTemplateConfig(context, batchTemplateName)
+            val posText = CardCreationOptions.posDisplayName(
+                previewBatchPosName, previewBatchShowPosOnCard
+            )
             val cfg = loadedCfg.copy(
                 posConfig = loadedCfg.posConfig.copy(
-                    visible = loadedCfg.posConfig.visible && previewBatchShowPosOnCard
+                    visible = posText != null,
+                    titleText = posText ?: loadedCfg.posConfig.titleText
                 )
             )
             CardPrintAndExportHelper.printVoucherBatchDirectly(
@@ -2765,7 +4539,13 @@ fun UserManagerBatchFullDialog(
 private val secureRandom = java.security.SecureRandom()
 
 private fun cardCodeCharacterPool(pattern: String, excludedChars: Set<Char>): String =
-    CredentialStrength.umUsernamePool(pattern, excludedChars)
+    if (pattern == CardCreationOptions.UM_NAME_PATTERN_MIXED) {
+        CardCreationOptions.pool(
+            CardCreationOptions.CharSetKind.MIXED, excludedChars
+        )
+    } else {
+        CredentialStrength.umUsernamePool(pattern, excludedChars)
+    }
 
 private fun generateCardCode(
     prefix: String,
