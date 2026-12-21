@@ -368,4 +368,46 @@ class AppDatabaseMigrationTest {
         }
         db.close()
     }
+
+    @Test
+    fun `migration 14 to 15 adds batch mode defaulting to user manager`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = newInMemoryDb(context)
+        db.execSQL(
+            "CREATE TABLE generated_batches (" +
+                "batchId TEXT NOT NULL PRIMARY KEY, routerKey TEXT NOT NULL, " +
+                "date TEXT NOT NULL, createdAtEpochMs INTEGER NOT NULL, " +
+                "profileName TEXT NOT NULL, count INTEGER NOT NULL, " +
+                "pricePerCard INTEGER NOT NULL, prefix TEXT NOT NULL, " +
+                "routerHost TEXT NOT NULL DEFAULT '', " +
+                "cardsJson TEXT NOT NULL DEFAULT '[]', " +
+                "printedAtEpochMs INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execSQL(
+            "INSERT INTO generated_batches " +
+                "(batchId, routerKey, date, createdAtEpochMs, profileName, " +
+                "count, pricePerCard, prefix) " +
+                "VALUES ('b1', 'rk', '2026/01/01', 1, 'p1', 2, 100, 'c')"
+        )
+        AppDatabase.MIGRATION_14_15.migrate(db)
+        db.query("SELECT mode FROM generated_batches WHERE batchId = 'b1'")
+            .use { c ->
+                assertTrue(c.moveToFirst())
+                // Legacy rows can only be UM batches: Hotspot batches
+                // were not recorded before v15.
+                assertEquals("USER_MANAGER", c.getString(0))
+            }
+        db.execSQL(
+            "INSERT INTO generated_batches " +
+                "(batchId, routerKey, date, createdAtEpochMs, profileName, " +
+                "count, pricePerCard, prefix, mode) " +
+                "VALUES ('b2', 'rk', '2026/01/02', 2, 'hs1', 3, 0, 'h', 'HOTSPOT')"
+        )
+        db.query("SELECT mode FROM generated_batches WHERE batchId = 'b2'")
+            .use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("HOTSPOT", c.getString(0))
+            }
+        db.close()
+    }
 }

@@ -4101,7 +4101,10 @@ class MikroTikRepository(
             .filter { it.status == change.ItemStatus.UNKNOWN }
             .map { it.oldName }.toSet()
         if (appliedNames.isEmpty() && unknownNames.isEmpty()) return ""
+        // UM operations must never rewrite a Hotspot batch record that
+        // happens to share a card name.
         val batches = batchDao.getForRouter(routerKey).first()
+            .filter { it.mode != CardBatchMode.HOTSPOT.name }
         var recordsUpdated = 0
         var staleMarked = 0
         for (batch in batches) {
@@ -4173,6 +4176,7 @@ class MikroTikRepository(
         val unknown = items.filter { it.status == com.example.domain.cards.BatchCredentialChange.ItemStatus.UNKNOWN }
         if (applied.isEmpty() && unknown.isEmpty()) return ""
         val batches = batchDao.getForRouter(routerKey).first()
+            .filter { it.mode != CardBatchMode.HOTSPOT.name }
         val staleDao = credentialStaleDao
         val existingStale = staleDao?.forRouter(routerKey)
             ?.associateBy { it.batchId } ?: emptyMap()

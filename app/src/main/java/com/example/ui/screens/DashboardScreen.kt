@@ -64,7 +64,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun DashboardScreen(
     viewModel: MikroTikViewModel,
-    navigateToTab: (Int) -> Unit
+    navigateToTab: (Int) -> Unit,
+    onOpenBatch: (mode: String, profileName: String) -> Unit = { _, _ -> },
 ) {
     val stats by viewModel.routerStats.collectAsStateWithLifecycle()
     val conn by viewModel.currentConnection.collectAsStateWithLifecycle()
@@ -635,6 +636,14 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+
+        // 3.55 أحدث الدفعات (UM + Hotspot) مع انتقال لإدارة مفلترة
+        item {
+            RecentBatchesPanel(
+                batches = batchHistory.take(5),
+                onOpenBatch = onOpenBatch,
+            )
         }
 
         // 3.6 واجهات الراوتر مرقّمة، والجيران بصدق: لا بيانات جيران في

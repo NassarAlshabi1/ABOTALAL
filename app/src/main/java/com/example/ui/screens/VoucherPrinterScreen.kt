@@ -795,17 +795,18 @@ fun VoucherPrinterScreen(
     // press send again — codes are never silently substituted (G03/G19).
 
     /**
-     * Persist the User Manager batch record for created cards: a fresh
-     * record, or merged into the existing batch (printed-at and creation
-     * time preserved). Hotspot cards register through their router
-     * comment + activity log only; there is no local Hotspot registry.
+     * Persist the batch record for created cards (UM and Hotspot alike):
+     * a fresh record, or merged into the existing batch of the SAME mode
+     * (printed-at and creation time preserved). Cards are AES-GCM
+     * encrypted at rest in generated_batches; the mode column keeps the
+     * two registries apart for reprint and drift checks.
      */
     fun saveBatchRecord(
         snapshot: VoucherBatchSnapshot,
         succeeded: List<TempVoucher>,
         journalId: String,
     ) {
-        if (snapshot.mode != VoucherMode.USER_MANAGER || succeeded.isEmpty()) return
+        if (succeeded.isEmpty()) return
         val connection = viewModel.currentConnection.value ?: return
         val created = succeeded.map { voucher ->
             UserManagerUser(
@@ -818,7 +819,10 @@ fun VoucherPrinterScreen(
         val existing = if (
             snapshot.registration == CardCreationOptions.BatchRegistration.EXISTING
         ) {
-            batchHistory.firstOrNull { it.batchId == snapshot.existingBatchId }
+            batchHistory.firstOrNull {
+                it.batchId == snapshot.existingBatchId &&
+                    it.mode == snapshot.mode.name
+            }
         } else {
             null
         }
@@ -863,7 +867,8 @@ fun VoucherPrinterScreen(
                     pricePerCard = snapshot.price,
                     prefix = snapshot.prefix,
                     routerHost = connection.host,
-                    cards = created
+                    cards = created,
+                    mode = snapshot.mode.name
                 )
             )
         }

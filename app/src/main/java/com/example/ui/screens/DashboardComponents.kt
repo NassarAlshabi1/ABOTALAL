@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.data.local.GeneratedBatchEntity
 import com.example.data.model.InterfaceStats
 import com.example.data.model.RouterBackupFile
 import com.example.domain.operations.DashboardActivityFact
@@ -792,6 +793,104 @@ internal fun RouterNeighborsPanel(
                         total = page.total,
                         onPageChange = { neighborPage = it },
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Latest generated batches on this router (UM + Hotspot, newest first as
+ * supplied). Tapping a row opens the matching management screen filtered
+ * by that batch's profile.
+ */
+@Composable
+internal fun RecentBatchesPanel(
+    batches: List<GeneratedBatchEntity>,
+    onOpenBatch: (mode: String, profileName: String) -> Unit,
+) {
+    val colors = netCraftColors()
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.cardBg,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = 1.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DashboardPanelTitle(
+                title = "أحدث الدفعات",
+                subtitle = "سجل محلي مشفر لهذا الراوتر؛ اضغط دفعة لفتح إدارتها مفلترة بباقتها",
+            )
+            if (batches.isEmpty()) {
+                DashboardEmptyText(
+                    "لا دفعات محفوظة بعد على هذا الراوتر."
+                )
+            } else {
+                // Header row (table-like, RTL: first cell is rightmost).
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    listOf("النوع", "الباقة", "العدد", "التاريخ").forEach { title ->
+                        Text(
+                            text = title,
+                            fontFamily = CairoFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textSecondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                batches.forEach { batch ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.surfaceSubtle, RoundedCornerShape(10.dp))
+                            .clickable { onOpenBatch(batch.mode, batch.profileName) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (batch.mode == "HOTSPOT") "Hotspot" else "User Manager",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = batch.profileName.ifBlank { DASHBOARD_UNAVAILABLE },
+                            fontFamily = CairoFontFamily,
+                            fontSize = 12.sp,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = batch.count.toString(),
+                            fontFamily = CairoFontFamily,
+                            fontSize = 12.sp,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = batch.date.ifBlank { DASHBOARD_UNAVAILABLE },
+                            fontFamily = CairoFontFamily,
+                            fontSize = 11.sp,
+                            color = colors.textSecondary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

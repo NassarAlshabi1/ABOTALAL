@@ -1,0 +1,68 @@
+package com.example
+
+import com.example.data.model.UserManagerUser
+import com.example.domain.cards.BatchDrift
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Hotspot/UM batch drift: missing, changed, disabled, printable set. */
+class BatchDriftTest {
+
+    private val frozen = listOf(
+        UserManagerUser("a", password = "pw-a", profile = "p1"),
+        UserManagerUser("b", password = "pw-b", profile = "p1"),
+        UserManagerUser("c", password = "pw-c", profile = "p1"),
+        UserManagerUser("gone", password = "pw-g", profile = "p1"),
+    )
+
+    private val live = listOf(
+        BatchDrift.LiveCard("a", "pw-a", "p1"),
+        BatchDrift.LiveCard("b", "changed", "p1"),
+        BatchDrift.LiveCard("c", "pw-c", "p2", disabled = true),
+    )
+
+    @Test
+    fun `drift names missing password profile and disabled cards`() {
+        val drift = BatchDrift.compare(frozen, live)
+        assertTrue(drift.compared)
+        assertTrue(drift.hasDrift)
+        assertEquals(listOf("gone"), drift.missing)
+        assertEquals(listOf("b"), drift.passwordChanged)
+        assertEquals(listOf("c"), drift.profileChanged)
+        assertEquals(listOf("c"), drift.disabled)
+        val summary = drift.summaryAr()
+        assertTrue(summary, summary.contains("gone"))
+        assertTrue(summary.contains("b"))
+        assertTrue(summary.contains("c"))
+    }
+
+    @Test
+    fun `printable excludes missing and uses live credential`() {
+        val printable = BatchDrift.printable(frozen, live)
+        assertEquals(listOf("a", "b", "c"), printable.map { it.username })
+        assertEquals("changed", printable[1].password)
+        assertEquals("p2", printable[2].profile)
+        assertFalse(printable[2].active)
+    }
+
+    @Test
+    fun `no live list claims no drift and keeps frozen record`() {
+        val drift = BatchDrift.compare(frozen, emptyList())
+        assertFalse(drift.compared)
+        assertFalse(drift.hasDrift)
+        assertEquals(frozen, BatchDrift.printable(frozen, emptyList()))
+    }
+
+    @Test
+    fun `identical lists have no drift`() {
+        val same = frozen.map {
+            BatchDrift.LiveCard(it.username, it.password, it.profile)
+        }
+        val drift = BatchDrift.compare(frozen, same)
+        assertTrue(drift.compared)
+        assertFalse(drift.hasDrift)
+        assertTrue(drift.summaryAr().contains("لا انحراف"))
+    }
+}

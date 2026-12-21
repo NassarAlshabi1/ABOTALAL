@@ -445,7 +445,10 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
                                             ?.price ?: 0,
                                         prefix = "RESUME",
                                         routerHost = connection.host,
-                                        cards = printable
+                                        cards = printable,
+                                        mode = incompleteBatchJournals.value
+                                            .firstOrNull { it.batchId == op.batchId }
+                                            ?.mode ?: "USER_MANAGER"
                                     )
                                 )
                             }

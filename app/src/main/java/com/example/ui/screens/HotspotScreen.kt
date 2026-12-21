@@ -45,14 +45,28 @@ import com.example.ui.theme.Brand
 @Composable
 fun HotspotScreen(
     viewModel: MikroTikViewModel,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    /** Profile to filter users/batches by (dashboard batch navigation). */
+    initialProfileFilter: String? = null,
+    onProfileFilterConsumed: () -> Unit = {},
 ) {
     val activeUsers by viewModel.activeHotspot.collectAsState()
     val hotspotUsers by viewModel.hotspotUsers.collectAsState()
     val profiles by viewModel.hotspotProfiles.collectAsState()
 
     var activeTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("المتصلون حالياً", "قائمة الحسابات", "بروفايلات الخدمة", "توليد وطباعة الكروت")
+    val tabs = listOf(
+        "المتصلون حالياً", "قائمة الحسابات", "بروفايلات الخدمة",
+        "دفعات Hotspot", "توليد وطباعة الكروت",
+    )
+    var profileFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialProfileFilter) {
+        if (initialProfileFilter != null) {
+            profileFilter = initialProfileFilter
+            activeTab = 1
+            onProfileFilterConsumed()
+        }
+    }
 
     // Adding Modals User
     var showAddUserDialog by remember { mutableStateOf(false) }
@@ -70,8 +84,11 @@ fun HotspotScreen(
     var searchUserQuery by remember { mutableStateOf("") }
     var searchActiveQuery by remember { mutableStateOf("") }
 
-    val filteredUsers = remember(hotspotUsers, searchUserQuery) {
-        hotspotUsers.filter { it.name.contains(searchUserQuery, ignoreCase = true) }
+    val filteredUsers = remember(hotspotUsers, searchUserQuery, profileFilter) {
+        hotspotUsers.filter { user ->
+            user.name.contains(searchUserQuery, ignoreCase = true) &&
+                (profileFilter == null || user.profile == profileFilter)
+        }
     }
 
     val filteredActive = remember(activeUsers, searchActiveQuery) {
@@ -209,8 +226,9 @@ fun HotspotScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Sub-tabs segment switcher inside dynamic pills
-                TabRow(
+                ScrollableTabRow(
                     selectedTabIndex = activeTab,
+                    edgePadding = 0.dp,
                     containerColor = Color.Transparent,
                     divider = {},
                     indicator = { tabPositions ->
@@ -245,6 +263,23 @@ fun HotspotScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                profileFilter?.let { filter ->
+                    Row(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "مفلترة بالباقة: $filter",
+                            fontFamily = CairoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        TextButton(onClick = { profileFilter = null }) {
+                            Text("إلغاء الفلتر")
+                        }
+                    }
+                }
+
                 // Render matching Tab Screens
                 when (activeTab) {
                     0 -> ActiveConnectionsTab(
@@ -266,7 +301,12 @@ fun HotspotScreen(
                         }
                     )
                     2 -> HotspotProfilesTab(profiles)
-                    3 -> VoucherPrinterScreen(viewModel = viewModel, initialMode = VoucherMode.HOTSPOT)
+                    3 -> HotspotBatchesTab(
+                        viewModel = viewModel,
+                        profileFilter = profileFilter,
+                        onClearProfileFilter = { profileFilter = null },
+                    )
+                    4 -> VoucherPrinterScreen(viewModel = viewModel, initialMode = VoucherMode.HOTSPOT)
                 }
             }
 

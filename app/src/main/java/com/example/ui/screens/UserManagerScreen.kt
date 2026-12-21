@@ -80,7 +80,9 @@ data class GeneratedBatchRecord(
     /** True when a credential edit left this record possibly stale
      *  (ambiguous write): reprint/export needs explicit verification
      *  confirmation, never silent stale credentials. */
-    val credentialsStale: Boolean = false
+    val credentialsStale: Boolean = false,
+    /** CardBatchMode name (USER_MANAGER / HOTSPOT). */
+    val mode: String = "USER_MANAGER"
 )
 
 /**
@@ -134,7 +136,11 @@ fun GeneratedBatchRecord.credentialDrift(routerUsers: List<UserManagerUser>): Li
 @Composable
 fun UserManagerScreen(
     viewModel: MikroTikViewModel,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    /** Profile filter from dashboard batch navigation: opens card
+     *  management filtered by this profile, then is consumed. */
+    initialCardProfileFilter: String? = null,
+    onCardFilterConsumed: () -> Unit = {},
 ) {
     val isDarkMode by viewModel.isDarkMode.collectAsState()
     val conn by viewModel.currentConnection.collectAsState()
@@ -146,6 +152,15 @@ fun UserManagerScreen(
     // Dialog & Screen states
     var showAddCardsDialog by remember { mutableStateOf(false) }
     var showManageCardsDialog by remember { mutableStateOf(false) }
+    var pendingCardProfileFilter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialCardProfileFilter) {
+        if (initialCardProfileFilter != null) {
+            pendingCardProfileFilter = initialCardProfileFilter
+            showManageCardsDialog = true
+            onCardFilterConsumed()
+        }
+    }
+
     var showManageProfilesDialog by remember { mutableStateOf(false) }
     var showBatchReportsDialog by remember { mutableStateOf(false) }
     var showDeviceReportsDialog by remember { mutableStateOf(false) }
@@ -217,11 +232,15 @@ fun UserManagerScreen(
                 prefix = e.prefix,
                 cards = cards,
                 printedAtEpochMs = e.printedAtEpochMs,
-                credentialsStale = e.batchId in staleBatchIds
+                credentialsStale = e.batchId in staleBatchIds,
+                mode = e.mode
             )
         }
         Triple(
-            mapRecords(batchHistory, keepUnreadable = false),
+            mapRecords(
+                batchHistory.filter { it.mode != "HOTSPOT" },
+                keepUnreadable = false
+            ),
             mapRecords(legacyBatchHistory, keepUnreadable = true),
             readError
         )
@@ -894,7 +913,8 @@ fun UserManagerScreen(
         ) {
             UserManagerCardsScreen(
                 viewModel = viewModel,
-                onBack = { showManageCardsDialog = false }
+                onBack = { showManageCardsDialog = false },
+                initialProfileFilter = pendingCardProfileFilter,
             )
         }
     }

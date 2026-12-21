@@ -181,7 +181,8 @@ private fun CardStatPill(modifier: Modifier, label: String, value: Int, color: C
 @Composable
 fun UserManagerCardsScreen(
     viewModel: MikroTikViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    initialProfileFilter: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -255,7 +256,10 @@ fun UserManagerCardsScreen(
     var showCleanExpiredConfirmDialog by remember { mutableStateOf(false) }
     var showExportCredentialsConfirmDialog by remember { mutableStateOf(false) }
     var userToDelete by remember { mutableStateOf<String?>(null) }
-    var profileFilter by remember { mutableStateOf<String?>(null) }
+    var profileFilter by remember { mutableStateOf(initialProfileFilter) }
+    LaunchedEffect(initialProfileFilter) {
+        if (initialProfileFilter != null) profileFilter = initialProfileFilter
+    }
     var sortMode by remember { mutableStateOf(CardFilter.Sort.USERNAME_ASC) }
     var showBatchPasswordDialog by remember { mutableStateOf(false) }
     var showBatchEdgeDialog by remember { mutableStateOf(false) }

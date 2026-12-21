@@ -45,7 +45,11 @@ data class GeneratedBatchEntity(
     /** When this batch was first printed (epoch ms); 0 = never printed.
      *  Reprinting a printed batch requires explicit confirmation (B24):
      *  its cards may already be sold. */
-    val printedAtEpochMs: Long = 0L
+    val printedAtEpochMs: Long = 0L,
+    /** [CardBatchMode] name: which menu created these cards. Pre-v15 rows
+     *  default to USER_MANAGER (Hotspot batches were not recorded then,
+     *  so no legacy row can be a Hotspot batch). */
+    val mode: String = CardBatchMode.USER_MANAGER.name
 ) {
     companion object
 }
@@ -113,7 +117,8 @@ fun GeneratedBatchEntity.Companion.fromCards(
     prefix: String,
     routerHost: String,
     cards: List<com.example.data.model.UserManagerUser>,
-    createdAtEpochMs: Long = System.currentTimeMillis()
+    createdAtEpochMs: Long = System.currentTimeMillis(),
+    mode: String = CardBatchMode.USER_MANAGER.name
 ): GeneratedBatchEntity {
     val arr = JSONArray()
     cards.forEach { u ->
@@ -137,7 +142,8 @@ fun GeneratedBatchEntity.Companion.fromCards(
         pricePerCard = pricePerCard,
         prefix = prefix,
         routerHost = routerHost,
-        cardsJson = StoredCardsJson(arr.toString())
+        cardsJson = StoredCardsJson(arr.toString()),
+        mode = mode
     )
 }
 

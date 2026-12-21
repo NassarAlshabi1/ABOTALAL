@@ -105,6 +105,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     // 0 = الرئيسية, 1 = الهوتسبوت, 2 = السجل, 3 = الشبكة, 4 = يوزر مانجر,
     // 5 = التصاميم, 6 = الأدوات, 7 = الكلاود
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
+    // Dashboard batch navigation: profile filter for the target screen.
+    var pendingUmProfileFilter by remember { mutableStateOf<String?>(null) }
+    var pendingHotspotProfileFilter by remember { mutableStateOf<String?>(null) }
 
     // Dialogs for Header Actions
     var showPowerDialog by remember { mutableStateOf(false) }
@@ -617,11 +620,24 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     8 -> 8 // OperationsCenterScreen
                                     else -> 0
                                 }
+                            },
+                            onOpenBatch = { mode, profileName ->
+                                if (mode == "HOTSPOT") {
+                                    pendingHotspotProfileFilter = profileName
+                                    currentTab = 1
+                                } else {
+                                    pendingUmProfileFilter = profileName
+                                    currentTab = 4
+                                }
                             }
                         )
                         1 -> HotspotScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 }
+                            onBack = { currentTab = 0 },
+                            initialProfileFilter = pendingHotspotProfileFilter,
+                            onProfileFilterConsumed = {
+                                pendingHotspotProfileFilter = null
+                            }
                         )
                         2 -> LogScreen(
                             viewModel = viewModel,
@@ -634,7 +650,11 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         )
                         4 -> UserManagerScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 }
+                            onBack = { currentTab = 0 },
+                            initialCardProfileFilter = pendingUmProfileFilter,
+                            onCardFilterConsumed = {
+                                pendingUmProfileFilter = null
+                            }
                         )
                         5 -> DesignsScreen(
                             availableUmPackages = userManagerProfiles.map { it.name },
