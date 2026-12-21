@@ -1,7 +1,7 @@
 package com.example
 
-import com.example.data.repository.AiFix
-import com.example.data.repository.AiFixGuard
+import com.example.data.ai.AiFix
+import com.example.data.ai.AiFixGuard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows

@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.NetworkUtils
+import com.example.core.routeros.NetworkUtils
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

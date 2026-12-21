@@ -1,13 +1,13 @@
 package com.example
 
-import com.example.data.repository.ExistingVoucherUser
-import com.example.data.repository.ParallelBatchConfig
-import com.example.data.repository.ParallelCard
-import com.example.data.repository.ParallelCardStatus
-import com.example.data.repository.ParallelVoucherEngine
-import com.example.data.repository.ParallelVoucherSession
-import com.example.data.repository.VoucherTransientException
-import com.example.data.repository.VoucherTrapException
+import com.example.domain.cards.ExistingVoucherUser
+import com.example.domain.cards.ParallelBatchConfig
+import com.example.domain.cards.ParallelCard
+import com.example.domain.cards.ParallelCardStatus
+import com.example.domain.cards.ParallelVoucherEngine
+import com.example.domain.cards.ParallelVoucherSession
+import com.example.domain.cards.VoucherTransientException
+import com.example.domain.cards.VoucherTrapException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -286,7 +286,7 @@ class ParallelVoucherEngineTest {
         val engine = ParallelVoucherEngine()
         // The result is delivered to the same coroutine (awaiting a
         // cancelled Deferred would discard it), so capture it in a var.
-        var captured: com.example.data.repository.ParallelBatchResult? = null
+        var captured: com.example.domain.cards.ParallelBatchResult? = null
         val job = async {
             captured = engine.run(
                 cards = batch,
@@ -444,7 +444,7 @@ class ParallelVoucherEngineTest {
             router.blockAddsUntilAbort = true
             val batch = cards(20)
             val outcomeIndices = mutableListOf<Int>()
-            var captured: com.example.data.repository.ParallelBatchResult? = null
+            var captured: com.example.domain.cards.ParallelBatchResult? = null
             val job = async {
                 captured = ParallelVoucherEngine().run(
                     cards = batch,

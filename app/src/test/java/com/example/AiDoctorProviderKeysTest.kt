@@ -1,8 +1,8 @@
 package com.example
 
-import com.example.data.repository.AiDoctorProviderKeys
-import com.example.data.repository.AiProvider
-import com.example.data.repository.LegacyKeyMigration
+import com.example.data.ai.AiDoctorProviderKeys
+import com.example.data.ai.AiProvider
+import com.example.data.ai.LegacyKeyMigration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

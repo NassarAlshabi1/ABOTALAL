@@ -1,13 +1,13 @@
 package com.example
 
-import com.example.data.repository.RouterOsApiWordCodec
+import com.example.core.routeros.RouterOsApiWordCodec
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.local.RouterConnection
 import com.example.data.repository.MikroTikRepository
-import com.example.util.CryptoManager
+import com.example.core.security.CryptoManager
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.ServerSocket

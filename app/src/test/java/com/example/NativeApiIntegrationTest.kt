@@ -1,12 +1,12 @@
 package com.example
 
-import com.example.data.repository.RouterOsApiWordCodec
+import com.example.core.routeros.RouterOsApiWordCodec
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.local.RouterConnection
-import com.example.data.repository.MikroTikNativeApi
+import com.example.core.routeros.MikroTikNativeApi
 import com.example.data.repository.MikroTikRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

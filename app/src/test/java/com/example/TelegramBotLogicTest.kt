@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.TelegramBotLogic
+import com.example.data.telegram.TelegramBotLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows

@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.VoucherBackgroundPolicy
+import com.example.feature.print.VoucherBackgroundPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

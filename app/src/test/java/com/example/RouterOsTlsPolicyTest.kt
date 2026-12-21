@@ -1,11 +1,11 @@
 package com.example
 
 import com.example.data.local.RouterConnection
-import com.example.util.RouterOsTlsPolicy
-import com.example.util.RouterOsTlsPolicy.ConfirmationReason
-import com.example.util.RouterOsTlsPolicy.Decision
-import com.example.util.RouterOsTlsPolicy.PinState
-import com.example.util.RouterOsTlsPolicy.Validity
+import com.example.core.security.RouterOsTlsPolicy
+import com.example.core.security.RouterOsTlsPolicy.ConfirmationReason
+import com.example.core.security.RouterOsTlsPolicy.Decision
+import com.example.core.security.RouterOsTlsPolicy.PinState
+import com.example.core.security.RouterOsTlsPolicy.Validity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

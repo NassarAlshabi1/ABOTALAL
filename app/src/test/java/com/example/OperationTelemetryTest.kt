@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.OperationTelemetry
+import com.example.core.telemetry.OperationTelemetry
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

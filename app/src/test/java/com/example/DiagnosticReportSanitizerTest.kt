@@ -1,13 +1,13 @@
 package com.example
 
-import com.example.util.DiagnosticBatchLine
-import com.example.util.DiagnosticJournalLine
-import com.example.util.DiagnosticLogLine
-import com.example.util.DiagnosticReportBuilder
-import com.example.util.DiagnosticReportInput
-import com.example.util.DiagnosticReportSanitizer
-import com.example.util.DiagnosticTemplateLine
-import com.example.util.RedactionCategory
+import com.example.core.security.DiagnosticBatchLine
+import com.example.core.security.DiagnosticJournalLine
+import com.example.core.security.DiagnosticLogLine
+import com.example.core.security.DiagnosticReportBuilder
+import com.example.core.security.DiagnosticReportInput
+import com.example.core.security.DiagnosticReportSanitizer
+import com.example.core.security.DiagnosticTemplateLine
+import com.example.core.security.RedactionCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

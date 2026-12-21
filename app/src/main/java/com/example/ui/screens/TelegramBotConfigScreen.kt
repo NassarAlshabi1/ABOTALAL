@@ -41,8 +41,8 @@ import com.example.data.model.TelegramNotificationSettings
 import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
-import com.example.util.TelegramBotLogic
-import com.example.util.TelegramHelper
+import com.example.data.telegram.TelegramBotLogic
+import com.example.data.telegram.TelegramHelper
 import com.example.ui.theme.Brand
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch

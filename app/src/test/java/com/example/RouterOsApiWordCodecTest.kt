@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.data.repository.RouterOsApiWordCodec
+import com.example.core.routeros.RouterOsApiWordCodec
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals

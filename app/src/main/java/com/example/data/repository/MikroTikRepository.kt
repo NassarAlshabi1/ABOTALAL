@@ -9,9 +9,9 @@ import com.example.data.local.ActivityLogDao
 import com.example.data.local.RouterConnection
 import com.example.data.local.*
 import com.example.data.model.*
-import com.example.util.CardSecretCryptoException
-import com.example.util.OperationTelemetry
-import com.example.util.RouterOsTls
+import com.example.core.security.CardSecretCryptoException
+import com.example.core.telemetry.OperationTelemetry
+import com.example.core.security.RouterOsTls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,6 +41,20 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import com.example.core.routeros.MikroTikNativeApi
+import com.example.core.routeros.RouterOsSupport
+import com.example.core.routeros.RouterOsVoucherSession
+import com.example.data.ai.AiDoctorDiagnostics
+import com.example.data.ai.AiFix
+import com.example.data.ai.AiFixGuard
+import com.example.data.ai.RouterDiagnosticRedactor
+import com.example.domain.cards.ExistingVoucherUser
+import com.example.domain.cards.ParallelBatchConfig
+import com.example.domain.cards.ParallelBatchPhase
+import com.example.domain.cards.ParallelBatchProgress
+import com.example.domain.cards.ParallelCard
+import com.example.domain.cards.ParallelCardStatus
+import com.example.domain.cards.ParallelVoucherEngine
 
 
 /**
@@ -3874,7 +3888,7 @@ class MikroTikRepository(
                 return@launchSessionBound
             }
             val q = query.trim()
-            val queryError = com.example.util.RouterOsInputValidation.searchQueryError(q)
+            val queryError = com.example.core.routeros.RouterOsInputValidation.searchQueryError(q)
             if (queryError != null) {
                 deliverIfCurrent(generation) { onError(queryError) }
                 return@launchSessionBound
@@ -4768,7 +4782,7 @@ class MikroTikRepository(
             val api: MikroTikNativeApi? = capturedApi
             if (api != null) {
                 try {
-                    com.example.util.RouterOsInputValidation.htmlDirectoryError(dirName)
+                    com.example.core.routeros.RouterOsInputValidation.htmlDirectoryError(dirName)
                         ?.let { throw java.io.IOException(it) }
                     val profiles = api.execute("/ip/hotspot/profile/print")
                     val firstId = profiles.firstOrNull()?.get(".id")
@@ -4976,7 +4990,7 @@ class MikroTikRepository(
             val api: MikroTikNativeApi? = capturedApi
             if (api != null) {
                 try {
-                    com.example.util.RouterOsInputValidation.pingTargetError(cleanTarget, count)
+                    com.example.core.routeros.RouterOsInputValidation.pingTargetError(cleanTarget, count)
                         ?.let { throw java.io.IOException(it) }
                     val res = api.executeStrict("/ping", "=address=$cleanTarget", "=count=$count")
                     val output = if (res.isNotEmpty()) {
@@ -5163,8 +5177,8 @@ class MikroTikRepository(
                     val cloudResults = api.executeStrict("/ip/cloud/print")
                     val info = cloudResults.firstOrNull()
                         ?: throw java.io.IOException("لم يُعد الراوتر بيانات الكلاود؛ الحالة غير معروفة")
-                    val ddns = com.example.util.RouterOsValues.parseBoolean(info["ddns-enabled"]) ?: false
-                    val updateTime = com.example.util.RouterOsValues.parseBoolean(info["update-time"]) ?: false
+                    val ddns = com.example.core.routeros.RouterOsValues.parseBoolean(info["ddns-enabled"]) ?: false
+                    val updateTime = com.example.core.routeros.RouterOsValues.parseBoolean(info["update-time"]) ?: false
                     val publicIp = info["public-address"] ?: info["public-ip"] ?: ""
                     val publicIp6 = info["public-address-ipv6"] ?: ""
                     val dnsName = info["dns-name"] ?: ""
@@ -5196,7 +5210,7 @@ class MikroTikRepository(
                                 size = b["size"] ?: "",
                                 downloadStatus = b["status"] ?: "ok",
                                 time = b["date"] ?: "",
-                                encrypted = com.example.util.RouterOsValues.parseBoolean(b["encrypted"])
+                                encrypted = com.example.core.routeros.RouterOsValues.parseBoolean(b["encrypted"])
                             )
                         }
                     } catch (_: Exception) {}

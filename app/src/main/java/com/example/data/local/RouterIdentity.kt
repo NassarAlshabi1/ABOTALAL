@@ -1,5 +1,6 @@
 package com.example.data.local
 
+
 /**
  * Stable identity of one router for scoping cached data and batch history.
  *

@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.RouterOsValues
+import com.example.core.routeros.RouterOsValues
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

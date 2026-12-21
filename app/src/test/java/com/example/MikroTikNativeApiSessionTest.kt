@@ -1,7 +1,7 @@
 package com.example
 
-import com.example.data.repository.MikroTikNativeApi
-import com.example.data.repository.RouterOsApiWordCodec
+import com.example.core.routeros.MikroTikNativeApi
+import com.example.core.routeros.RouterOsApiWordCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

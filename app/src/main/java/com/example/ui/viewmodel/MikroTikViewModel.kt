@@ -20,11 +20,11 @@ import com.example.data.model.RouterLogEntry
 import com.example.data.model.UserManagerProfile
 import com.example.data.model.UserManagerSession
 import com.example.data.model.UserManagerUser
-import com.example.data.repository.AiFix
+import com.example.data.ai.AiFix
 import com.example.data.repository.MikroTikRepository
 import com.example.ui.components.AppFeedback
-import com.example.util.CryptoManager
-import com.example.util.OperationTelemetry
+import com.example.core.security.CryptoManager
+import com.example.core.telemetry.OperationTelemetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,18 +74,18 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     private val _parallelVoucherSessions = MutableStateFlow(
         uiPreferences.getInt(
             "parallel_voucher_sessions",
-            com.example.data.repository.ParallelBatchConfig.DEFAULT_SESSIONS
+            com.example.domain.cards.ParallelBatchConfig.DEFAULT_SESSIONS
         ).coerceIn(
-            com.example.data.repository.ParallelBatchConfig.MIN_SESSIONS,
-            com.example.data.repository.ParallelBatchConfig.MAX_SESSIONS
+            com.example.domain.cards.ParallelBatchConfig.MIN_SESSIONS,
+            com.example.domain.cards.ParallelBatchConfig.MAX_SESSIONS
         )
     )
     val parallelVoucherSessions: StateFlow<Int> = _parallelVoucherSessions.asStateFlow()
 
     fun setParallelVoucherSessions(count: Int) {
         val clamped = count.coerceIn(
-            com.example.data.repository.ParallelBatchConfig.MIN_SESSIONS,
-            com.example.data.repository.ParallelBatchConfig.MAX_SESSIONS
+            com.example.domain.cards.ParallelBatchConfig.MIN_SESSIONS,
+            com.example.domain.cards.ParallelBatchConfig.MAX_SESSIONS
         )
         _parallelVoucherSessions.value = clamped
         uiPreferences.edit { putInt("parallel_voucher_sessions", clamped) }
@@ -645,7 +645,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
             // erase it. Only an explicitly typed new password replaces it
             // (rememberPassword=false is an explicit clear and is allowed).
             if (rememberPassword && existing != null &&
-                com.example.util.CorruptSecretGuard.refuseBlankOverwrite(
+                com.example.core.security.CorruptSecretGuard.refuseBlankOverwrite(
                     storedDecryptFailed = CryptoManager.decryptStrict(existing.password).isFailure,
                     incomingPlain = connection.password
                 )

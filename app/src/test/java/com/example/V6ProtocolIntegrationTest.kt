@@ -8,7 +8,7 @@ import com.example.data.local.RouterConnection
 import com.example.data.model.HotspotUser
 import com.example.data.model.UserManagerProfile
 import com.example.data.model.UserManagerUser
-import com.example.data.repository.MikroTikNativeApi
+import com.example.core.routeros.MikroTikNativeApi
 import com.example.data.repository.MikroTikRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

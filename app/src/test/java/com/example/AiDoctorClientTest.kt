@@ -1,9 +1,9 @@
 package com.example
 
-import com.example.data.repository.AiDoctorClient
-import com.example.data.repository.AiDoctorEndpointPolicy
-import com.example.data.repository.RouterDiagnosticRedactor
-import com.example.data.repository.RouterOsV6AdviceGuard
+import com.example.data.ai.AiDoctorClient
+import com.example.data.ai.AiDoctorEndpointPolicy
+import com.example.data.ai.RouterDiagnosticRedactor
+import com.example.core.routeros.RouterOsV6AdviceGuard
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

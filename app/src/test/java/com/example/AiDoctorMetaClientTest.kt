@@ -1,7 +1,7 @@
 package com.example
 
-import com.example.data.repository.AiDoctorClient
-import com.example.data.repository.AiDoctorDefaults
+import com.example.data.ai.AiDoctorClient
+import com.example.data.ai.AiDoctorDefaults
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

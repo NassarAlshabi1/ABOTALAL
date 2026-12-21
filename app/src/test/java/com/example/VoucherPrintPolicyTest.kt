@@ -1,10 +1,10 @@
 package com.example
 
-import com.example.util.CardPrintLayout
-import com.example.util.TemplatePrefKey
-import com.example.util.VoucherBackgroundPolicy
-import com.example.util.VoucherHtmlTemplate
-import com.example.util.VoucherPrintPolicy
+import com.example.feature.print.CardPrintLayout
+import com.example.feature.print.TemplatePrefKey
+import com.example.feature.print.VoucherBackgroundPolicy
+import com.example.feature.print.VoucherHtmlTemplate
+import com.example.domain.cards.VoucherPrintPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

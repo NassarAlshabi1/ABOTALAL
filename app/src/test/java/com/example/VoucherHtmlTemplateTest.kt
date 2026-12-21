@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.VoucherHtmlTemplate
+import com.example.feature.print.VoucherHtmlTemplate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -8,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.feature.print.CardPrintLayout
 
 /**
  * HTML voucher stage: sanitising is the security boundary (values from the

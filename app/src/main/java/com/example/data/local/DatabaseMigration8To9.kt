@@ -7,6 +7,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.text.SimpleDateFormat
 import java.util.Locale
+import com.example.core.security.CryptoManager
 
 /**
  * v8 → v9: encrypt card secrets at rest + scope cache/batches by router.

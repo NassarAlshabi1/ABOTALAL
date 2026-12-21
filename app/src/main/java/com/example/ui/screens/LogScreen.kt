@@ -45,16 +45,17 @@ import com.example.ui.components.AppFeedback
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
-import com.example.util.CardPrintAndExportHelper
-import com.example.util.DiagnosticBatchLine
-import com.example.util.DiagnosticJournalLine
-import com.example.util.DiagnosticLogLine
-import com.example.util.DiagnosticReportBuilder
-import com.example.util.DiagnosticReportInput
-import com.example.util.DiagnosticTemplateLine
+import com.example.feature.print.CardPrintAndExportHelper
+import com.example.core.security.DiagnosticBatchLine
+import com.example.core.security.DiagnosticJournalLine
+import com.example.core.security.DiagnosticLogLine
+import com.example.core.security.DiagnosticReportBuilder
+import com.example.core.security.DiagnosticReportInput
+import com.example.core.security.DiagnosticTemplateLine
 import com.example.ui.theme.Brand
 import java.text.SimpleDateFormat
 import java.util.*
+import com.example.core.security.DiagnosticReportSanitizer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

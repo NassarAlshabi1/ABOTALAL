@@ -1,8 +1,8 @@
 package com.example.data.local
 
 import android.content.Context
-import com.example.util.CryptoManager
-import com.example.util.OperationTelemetry
+import com.example.core.security.CryptoManager
+import com.example.core.telemetry.OperationTelemetry
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase

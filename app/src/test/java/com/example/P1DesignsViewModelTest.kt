@@ -2,8 +2,8 @@ package com.example
 
 import com.example.data.Design
 import com.example.data.DesignDao
-import com.example.viewmodel.DesignOperationFeedback
-import com.example.viewmodel.DesignsViewModel
+import com.example.ui.viewmodel.DesignOperationFeedback
+import com.example.ui.viewmodel.DesignsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow

@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.CardPrintLayout
+import com.example.feature.print.CardPrintLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

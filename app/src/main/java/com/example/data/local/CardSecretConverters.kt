@@ -1,7 +1,7 @@
 package com.example.data.local
 
 import androidx.room.TypeConverter
-import com.example.util.CryptoManager
+import com.example.core.security.CryptoManager
 
 /**
  * At-rest encryption for card secrets in Room.
@@ -17,7 +17,7 @@ import com.example.util.CryptoManager
  * migration share exactly the same code path.
  *
  * Fail-closed contract:
- *  - Writing throws [com.example.util.CardSecretCryptoException] if the
+ *  - Writing throws [com.example.core.security.CardSecretCryptoException] if the
  *    Keystore key is unavailable; plaintext is never stored as a fallback.
  *  - Reading a prefixed value that fails to decrypt (wrong key/AAD,
  *    tampered) throws; it is never returned as plaintext or blanked.
@@ -217,7 +217,7 @@ object LegacyCardSecretReencryptor {
 
         val report = LegacyReencryptReport(reencrypted, skippedChanged, failures)
         if (failures.isNotEmpty()) {
-            throw com.example.util.CardSecretCryptoException(
+            throw com.example.core.security.CardSecretCryptoException(
                 "تعذر إعادة تشفير ${failures.size} صفاً قديماً (أُعيد تشفير $reencrypted، " +
                     "وتُرك $skippedChanged لتغيّره أثناء العمل): " +
                     failures.joinToString("؛ ") { "${it.table}/${it.rowId}: ${it.reason}" }

@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.CredentialStrength
+import com.example.domain.cards.CredentialStrength
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

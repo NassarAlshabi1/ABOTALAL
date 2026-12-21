@@ -95,12 +95,12 @@ import com.example.data.BackgroundType
 import com.example.data.CardsCharset
 import com.example.data.Design
 import com.example.data.ElementStyle
-import com.example.utils.cardSize
+import com.example.ui.screens.designs.cardSize
 import com.example.data.model.UserManagerUser
 import com.example.ui.screens.GeneratedBatchRecord
-import com.example.viewmodel.DesignOperationFeedback
-import com.example.viewmodel.DesignsViewModel
-import com.example.util.CardPrintAndExportHelper
+import com.example.ui.viewmodel.DesignOperationFeedback
+import com.example.ui.viewmodel.DesignsViewModel
+import com.example.feature.print.CardPrintAndExportHelper
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream

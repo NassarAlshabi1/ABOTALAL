@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.RouterOsInputValidation
+import com.example.core.routeros.RouterOsInputValidation
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test

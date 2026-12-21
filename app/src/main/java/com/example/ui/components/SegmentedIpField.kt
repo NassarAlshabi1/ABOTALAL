@@ -27,7 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.util.NetworkUtils
+import com.example.core.routeros.NetworkUtils
 import com.example.ui.theme.Brand
 
 @Composable

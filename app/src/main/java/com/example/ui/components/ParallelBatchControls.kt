@@ -14,9 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.repository.ParallelBatchConfig
-import com.example.data.repository.ParallelBatchPhase
-import com.example.data.repository.ParallelBatchProgress
+import com.example.domain.cards.ParallelBatchConfig
+import com.example.domain.cards.ParallelBatchPhase
+import com.example.domain.cards.ParallelBatchProgress
 import com.example.ui.theme.CairoFontFamily
 
 /**

@@ -3,8 +3,8 @@ package com.example
 import com.example.data.model.UserManagerUser
 import com.example.ui.screens.GeneratedBatchRecord
 import com.example.ui.screens.resolveCards
-import com.example.util.CardPrintAndExportHelper
-import com.example.util.CardTemplateConfig
+import com.example.feature.print.CardPrintAndExportHelper
+import com.example.feature.print.CardTemplateConfig
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

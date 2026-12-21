@@ -58,10 +58,10 @@ import com.example.l2tp.parseL2tpEndpoint
 import com.example.ui.components.AppExitConfirmationDialog
 import com.example.ui.components.SegmentedIpField
 import com.example.ui.viewmodel.MikroTikViewModel
-import com.example.util.CryptoManager
-import com.example.util.RouterOsTls
-import com.example.util.RouterOsTlsPolicy
-import com.example.util.NetworkUtils
+import com.example.core.security.CryptoManager
+import com.example.core.security.RouterOsTls
+import com.example.core.security.RouterOsTlsPolicy
+import com.example.core.routeros.NetworkUtils
 import com.example.ui.theme.Brand
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -1,7 +1,7 @@
 package com.example
 
 import android.app.Application
-import com.example.util.OperationTelemetry
+import com.example.core.telemetry.OperationTelemetry
 
 class NetCraftApp : Application() {
     override fun onCreate() {

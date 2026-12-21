@@ -2,9 +2,9 @@ package com.example
 
 import com.example.data.local.RouterIdentity
 import com.example.ui.screens.LatestSearchGate
-import com.example.util.AesGcmSecretCodec
-import com.example.util.CardSecretCryptoException
-import com.example.util.SecretBase64Codec
+import com.example.core.security.AesGcmSecretCodec
+import com.example.core.security.CardSecretCryptoException
+import com.example.core.security.SecretBase64Codec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

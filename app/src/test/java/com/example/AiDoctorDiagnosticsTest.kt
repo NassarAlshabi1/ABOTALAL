@@ -1,7 +1,7 @@
 package com.example
 
-import com.example.data.repository.AiDoctorDiagnostics
-import com.example.data.repository.RouterDiagnosticRedactor
+import com.example.data.ai.AiDoctorDiagnostics
+import com.example.data.ai.RouterDiagnosticRedactor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
