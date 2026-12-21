@@ -513,6 +513,16 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         repository.bulkToggleUserManagerUsers(usernames, active, onSuccess, onError)
     }
 
+    fun bulkChangeUserManagerPasswords(
+        changes: List<com.example.domain.cards.BatchCredentialChange.PasswordChange>,
+        onSuccess: (Int) -> Unit, onError: (String) -> Unit
+    ) { repository.bulkChangeUserManagerPasswords(changes, onSuccess, onError) }
+
+    fun bulkRenameUserManagerUsers(
+        renames: List<com.example.domain.cards.BatchCredentialChange.Rename>,
+        onSuccess: (Int) -> Unit, onError: (String) -> Unit
+    ) { repository.bulkRenameUserManagerUsers(renames, onSuccess, onError) }
+
     fun addUserManagerProfile(profile: UserManagerProfile, onSuccess: () -> Unit, onError: (String) -> Unit) {
         repository.addUserManagerProfile(profile, onSuccess, onError)
     }

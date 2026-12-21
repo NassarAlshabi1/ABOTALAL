@@ -7,6 +7,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -113,6 +115,11 @@ import com.example.feature.print.CardPrintAndExportHelper
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.Brand
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.example.domain.cards.BatchCredentialChange
+import com.example.domain.cards.CardFilter
+import com.example.domain.cards.CardImport
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStreamWriter
@@ -246,6 +253,33 @@ fun UserManagerCardsScreen(
     var showCleanExpiredConfirmDialog by remember { mutableStateOf(false) }
     var showExportCredentialsConfirmDialog by remember { mutableStateOf(false) }
     var userToDelete by remember { mutableStateOf<String?>(null) }
+    var profileFilter by remember { mutableStateOf<String?>(null) }
+    var sortMode by remember { mutableStateOf(CardFilter.Sort.USERNAME_ASC) }
+    var showBatchPasswordDialog by remember { mutableStateOf(false) }
+    var showBatchEdgeDialog by remember { mutableStateOf(false) }
+    var importResult by remember { mutableStateOf<CardImport.Result?>(null) }
+    val importFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val parsed = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("تعذّرت قراءة الملف")
+                    require(bytes.size <= 10 * 1024 * 1024) { "الملف أكبر من 10 ميغابايت" }
+                    CardImport.parseAuto(
+                        bytes = bytes,
+                        existingUsernames = rawUsers.map { it.username }.toSet(),
+                        defaultProfile = profiles.firstOrNull()?.name ?: "",
+                    )
+                }.getOrElse {
+                    CardImport.Result(emptyList(), emptyList(), it.message ?: "تعذّرت قراءة الملف")
+                }
+            }
+            importResult = parsed
+        }
+    }
 
     // Rotation animation for refresh
     val rotationAnim = remember { Animatable(0f) }
@@ -257,34 +291,25 @@ fun UserManagerCardsScreen(
     val effectiveUsers = routerSearchState
         ?.takeIf { it.query == searchQuery.trim() && it.field == searchFieldType }
         ?.results ?: rawUsers
-    val filteredUsers = remember(effectiveUsers, selectedScope, searchQuery, searchFieldType) {
-        effectiveUsers.filter { user ->
-            // 1. Scope filter
-            val matchesScope = when (selectedScope) {
-                "الكروت المفعلة (النشطة)" -> user.active
-                "الكروت غير المفعلة" -> !user.active
-                // Same compound signal as cleanExpiredUserManagerUsers(): disabled, or the
-                // router cleared the active profile (profileExpired) on a card that was
-                // actually used at least once.
-                "الكروت المنتهية" -> isExpiredCard(user)
-                else -> true
-            }
-
-            // 2. Search filter
-            val matchesSearch = if (searchQuery.isBlank()) {
-                true
-            } else {
-                when (searchFieldType) {
-                    "الاسم" -> user.username.contains(searchQuery.trim(), ignoreCase = true)
-                    "الباقة" -> user.profile.contains(searchQuery.trim(), ignoreCase = true)
-                    "الرقم التسلسلي" -> user.serialNumber.contains(searchQuery.trim(), ignoreCase = true)
-                    "الحالة" -> (if (user.active) "تم التفعيل" else "غير مفعل").contains(searchQuery.trim(), ignoreCase = true)
-                    else -> user.username.contains(searchQuery.trim(), ignoreCase = true)
-                }
-            }
-
-            matchesScope && matchesSearch
-        }
+    val filteredUsers = remember(effectiveUsers, selectedScope, searchQuery, searchFieldType, profileFilter, sortMode) {
+        CardFilter.apply(
+            users = effectiveUsers,
+            scope = when (selectedScope) {
+                "الكروت المفعلة (النشطة)" -> CardFilter.Scope.ACTIVE
+                "الكروت غير المفعلة" -> CardFilter.Scope.INACTIVE
+                "الكروت المنتهية" -> CardFilter.Scope.EXPIRED
+                else -> CardFilter.Scope.ALL
+            },
+            profile = profileFilter,
+            query = searchQuery,
+            field = when (searchFieldType) {
+                "الباقة" -> CardFilter.Field.PROFILE
+                "الرقم التسلسلي" -> CardFilter.Field.SERIAL
+                "الحالة" -> CardFilter.Field.STATUS
+                else -> CardFilter.Field.USERNAME
+            },
+            sort = sortMode,
+        )
     }
 
     val activeCount = rawUsers.count { it.active && !isExpiredCard(it) }
@@ -689,6 +714,68 @@ fun UserManagerCardsScreen(
                     }
                 }
 
+                // Profile filter + sort (explicit, beyond scope/search)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    var profileMenuExpanded by remember { mutableStateOf(false) }
+                    var sortMenuExpanded by remember { mutableStateOf(false) }
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { profileMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth().testTag("cards_profile_filter")
+                        ) {
+                            Text(
+                                text = "الباقة: ${profileFilter ?: "الكل"}",
+                                fontFamily = CairoFontFamily, fontSize = 12.sp, maxLines = 1
+                            )
+                        }
+                        DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
+                            DropdownMenuItem(
+                                text = { Text("كل الباقات", fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                onClick = { profileFilter = null; profileMenuExpanded = false }
+                            )
+                            CardFilter.profilesOf(rawUsers).forEach { profile ->
+                                DropdownMenuItem(
+                                    text = { Text(profile, fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                    onClick = { profileFilter = profile; profileMenuExpanded = false }
+                                )
+                            }
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { sortMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth().testTag("cards_sort")
+                        ) {
+                            Text(
+                                text = when (sortMode) {
+                                    CardFilter.Sort.USERNAME_ASC -> "الفرز: الاسم ↑"
+                                    CardFilter.Sort.USERNAME_DESC -> "الفرز: الاسم ↓"
+                                    CardFilter.Sort.PROFILE_THEN_USERNAME -> "الفرز: الباقة ثم الاسم"
+                                    CardFilter.Sort.EXPIRED_FIRST -> "الفرز: المنتهية أولاً"
+                                },
+                                fontFamily = CairoFontFamily, fontSize = 12.sp, maxLines = 1
+                            )
+                        }
+                        DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
+                            listOf(
+                                CardFilter.Sort.USERNAME_ASC to "الاسم تصاعدياً",
+                                CardFilter.Sort.USERNAME_DESC to "الاسم تنازلياً",
+                                CardFilter.Sort.PROFILE_THEN_USERNAME to "الباقة ثم الاسم",
+                                CardFilter.Sort.EXPIRED_FIRST to "المنتهية أولاً",
+                            ).forEach { (mode, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label, fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                    onClick = { sortMode = mode; sortMenuExpanded = false }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // -------------------------------------------------------------
                 // 3. Action Buttons Bar (كما في لقطة الشاشة)
                 // [تفعيل] [حذف] [عرض كامل] [🔄] [⋮]
@@ -914,6 +1001,32 @@ fun UserManagerCardsScreen(
                                     onClick = {
                                         showExportCredentialsConfirmDialog = true
                                         overflowMenuExpanded = false
+                                    }
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("استيراد كروت من ملف Excel/CSV", fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        importFilePicker.launch("*/*")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("تغيير كلمات مرور المحددة", fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        if (selectedUsernames.value.isEmpty()) {
+                                            AppFeedback.info("حدّد الكروت أولاً")
+                                        } else showBatchPasswordDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("حواف أسماء المحددة (بادئة/لاحقة)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        if (selectedUsernames.value.isEmpty()) {
+                                            AppFeedback.info("حدّد الكروت أولاً")
+                                        } else showBatchEdgeDialog = true
                                     }
                                 )
                             }
@@ -1621,6 +1734,75 @@ fun UserManagerCardsScreen(
             }
         )
     }
+    importResult?.let { result ->
+        CardImportPreviewDialog(
+            result = result,
+            onDismiss = { importResult = null },
+            onConfirm = { accepted ->
+                importResult = null
+                viewModel.batchAddUserManagerUsers(
+                    users = accepted.map {
+                        UserManagerUser(
+                            username = it.username, password = it.password,
+                            profile = it.profile, comment = it.comment,
+                        )
+                    },
+                    batchName = "استيراد ملف",
+                    onSuccess = { created ->
+                        AppFeedback.success("تم استيراد وإنشاء ${created.size} كرتاً على الراوتر", long = true)
+                    },
+                    onError = { message, created ->
+                        AppFeedback.error("$message (أُنشئ ${created.size} كرتاً فعلياً)", long = true)
+                    },
+                )
+            },
+        )
+    }
+
+    if (showBatchPasswordDialog) {
+        BatchPasswordDialog(
+            selectedCount = selectedUsernames.value.size,
+            onDismiss = { showBatchPasswordDialog = false },
+            onConfirm = { mode, fixed ->
+                showBatchPasswordDialog = false
+                val plan = BatchCredentialChange.planPasswords(
+                    selectedUsernames.value.toList(), mode, fixed,
+                )
+                if (plan.errorAr != null) {
+                    AppFeedback.error(plan.errorAr)
+                } else {
+                    viewModel.bulkChangeUserManagerPasswords(
+                        changes = plan.changes,
+                        onSuccess = { count ->
+                            AppFeedback.success("تم تغيير كلمة مرور $count كرتاً", long = true)
+                            selectedUsernames.value = emptySet()
+                        },
+                        onError = { AppFeedback.error(it, long = true) },
+                    )
+                }
+            },
+        )
+    }
+
+    if (showBatchEdgeDialog) {
+        BatchEdgeRenameDialog(
+            selected = selectedUsernames.value.toList(),
+            allExistingNames = rawUsers.map { it.username }.toSet(),
+            onDismiss = { showBatchEdgeDialog = false },
+            onConfirm = { renames ->
+                showBatchEdgeDialog = false
+                viewModel.bulkRenameUserManagerUsers(
+                    renames = renames,
+                    onSuccess = { count ->
+                        AppFeedback.success("أُعيدت تسمية $count كرتاً", long = true)
+                        selectedUsernames.value = emptySet()
+                    },
+                    onError = { AppFeedback.error(it, long = true) },
+                )
+            },
+        )
+    }
+
 }
 
 /**

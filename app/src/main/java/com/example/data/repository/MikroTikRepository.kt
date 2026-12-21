@@ -2425,6 +2425,125 @@ class MikroTikRepository(
         }
     }
 
+    /**
+     * Bulk password change for existing UM cards (plan validated by
+     * BatchCredentialChange before this is called). Sequential on the one
+     * captured session — a weak router never sees parallel writes here.
+     * Partial failure is reported with the exact done/total; the activity
+     * log records counts only, never a password.
+     */
+    fun bulkChangeUserManagerPasswords(
+        changes: List<com.example.domain.cards.BatchCredentialChange.PasswordChange>,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            return
+        }
+        val (generation, capturedApi) = session
+        val capturedConnection = _currentConnection.value
+        launchSessionBound(generation) {
+            val api: MikroTikNativeApi? = capturedApi
+            if (api == null) {
+                deliverIfCurrent(generation) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+                return@launchSessionBound
+            }
+            val idsByUsername = umResolveUserIds(api, changes.map { it.username })
+            val succeeded = mutableMapOf<String, String>()
+            var firstErr: String? = null
+            changes.forEach { change ->
+                try {
+                    umWrite(api, "user/set", mapOf(
+                        "numbers" to (idsByUsername[change.username] ?: change.username),
+                        "password" to change.newPassword
+                    ))
+                    succeeded[change.username] = change.newPassword
+                } catch (e: Exception) {
+                    if (firstErr == null) firstErr = e.message
+                }
+            }
+            if (succeeded.isNotEmpty()) {
+                requireCurrent(generation)
+                _userManagerUsers.update { list ->
+                    list.map { u -> succeeded[u.username]?.let { u.copy(password = it) } ?: u }
+                }
+                capturedConnection?.let { connection ->
+                    val updated = _userManagerUsers.value.filter { it.username in succeeded }
+                    if (updated.isNotEmpty()) {
+                        cacheDao.insertUserManagerUsers(updated.map { toCachedUserManagerUser(it, connection) })
+                    }
+                }
+            }
+            insertActivityLog("تغيير كلمات مرور دفعة", "تم تغيير كلمة مرور ${succeeded.size} من ${changes.size} كرت في اليوزر مانجر", capturedConnection?.host ?: "")
+            deliverIfCurrent(generation) {
+                if (succeeded.size == changes.size) onSuccess(succeeded.size)
+                else onError("غُيّرت كلمة مرور ${succeeded.size} من ${changes.size}. خطأ: ${firstErr ?: "غير معروف"}")
+            }
+        }
+    }
+
+    /**
+     * Bulk username-edge rename (prefix/suffix add/remove), plan validated
+     * against every existing name before any write. Sequential, one session.
+     * Renaming a logged-in card can drop its session — the UI warns first.
+     */
+    fun bulkRenameUserManagerUsers(
+        renames: List<com.example.domain.cards.BatchCredentialChange.Rename>,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            return
+        }
+        val (generation, capturedApi) = session
+        val capturedConnection = _currentConnection.value
+        launchSessionBound(generation) {
+            val api: MikroTikNativeApi? = capturedApi
+            if (api == null) {
+                deliverIfCurrent(generation) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+                return@launchSessionBound
+            }
+            val idsByUsername = umResolveUserIds(api, renames.map { it.oldName })
+            val succeeded = mutableMapOf<String, String>()
+            var firstErr: String? = null
+            renames.forEach { rename ->
+                try {
+                    umWrite(api, "user/set", mapOf(
+                        "numbers" to (idsByUsername[rename.oldName] ?: rename.oldName),
+                        "name" to rename.newName
+                    ))
+                    succeeded[rename.oldName] = rename.newName
+                } catch (e: Exception) {
+                    if (firstErr == null) firstErr = e.message
+                }
+            }
+            if (succeeded.isNotEmpty()) {
+                requireCurrent(generation)
+                _userManagerUsers.update { list ->
+                    list.map { u -> succeeded[u.username]?.let { u.copy(username = it) } ?: u }
+                }
+                capturedConnection?.let { connection ->
+                    cacheDao.deleteUserManagerUsers(
+                        RouterIdentity.of(connection), succeeded.keys.toList()
+                    )
+                    val updated = _userManagerUsers.value.filter { it.username in succeeded.values }
+                    if (updated.isNotEmpty()) {
+                        cacheDao.insertUserManagerUsers(updated.map { toCachedUserManagerUser(it, connection) })
+                    }
+                }
+            }
+            insertActivityLog("حواف أسماء دفعة", "أُعيدت تسمية ${succeeded.size} من ${renames.size} كرت في اليوزر مانجر", capturedConnection?.host ?: "")
+            deliverIfCurrent(generation) {
+                if (succeeded.size == renames.size) onSuccess(succeeded.size)
+                else onError("أُعيدت تسمية ${succeeded.size} من ${renames.size}. خطأ: ${firstErr ?: "غير معروف"}")
+            }
+        }
+    }
+
     fun deleteUserManagerUser(username: String, onSuccess: () -> Unit, onError: (String) -> Unit)  {
         // Capture the session at acceptance time: a queued operation must
         // never run on, or publish into, a later login's router.
