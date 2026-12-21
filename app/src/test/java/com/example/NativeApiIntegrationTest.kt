@@ -99,6 +99,12 @@ class NativeApiIntegrationTest {
                     writeSentence(out, listOf("!re", "=.id=*2", "=name=card_khalid", "=password=2222", "=profile=1h_100MB", "=uptime-used=30m", "=disabled=false"))
                     writeSentence(out, listOf("!done"))
                 }
+                command.startsWith("/tool/user-manager/customer/print") -> {
+                    // A real v6 box always reports its customer; production
+                    // refuses to invent one (21e4e52), so the mock must answer.
+                    writeSentence(out, listOf("!re", "=.id=*1", "=login=admin"))
+                    writeSentence(out, listOf("!done"))
+                }
                 command.startsWith("/tool/user-manager/profile/print") -> {
                     writeSentence(out, listOf("!re", "=.id=*1", "=name=1h_100MB", "=name-for-users=1h 100MB"))
                     writeSentence(out, listOf("!done"))
@@ -305,21 +311,22 @@ class NativeApiIntegrationTest {
 
             val target = repo.userManagerUsers.value.first()
             var successCalled = false
+            var renewError: String? = null
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             repo.renewUserManagerUser(
                 username = target.username,
                 newProfile = "3000RY",
                 resetUptime = true,
                 onSuccess = { successCalled = true },
-                onError = {}
+                onError = { renewError = it }
             )
             var wait = System.currentTimeMillis() + 10_000
-            while (!successCalled && System.currentTimeMillis() < wait) {
+            while (!successCalled && renewError == null && System.currentTimeMillis() < wait) {
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
                 kotlinx.coroutines.delay(100)
             }
 
-            assertTrue(successCalled)
+            assertTrue("renew must succeed: $renewError", successCalled)
             val updated = repo.userManagerUsers.value.find { it.username == target.username }
             assertEquals("3000RY", updated?.profile)
             assertTrue(updated?.active == true)

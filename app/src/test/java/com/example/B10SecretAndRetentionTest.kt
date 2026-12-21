@@ -31,7 +31,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.json.JSONArray
 import org.json.JSONObject
@@ -280,41 +282,51 @@ class B10SecretAndRetentionTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `designs mutation slot is reserved atomically before launch`() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-        val gate = CompletableDeferred<Unit>()
-        var insertCount = 0
-        val rows = MutableStateFlow(listOf(Design(id = "d1", name = "one")))
-        val dao = object : DesignDao {
-            override fun getAllDesigns(): Flow<List<Design>> = rows
-            override fun getDesignById(id: String): Flow<Design?> =
-                rows.map { list -> list.firstOrNull { it.id == id } }
-            override suspend fun insertDesign(design: Design) {
-                insertCount++
-                gate.await()
-                rows.update { list -> list.map { if (it.id == design.id) design else it } }
+        // One scheduler shared by Main and the test body: slot reservation is
+        // synchronous (compareAndSet before launch), but coroutine completion
+        // is not a synchronous contract, so completion is driven explicitly
+        // with advanceUntilIdle instead of assumed to have already happened.
+        val dispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val gate = CompletableDeferred<Unit>()
+            var insertCount = 0
+            val rows = MutableStateFlow(listOf(Design(id = "d1", name = "one")))
+            val dao = object : DesignDao {
+                override fun getAllDesigns(): Flow<List<Design>> = rows
+                override fun getDesignById(id: String): Flow<Design?> =
+                    rows.map { list -> list.firstOrNull { it.id == id } }
+                override suspend fun insertDesign(design: Design) {
+                    insertCount++
+                    gate.await()
+                    rows.update { list -> list.map { if (it.id == design.id) design else it } }
+                }
+                override suspend fun updateDesign(design: Design) = insertDesign(design)
+                override suspend fun deleteDesign(design: Design) = deleteDesignById(design.id)
+                override suspend fun deleteDesignById(id: String) {
+                    rows.update { list -> list.filter { it.id != id } }
+                }
+                override suspend fun getDesignCount(): Int = rows.value.size
             }
-            override suspend fun updateDesign(design: Design) = insertDesign(design)
-            override suspend fun deleteDesign(design: Design) = deleteDesignById(design.id)
-            override suspend fun deleteDesignById(id: String) {
-                rows.update { list -> list.filter { it.id != id } }
-            }
-            override suspend fun getDesignCount(): Int = rows.value.size
-        }
-        val vm = DesignsViewModel(dao)
-        vm.saveDesign(Design(id = "d1", name = "first"))
-        // Slot is taken synchronously; concurrent mutations are refused.
-        assertTrue(vm.isMutating.value)
-        vm.saveDesign(Design(id = "d1", name = "second"))
-        vm.deleteDesign("d1")
-        assertEquals(1, insertCount)
-        assertEquals(1, rows.value.size)
+            val vm = DesignsViewModel(dao)
+            vm.saveDesign(Design(id = "d1", name = "first"))
+            // Slot is taken synchronously; concurrent mutations are refused.
+            assertTrue(vm.isMutating.value)
+            vm.saveDesign(Design(id = "d1", name = "second"))
+            vm.deleteDesign("d1")
+            assertEquals(1, insertCount)
+            assertEquals(1, rows.value.size)
 
-        gate.complete(Unit)
-        assertFalse(vm.isMutating.value)
-        assertEquals("first", rows.value.first().name)
-        // Slot released: a later mutation runs.
-        vm.saveDesign(Design(id = "d1", name = "third"))
-        assertEquals(2, insertCount)
-        assertEquals("third", rows.value.first().name)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(vm.isMutating.value)
+            assertEquals("first", rows.value.first().name)
+            // Slot released: a later mutation is accepted and runs to completion.
+            vm.saveDesign(Design(id = "d1", name = "third"))
+            advanceUntilIdle()
+            assertEquals(2, insertCount)
+            assertEquals("third", rows.value.first().name)
+            assertFalse(vm.isMutating.value)
+        }
     }
 }

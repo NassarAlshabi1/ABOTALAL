@@ -151,12 +151,32 @@ class RouterOpsAuditTest {
     }
 
     @Test
-    fun `removeCloudBackup uses v6 remove-file slot number`() = runBlocking {
+    fun `removeCloudBackup re-resolves v6 slot number from backup identity`() = runBlocking {
         val server = ScriptableMockServer()
         try {
+            // Delete is by identity (backup name) since f12d380: production
+            // re-reads the list and resolves the positional number at delete
+            // time, so a stale index can never remove a different backup.
+            server.handler = { words ->
+                when (words.firstOrNull()) {
+                    "/system/backup/cloud/print" ->
+                        listOf(listOf("!re", "=name=cloud-old", "=size=1KiB", "=status=ok"), listOf("!done"))
+                    else -> listOf(listOf("!done"))
+                }
+            }
             val repo = connectRepoToMockRouter(server)
+            // A name that no longer exists is refused and deletes nothing.
+            var staleError: String? = null
+            repo.removeCloudBackup("cloud-missing",
+                onSuccess = { staleError = "unexpected success" },
+                onError = { staleError = it })
+            pumpMainUntil { staleError != null }
+            assertTrue("stale identity must be refused: $staleError",
+                staleError!!.contains("لم تعد موجودة"))
+            assertTrue(server.commandsMatching("/system/backup/cloud/remove-file").isEmpty())
+
             var success = false; var error: String? = null
-            repo.removeCloudBackup("0",
+            repo.removeCloudBackup("cloud-old",
                 onSuccess = { success = true },
                 onError = { error = it })
             pumpMainUntil { success || error != null }

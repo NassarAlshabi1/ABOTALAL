@@ -484,7 +484,9 @@ class ParallelVoucherEngineTest {
     @Test
     fun `session count is clamped to the documented range`() {
         assertEquals(1, ParallelBatchConfig(sessionCount = 0).effectiveSessionCount)
-        assertEquals(4, ParallelBatchConfig().effectiveSessionCount)
+        // Weak-router default is 2 pool sessions (owner hardware is small);
+        // the range stays 1..8 and a saved preference is untouched.
+        assertEquals(2, ParallelBatchConfig().effectiveSessionCount)
         assertEquals(8, ParallelBatchConfig(sessionCount = 99).effectiveSessionCount)
     }
 }
