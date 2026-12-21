@@ -195,9 +195,12 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         // fires when the user connects to the same router.
         viewModelScope.launch {
             database.cardOutboxDao().pending().collect { pending ->
-                pending.forEach { op ->
-                    CardOutboxScheduler.enqueue(getApplication(), op.operationId)
-                }
+                // Only PENDING: WAITING_SESSION already woke once; re-arming
+                // it on every emission would loop wake-ups against the router.
+                pending.filter { it.state == CardOutboxState.PENDING.name }
+                    .forEach { op ->
+                        CardOutboxScheduler.enqueue(getApplication(), op.operationId)
+                    }
             }
         }
         viewModelScope.launch {

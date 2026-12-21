@@ -1,0 +1,145 @@
+package com.example
+
+import android.content.Context
+import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.example.data.local.AppDatabase
+import com.example.data.local.BatchJournalEntity
+import com.example.data.local.CardOutboxEntity
+import com.example.data.local.RouterIdentity
+import com.example.data.local.StoredCardsJson
+import com.example.data.outbox.CardOutboxScheduler
+import com.example.domain.cards.CardOutboxPolicy
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class CardOutboxTest {
+
+    @Test
+    fun `backoff is exponential and retries are bounded`() {
+        assertEquals(5L, CardOutboxPolicy.backoffMinutes(1))
+        assertEquals(10L, CardOutboxPolicy.backoffMinutes(2))
+        assertEquals(20L, CardOutboxPolicy.backoffMinutes(3))
+        assertEquals(40L, CardOutboxPolicy.backoffMinutes(4))
+        assertEquals(80L, CardOutboxPolicy.backoffMinutes(5))
+        assertTrue(CardOutboxPolicy.shouldRetry(4))
+        assertFalse(CardOutboxPolicy.shouldRetry(5))
+    }
+
+    @Test
+    fun `resume only on the same router identity`() {
+        val key = RouterIdentity.key("192.168.1.1", 8729, "admin")
+        assertTrue(CardOutboxPolicy.canResumeOn(key, key))
+        assertFalse(
+            CardOutboxPolicy.canResumeOn(
+                key, RouterIdentity.key("192.168.1.1", 8729, "other")
+            )
+        )
+        assertFalse(CardOutboxPolicy.canResumeOn(key, null))
+    }
+
+    @Test
+    fun `journal and outbox land in one transaction`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val operationId = UUID.randomUUID().toString()
+        val journal = BatchJournalEntity(
+            batchId = "BATCH-1", routerKey = "rk1:test", state = "IN_PROGRESS",
+            cardsJson = StoredCardsJson.EMPTY
+        )
+        val outbox = CardOutboxEntity(
+            operationId = operationId, batchId = "BATCH-1", routerKey = "rk1:test"
+        )
+        db.cardOutboxDao().upsertJournalAndOutbox(journal, outbox)
+        assertNotNull(db.batchJournalDao().byId("BATCH-1"))
+        assertEquals(operationId, db.cardOutboxDao().byBatchId("BATCH-1")?.operationId)
+
+        // Atomicity: if the outbox write aborts, the journal must not remain.
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_outbox BEFORE INSERT ON card_outbox " +
+                "WHEN NEW.batchId = 'BATCH-2' " +
+                "BEGIN SELECT RAISE(ABORT, 'forced'); END"
+        )
+        try {
+            db.cardOutboxDao().upsertJournalAndOutbox(
+                journal.copy(batchId = "BATCH-2"),
+                outbox.copy(
+                    operationId = UUID.randomUUID().toString(), batchId = "BATCH-2"
+                )
+            )
+            fail("forced outbox failure must throw")
+        } catch (_: Exception) {
+            // expected
+        }
+        assertNull(db.batchJournalDao().byId("BATCH-2"))
+        db.close()
+    }
+
+    @Test
+    fun `migration 11 to 12 creates outbox and backfills incomplete journals`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                override fun onCreate(db: SupportSQLiteDatabase) {}
+                override fun onUpgrade(db: SupportSQLiteDatabase, old: Int, new: Int) {}
+            })
+            .build()
+        val db = FrameworkSQLiteOpenHelperFactory().create(configuration).writableDatabase
+        db.execSQL(
+            "CREATE TABLE `batch_journal` (`batchId` TEXT NOT NULL, " +
+                "`routerKey` TEXT NOT NULL, `state` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`batchId`))"
+        )
+        db.execSQL(
+            "INSERT INTO `batch_journal` VALUES ('BATCH-open','rk1:x','IN_PROGRESS',1,2)"
+        )
+        db.execSQL(
+            "INSERT INTO `batch_journal` VALUES ('BATCH-done','rk1:x','COMPLETED',1,2)"
+        )
+        AppDatabase.MIGRATION_11_12.migrate(db)
+        db.query("SELECT batchId, operationId, state FROM card_outbox").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("BATCH-open", cursor.getString(0))
+            // Backfilled operationId is a real UUID.
+            UUID.fromString(cursor.getString(1))
+            assertEquals("PENDING", cursor.getString(2))
+            assertFalse(cursor.moveToNext())
+        }
+        db.close()
+    }
+
+    @Test
+    fun `enqueueUniqueWork KEEP collapses duplicate enqueues`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val operationId = UUID.randomUUID().toString()
+        CardOutboxScheduler.enqueue(context, operationId)
+        CardOutboxScheduler.enqueue(context, operationId)
+        CardOutboxScheduler.enqueue(context, operationId)
+        val infos = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(CardOutboxPolicy.uniqueWorkName(operationId))
+            .get()
+        assertEquals(1, infos.size)
+    }
+}
