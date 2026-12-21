@@ -181,7 +181,13 @@ class DesignsViewModel(
         }
         val job = viewModelScope.launch {
             try {
-                _feedback.update { block() }
+                // Execute first, publish after: block() must never run inside
+                // StateFlow.update's CAS loop, which may re-invoke its lambda
+                // when a concurrent feedback update (e.g. a refused mutation)
+                // lands while block() is suspended — that would repeat the
+                // DAO write.
+                val result = block()
+                _feedback.update { result }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
