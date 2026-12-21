@@ -554,8 +554,19 @@ fun UserManagerProfilesDialog(
                 )
             },
             text = {
+                val linked = userManagerUsers.count { it.profile == prof.name }
                 Text(
-                    text = "هل أنت متأكد من رغبتك بحذف هذه الباقة من راوتر المايكروتيك وقائمة الباقات؟",
+                    text = if (linked > 0) {
+                        "يرتبط بهذه الباقة حالياً $linked كرت. حذفها قد " +
+                            "يترك كروتها دون باقة فعالة أو يرفضه الراوتر؛ " +
+                            "انقل الكروت لباقة أخرى أولاً إن أردت الحفاظ " +
+                            "على خدمتها. سيُحذف رابط القيود وقيدها أيضاً، " +
+                            "وإن فشل التنظيف لن تُحذف الباقة وسيُعلن السبب."
+                    } else {
+                        "لا كروت مرتبطة بهذه الباقة في القائمة الحالية. " +
+                            "سيُحذف رابط القيود وقيدها أيضاً، وإن فشل " +
+                            "التنظيف لن تُحذف الباقة وسيُعلن السبب."
+                    },
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp
                 )
@@ -570,7 +581,7 @@ fun UserManagerProfilesDialog(
                                 AppFeedback.success("تم حذف الباقة بنجاح")
                             },
                             onError = { err ->
-                                AppFeedback.error("خطأ: $err")
+                                AppFeedback.error(err, long = true)
                             }
                         )
                     },

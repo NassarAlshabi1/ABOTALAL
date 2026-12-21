@@ -694,6 +694,23 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         repository.addHotspotProfile(profile, onSuccess, onError)
     }
 
+    fun updateHotspotProfile(
+        oldName: String,
+        profile: HotspotProfile,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        repository.updateHotspotProfile(oldName, profile, onSuccess, onError)
+    }
+
+    fun deleteHotspotProfile(name: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        repository.deleteHotspotProfile(name, onSuccess, onError)
+    }
+
+    fun importHotspotProfiles(onSuccess: (Int) -> Unit, onError: (String) -> Unit) {
+        repository.importHotspotProfiles(onSuccess, onError)
+    }
+
     /* User Manager Business Functions */
     fun addUserManagerUser(user: UserManagerUser, onSuccess: () -> Unit, onError: (String) -> Unit) {
         repository.addUserManagerUser(user, onSuccess, onError)

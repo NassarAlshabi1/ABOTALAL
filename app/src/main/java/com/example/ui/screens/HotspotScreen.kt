@@ -38,6 +38,7 @@ import com.example.data.model.HotspotUser
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
+import com.example.domain.cards.HotspotProfilePolicy
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.theme.Brand
 
@@ -71,6 +72,10 @@ fun HotspotScreen(
     // Adding Modals User
     var showAddUserDialog by remember { mutableStateOf(false) }
     var showAddProfileDialog by remember { mutableStateOf(false) }
+    var editProfile by remember { mutableStateOf<HotspotProfile?>(null) }
+    var deleteProfile by remember { mutableStateOf<HotspotProfile?>(null) }
+    var isImportingProfiles by remember { mutableStateOf(false) }
+    var isOperatingProfile by remember { mutableStateOf(false) }
 
     // Destructive actions require confirmation and are disabled while running
     // (per-target, so a double tap can never fire the same remove twice).
@@ -300,7 +305,34 @@ fun HotspotScreen(
                             if (id !in operatingIds) deleteConfirm = id to name
                         }
                     )
-                    2 -> HotspotProfilesTab(profiles)
+                    2 -> HotspotProfilesTab(
+                        profilesList = profiles,
+                        linkedCounts = profiles.associate { profile ->
+                            profile.name to hotspotUsers.count {
+                                it.profile == profile.name
+                            }
+                        },
+                        importing = isImportingProfiles,
+                        onImport = {
+                            if (!isImportingProfiles) {
+                                isImportingProfiles = true
+                                viewModel.importHotspotProfiles(
+                                    onSuccess = { count ->
+                                        isImportingProfiles = false
+                                        AppFeedback.success(
+                                            "تم استيراد $count باقة Hotspot من الراوتر"
+                                        )
+                                    },
+                                    onError = { err ->
+                                        isImportingProfiles = false
+                                        AppFeedback.error(err, long = true)
+                                    },
+                                )
+                            }
+                        },
+                        onEdit = { editProfile = it },
+                        onDelete = { deleteProfile = it },
+                    )
                     3 -> HotspotBatchesTab(
                         viewModel = viewModel,
                         profileFilter = profileFilter,
@@ -369,6 +401,112 @@ fun HotspotScreen(
                     }
                 )
             }
+            // Edit profile dialog (rename warns about linked users).
+            editProfile?.let { profile ->
+                val linked = hotspotUsers.count { it.profile == profile.name }
+                AddProfileDialog(
+                    isSubmitting = isOperatingProfile,
+                    title = "تعديل باقة Hotspot: ${profile.name}",
+                    confirmLabel = "حفظ التعديل",
+                    initial = profile,
+                    warning = HotspotProfilePolicy.editWarningAr(
+                        profile.name, profile.name, linked,
+                    ),
+                    onDismiss = { if (!isOperatingProfile) editProfile = null },
+                    onConfirm = { name, sharedUsers, rateLimit, keepalive ->
+                        if (isOperatingProfile) return@AddProfileDialog
+                        isOperatingProfile = true
+                        viewModel.updateHotspotProfile(
+                            oldName = profile.name,
+                            profile = HotspotProfile(
+                                name = name,
+                                sharedUsers = sharedUsers,
+                                rateLimit = rateLimit,
+                                keepaliveTimeout = keepalive,
+                            ),
+                            onSuccess = {
+                                isOperatingProfile = false
+                                editProfile = null
+                                AppFeedback.success(
+                                    "تم تعديل الباقة؛ جارٍ تحديث البيانات " +
+                                        "للتحقق من ارتباط المستخدمين"
+                                )
+                                viewModel.refreshAllData { }
+                            },
+                            onError = { err ->
+                                isOperatingProfile = false
+                                AppFeedback.error(err, long = true)
+                            },
+                        )
+                    },
+                )
+            }
+
+            // Delete profile confirmation with linked-user count.
+            deleteProfile?.let { profile ->
+                val linked = hotspotUsers.count { it.profile == profile.name }
+                AlertDialog(
+                    onDismissRequest = {
+                        if (!isOperatingProfile) deleteProfile = null
+                    },
+                    title = {
+                        Text(
+                            "حذف باقة Hotspot: ${profile.name}",
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    text = {
+                        Text(
+                            HotspotProfilePolicy.deleteWarningAr(
+                                profile.name, linked,
+                            )
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (isOperatingProfile) return@Button
+                                isOperatingProfile = true
+                                viewModel.deleteHotspotProfile(
+                                    profile.name,
+                                    onSuccess = {
+                                        isOperatingProfile = false
+                                        deleteProfile = null
+                                        AppFeedback.success(
+                                            "تم حذف الباقة '${profile.name}'"
+                                        )
+                                    },
+                                    onError = { err ->
+                                        isOperatingProfile = false
+                                        AppFeedback.error(err, long = true)
+                                    },
+                                )
+                            },
+                            enabled = !isOperatingProfile &&
+                                !HotspotProfilePolicy
+                                    .isDefaultProfile(profile.name),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error
+                            ),
+                        ) {
+                            Text(
+                                if (isOperatingProfile) {
+                                    "جارٍ الحذف..."
+                                } else {
+                                    "نعم، احذف الباقة"
+                                }
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { deleteProfile = null },
+                            enabled = !isOperatingProfile,
+                        ) { Text("إلغاء") }
+                    },
+                )
+            }
+
             // Kick confirmation: cutting a live session is destructive.
             kickConfirm?.let { (id, user) ->
                 val operating = id in operatingIds
@@ -724,48 +862,119 @@ fun HotspotUserItemCard(
 
 /* Tab View 3: Hotspot Speed Profiles representation */
 @Composable
-fun HotspotProfilesTab(profilesList: List<HotspotProfile>) {
+fun HotspotProfilesTab(
+    profilesList: List<HotspotProfile>,
+    linkedCounts: Map<String, Int> = emptyMap(),
+    importing: Boolean = false,
+    onImport: () -> Unit = {},
+    onEdit: (HotspotProfile) -> Unit = {},
+    onDelete: (HotspotProfile) -> Unit = {},
+) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        items(profilesList) { profile ->
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "باقات Hotspot (${profilesList.size})",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                OutlinedButton(onClick = onImport, enabled = !importing) {
+                    Text(
+                        if (importing) "جارٍ الاستيراد..."
+                        else "استيراد من الراوتر"
+                    )
+                }
+            }
+        }
+        if (profilesList.isEmpty()) {
+            item {
+                Text(
+                    "لا باقات Hotspot محملة؛ استوردها من الراوتر أو أضف باقة جديدة.",
+                    fontFamily = CairoFontFamily,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        items(profilesList, key = { it.name }) { profile ->
+            val linked = linkedCounts[profile.name] ?: 0
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder(),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column {
-                        Text(
-                            text = profile.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "تحديد سرعة العميل: " + if (profile.rateLimit == "unlimited") "سرعة مفتوحة بلا قيود" else profile.rateLimit,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("أجهزة متزامنة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-                            Text("${profile.sharedUsers} عميل", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = profile.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "تحديد سرعة العميل: " + if (profile.rateLimit == "unlimited") "سرعة مفتوحة بلا قيود" else profile.rateLimit,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "مستخدمون مرتبطون: $linked",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (linked > 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("توقيت الخروج", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-                            Text(profile.keepaliveTimeout, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("أجهزة متزامنة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                Text("${profile.sharedUsers} عميل", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("توقيت الخروج", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                Text(profile.keepaliveTimeout, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onEdit(profile) }) {
+                            Text("تعديل")
+                        }
+                        OutlinedButton(
+                            onClick = { onDelete(profile) },
+                            enabled = !HotspotProfilePolicy
+                                .isDefaultProfile(profile.name),
+                        ) {
+                            Text(
+                                if (HotspotProfilePolicy
+                                        .isDefaultProfile(profile.name)
+                                ) {
+                                    "افتراضية لا تُحذف"
+                                } else {
+                                    "حذف"
+                                }
+                            )
                         }
                     }
                 }
@@ -891,22 +1100,53 @@ fun AddUserDialog(
 @Composable
 fun AddProfileDialog(
     isSubmitting: Boolean = false,
+    title: String = "إضافة بروفايل سرعة للعملاء",
+    confirmLabel: String = "إنشاء البروفايل",
+    initial: HotspotProfile? = null,
+    warning: String? = null,
     onDismiss: () -> Unit,
     onConfirm: (String, String, String, String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var sharedUsers by remember { mutableStateOf("1") }
-    var rateLimit by remember { mutableStateOf("1M/1M") }
-    var keepalive by remember { mutableStateOf("2m") }
+    var name by remember(initial?.name) { mutableStateOf(initial?.name ?: "") }
+    var sharedUsers by remember(initial?.name) {
+        mutableStateOf(initial?.sharedUsers ?: "1")
+    }
+    var rateLimit by remember(initial?.name) {
+        mutableStateOf(initial?.rateLimit ?: "1M/1M")
+    }
+    var keepalive by remember(initial?.name) {
+        mutableStateOf(initial?.keepaliveTimeout ?: "2m")
+    }
+    val validationError = HotspotProfilePolicy.validate(
+        name, sharedUsers, rateLimit, keepalive,
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إضافة بروفايل سرعة للعملاء", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) },
+        title = { Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                warning?.let {
+                    Text(
+                        it,
+                        fontFamily = CairoFontFamily,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                validationError?.let {
+                    if (name.isNotBlank()) {
+                        Text(
+                            it,
+                            fontFamily = CairoFontFamily,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -943,10 +1183,10 @@ fun AddProfileDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (name.isNotBlank() && rateLimit.isNotBlank() && !isSubmitting) onConfirm(name, sharedUsers, rateLimit, keepalive) },
-                enabled = name.isNotBlank() && rateLimit.isNotBlank() && !isSubmitting
+                onClick = { if (validationError == null && !isSubmitting) onConfirm(name.trim(), sharedUsers.trim(), rateLimit.trim(), keepalive.trim()) },
+                enabled = validationError == null && !isSubmitting
             ) {
-                Text(if (isSubmitting) "جارٍ الإنشاء..." else "إنشاء البروفايل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(if (isSubmitting) "جارٍ الحفظ..." else confirmLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

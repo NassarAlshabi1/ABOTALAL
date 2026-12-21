@@ -2773,6 +2773,13 @@ class MikroTikRepository(
 
     // Add profile
     fun addHotspotProfile(profile: HotspotProfile, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        com.example.domain.cards.HotspotProfilePolicy.validate(
+            profile.name, profile.sharedUsers,
+            profile.rateLimit, profile.keepaliveTimeout,
+        )?.let { error ->
+            repositoryScope.launch(Dispatchers.Main) { onError(error) }
+            return
+        }
         val session = captureSession()
         if (session == null) {
             repositoryScope.launch(Dispatchers.Main) {
@@ -2798,6 +2805,255 @@ class MikroTikRepository(
                 throw e
             } catch (e: Exception) {
                 deliverIfCurrent(generation) { onError("فشل إضافة البروفايل على الراوتر: ${e.message}") }
+            }
+        }
+    }
+
+    /** Fresh Hotspot profile rows (id + name) or throws. */
+    private fun fetchHotspotProfileRowsFresh(
+        api: MikroTikNativeApi,
+    ): List<Map<String, String>> = printWithProplist(
+        api, "/ip/hotspot/user/profile/print",
+        ".id,name,shared-users,rate-limit,keepalive-timeout",
+    )
+
+    private suspend fun cacheHotspotProfiles(
+        connection: RouterConnection,
+        profiles: List<HotspotProfile>,
+    ) {
+        cacheDao.replaceHotspotProfiles(
+            RouterIdentity.of(connection),
+            profiles.map {
+                CachedHotspotProfile(
+                    routerKey = RouterIdentity.of(connection),
+                    name = it.name,
+                    routerHost = connection.host,
+                    sharedUsers = it.sharedUsers,
+                    rateLimit = it.rateLimit,
+                    keepaliveTimeout = it.keepaliveTimeout,
+                )
+            },
+        )
+    }
+
+    /**
+     * Edits a Hotspot profile (rename included). Existence and rename
+     * collisions are checked against a FRESH profile read before the
+     * single `set` write; a trap surfaces as-is.
+     */
+    fun updateHotspotProfile(
+        oldName: String,
+        profile: HotspotProfile,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        com.example.domain.cards.HotspotProfilePolicy.validate(
+            profile.name, profile.sharedUsers,
+            profile.rateLimit, profile.keepaliveTimeout,
+        )?.let { error ->
+            repositoryScope.launch(Dispatchers.Main) { onError(error) }
+            return
+        }
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
+            }
+            return
+        }
+        val (generation, napi) = session
+        val connection = _currentConnection.value
+        repositoryScope.launch {
+            try {
+                val rows = fetchHotspotProfileRowsFresh(napi)
+                val target = rows.firstOrNull { it["name"] == oldName }
+                    ?: throw IOException(
+                        "الباقة «$oldName» غير موجودة على الراوتر عند " +
+                            "المزامنة الطازجة؛ لم يُكتب شيء"
+                    )
+                if (profile.name != oldName &&
+                    rows.any { it["name"] == profile.name }
+                ) {
+                    throw IOException(
+                        "توجد باقة باسم «${profile.name}» أصلاً على الراوتر؛ " +
+                            "لم يُكتب شيء"
+                    )
+                }
+                if (!sessionGuard.isActive(generation)) {
+                    throw IOException("تغيّرت جلسة الاتصال قبل الكتابة؛ لم يُكتب شيء")
+                }
+                val params = mutableMapOf(
+                    "numbers" to (target[".id"] ?: oldName),
+                    "name" to profile.name.trim(),
+                    "shared-users" to profile.sharedUsers.trim(),
+                    // Empty clears the limit on RouterOS; "unlimited" is
+                    // this app's display value, never a router value.
+                    "rate-limit" to profile.rateLimit.trim()
+                        .takeIf { it.isNotEmpty() && it != "unlimited" }
+                        .orEmpty(),
+                )
+                if (profile.keepaliveTimeout.isNotBlank()) {
+                    params["keepalive-timeout"] =
+                        profile.keepaliveTimeout.trim()
+                }
+                napi.executeStrict("/ip/hotspot/user/profile/set", params)
+                insertActivityLog(
+                    "تعديل بروفايل هوتسبوت",
+                    "تم تعديل البروفايل '$oldName' إلى '${profile.name}' على الراوتر",
+                    connection?.host ?: "",
+                )
+                if (sessionGuard.isActive(generation)) {
+                    val updated = _hotspotProfiles.value.map {
+                        if (it.name == oldName) profile else it
+                    }
+                    _hotspotProfiles.value = updated
+                    if (connection != null) {
+                        runCatching { cacheHotspotProfiles(connection, updated) }
+                    }
+                }
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) {
+                    onError("فشل تعديل البروفايل على الراوتر: ${e.message}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes a Hotspot profile. The built-in `default` is refused
+     * locally; the linked-user count is re-read fresh (profile field
+     * only) and named in any failure, because RouterOS may refuse
+     * removing a profile still in use.
+     */
+    fun deleteHotspotProfile(
+        name: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        if (com.example.domain.cards.HotspotProfilePolicy
+                .isDefaultProfile(name)
+        ) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("الباقة «$name» افتراضية في RouterOS ولا يمكن حذفها")
+            }
+            return
+        }
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
+            }
+            return
+        }
+        val (generation, napi) = session
+        val connection = _currentConnection.value
+        repositoryScope.launch {
+            var linkedUsers = -1
+            try {
+                val rows = fetchHotspotProfileRowsFresh(napi)
+                val target = rows.firstOrNull { it["name"] == name }
+                    ?: throw IOException(
+                        "الباقة «$name» غير موجودة على الراوتر عند " +
+                            "المزامنة الطازجة؛ لم يُحذف شيء"
+                    )
+                linkedUsers = printWithProplist(
+                    napi, "/ip/hotspot/user/print", ".id,profile",
+                ).count { it["profile"] == name }
+                if (!sessionGuard.isActive(generation)) {
+                    throw IOException("تغيّرت جلسة الاتصال قبل الحذف؛ لم يُحذف شيء")
+                }
+                napi.executeStrict(
+                    "/ip/hotspot/user/profile/remove",
+                    mapOf("numbers" to (target[".id"] ?: name)),
+                )
+                insertActivityLog(
+                    "حذف بروفايل هوتسبوت",
+                    "تم حذف البروفايل '$name' من الراوتر " +
+                        "(كان يرتبط به $linkedUsers مستخدم)",
+                    connection?.host ?: "",
+                )
+                if (sessionGuard.isActive(generation)) {
+                    val updated = _hotspotProfiles.value
+                        .filter { it.name != name }
+                    _hotspotProfiles.value = updated
+                    if (connection != null) {
+                        runCatching { cacheHotspotProfiles(connection, updated) }
+                    }
+                }
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val linkedNote = if (linkedUsers > 0) {
+                    " يرتبط بالباقة $linkedUsers مستخدم؛ انقلهم لباقة " +
+                        "أخرى ثم أعد المحاولة."
+                } else {
+                    ""
+                }
+                deliverIfCurrent(generation) {
+                    onError("فشل حذف البروفايل على الراوتر: ${e.message}$linkedNote")
+                }
+            }
+        }
+    }
+
+    /**
+     * Imports (re-reads) Hotspot profiles from the router, replacing
+     * state + cache only on a confirmed non-empty read. A failed or
+     * empty read keeps the previous list and says so.
+     */
+    fun importHotspotProfiles(
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
+            }
+            return
+        }
+        val (generation, napi) = session
+        val connection = _currentConnection.value
+        repositoryScope.launch {
+            try {
+                val rows = fetchHotspotProfileRowsFresh(napi)
+                if (rows.isEmpty()) {
+                    throw IOException(
+                        "الراوتر لم يرجع أي باقات Hotspot؛ أُبقيت القائمة " +
+                            "الحالية كما هي"
+                    )
+                }
+                val profiles = rows.map {
+                    HotspotProfile(
+                        name = it["name"] ?: "default",
+                        sharedUsers = it["shared-users"] ?: "1",
+                        rateLimit = it["rate-limit"]
+                            ?.takeIf { rate -> rate.isNotBlank() }
+                            ?: "unlimited",
+                        keepaliveTimeout = it["keepalive-timeout"] ?: "2m",
+                    )
+                }
+                requireCurrent(generation)
+                _hotspotProfiles.value = profiles
+                if (connection != null) {
+                    runCatching { cacheHotspotProfiles(connection, profiles) }
+                }
+                insertActivityLog(
+                    "استيراد باقات هوتسبوت",
+                    "تم استيراد ${profiles.size} باقة Hotspot من الراوتر مباشرة",
+                    connection?.host ?: "",
+                )
+                deliverIfCurrent(generation) { onSuccess(profiles.size) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) {
+                    onError("فشل استيراد باقات Hotspot: ${e.message}")
+                }
             }
         }
     }
@@ -4470,9 +4726,15 @@ class MikroTikRepository(
         }
     }
 
+    /**
+     * Deletes a UM profile plus its v6 limitation link/limitation.
+     * Cleanup is staged and declared: if reading or removing the link
+     * or limitation fails, the profile itself is NOT deleted and the
+     * error names the failed cleanup step (no silent orphans); if the
+     * profile removal fails after cleanup succeeded, the error says
+     * cleanup already happened so the operator can verify in WinBox.
+     */
     fun deleteUserManagerProfile(profileName: String, onSuccess: () -> Unit, onError: (String) -> Unit)  {
-        // Capture the session at acceptance time: a queued operation must
-        // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
             repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
@@ -4486,37 +4748,104 @@ class MikroTikRepository(
                 deliverIfCurrent(generation) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
                 return@launchSessionBound
             }
+            var cleanupDone = false
             try {
-                val pid = run {
-                    var id: String? = null
-                    try {
-                        id = api.execute("/tool/user-manager/profile/print")
-                            .firstOrNull { it["name"] == profileName }?.get(".id")
-                    } catch (_: Exception) {}
-                    id ?: profileName
-                }
-                // On ROS v6 the profile's limitation + profile-limitation link are separate
-                // objects (see addUserManagerProfile) — remove them too so they don't pile
-                // up as orphans on the router after their owning profile is gone.
+                val profileRows = printWithProplist(
+                    api, "/tool/user-manager/profile/print", ".id,name",
+                )
+                val pid = profileRows
+                    .firstOrNull { it["name"] == profileName }?.get(".id")
+                    ?: throw IOException(
+                        "الباقة «$profileName» غير موجودة على الراوتر عند " +
+                            "المزامنة الطازجة؛ لم يُحذف شيء"
+                    )
+                // On ROS v6 the profile's limitation + profile-limitation
+                // link are separate objects — remove them first, and
+                // abort the whole delete if cleanup cannot be confirmed.
                 if (detectUmFlavor(api) == UmFlavor.V6) {
-                    runCatching {
-                        val link = api.execute("/tool/user-manager/profile/profile-limitation/print")
-                            .firstOrNull { it["profile"] == profileName }
-                        if (link != null) {
-                            umWrite(api, "profile/profile-limitation/remove", mapOf("numbers" to (link[".id"] ?: "")))
-                            val limName = link["limitation"]
-                            val limId = limName?.let { lim ->
-                                api.execute("/tool/user-manager/profile/limitation/print").firstOrNull { it["name"] == lim }?.get(".id")
+                    val link = try {
+                        printWithProplist(
+                            api,
+                            "/tool/user-manager/profile/profile-limitation/print",
+                            ".id,profile,limitation",
+                        ).firstOrNull { it["profile"] == profileName }
+                    } catch (e: Exception) {
+                        throw IOException(
+                            "فشل تنظيف باقة «$profileName»: تعذر قراءة رابط " +
+                                "القيود (${e.message})؛ لم تُحذف الباقة",
+                            e,
+                        )
+                    }
+                    if (link != null) {
+                        try {
+                            umWrite(
+                                api, "profile/profile-limitation/remove",
+                                mapOf("numbers" to (link[".id"] ?: "")),
+                            )
+                        } catch (e: Exception) {
+                            throw IOException(
+                                "فشل تنظيف باقة «$profileName»: تعذر حذف " +
+                                    "رابط القيود (${e.message})؛ لم تُحذف الباقة",
+                                e,
+                            )
+                        }
+                        val limName = link["limitation"]
+                        val limId = limName?.let { lim ->
+                            try {
+                                printWithProplist(
+                                    api,
+                                    "/tool/user-manager/profile/limitation/print",
+                                    ".id,name",
+                                ).firstOrNull { it["name"] == lim }?.get(".id")
+                            } catch (e: Exception) {
+                                throw IOException(
+                                    "فشل تنظيف باقة «$profileName»: حُذف رابط " +
+                                        "القيود لكن تعذر قراءة قيد «$lim» " +
+                                        "(${e.message})؛ لم تُحذف الباقة، " +
+                                        "تحقق من القيود في WinBox",
+                                    e,
+                                )
                             }
-                            if (limId != null) umWrite(api, "profile/limitation/remove", mapOf("numbers" to limId))
+                        }
+                        if (limId != null) {
+                            try {
+                                umWrite(
+                                    api, "profile/limitation/remove",
+                                    mapOf("numbers" to limId),
+                                )
+                            } catch (e: Exception) {
+                                throw IOException(
+                                    "فشل تنظيف باقة «$profileName»: حُذف رابط " +
+                                        "القيود لكن تعذر حذف القيد «$limName» " +
+                                        "(${e.message})؛ لم تُحذف الباقة، " +
+                                        "تحقق من القيود في WinBox",
+                                    e,
+                                )
+                            }
                         }
                     }
+                    cleanupDone = true
                 }
-                umWrite(api, "profile/remove", mapOf("numbers" to pid))
+                try {
+                    umWrite(api, "profile/remove", mapOf("numbers" to pid))
+                } catch (e: Exception) {
+                    throw IOException(
+                        if (cleanupDone) {
+                            "نُظّفت قيود باقة «$profileName» لكن فشل حذف " +
+                                "الباقة نفسها (${e.message})؛ الباقة ما تزال " +
+                                "على الراوتر دون قيودها، تحقق في WinBox"
+                        } else {
+                            "فشل حذف باقة «$profileName»: ${e.message}"
+                        },
+                        e,
+                    )
+                }
                 requireCurrent(generation)
                 _userManagerProfiles.update { it.filter { p -> p.name != profileName } }
                 insertActivityLog("يوزر مانجر بروفايل", "تم حذف باقة يوزر مانجر '${profileName}'", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل حذف الباقة على الراوتر") }
             }
