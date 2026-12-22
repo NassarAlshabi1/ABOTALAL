@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.routeros.toAsciiDigits
 import com.example.domain.cards.CardCreationOptions
 import com.example.domain.cards.CredentialStrength
 

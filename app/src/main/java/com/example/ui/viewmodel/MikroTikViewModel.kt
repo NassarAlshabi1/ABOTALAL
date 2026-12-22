@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.ActivityLog
 import com.example.data.local.AppDatabase
 import com.example.data.local.BatchJournalEntity
 import com.example.data.local.CardOutboxEntity
@@ -1085,7 +1086,7 @@ class MikroTikViewModel(
         val journals = v[11] as List<BatchJournalEntity>
         val outbox = v[12] as List<CardOutboxEntity>
         val syncState = v[13] as OperationsSyncState
-        val logs = v[14] as List<RouterLogEntry>
+        val logs = v[14] as List<ActivityLog>
         val lastRefresh = v[15] as Long
         com.example.domain.operations.DashboardSnapshotBuilder.build(
             com.example.domain.operations.DashboardSnapshotInput(

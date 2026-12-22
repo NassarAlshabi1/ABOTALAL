@@ -6240,7 +6240,7 @@ class MikroTikRepository(
                     }
                     if (rows.isNotEmpty()) break
                 }
-                val users = rows.map { mapUserManagerRow(it) }
+                val users = mapUserManagerRows(rows)
                 deliverIfCurrent(generation) { onSuccess(users) }
             } catch (e: Exception) {
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل البحث على الراوتر") }
@@ -6931,7 +6931,7 @@ class MikroTikRepository(
                     "$umBase/user/print",
                     ".proplist=.id,name,disabled,profile,actual-profile,uptime-used",
                 )
-                val freshUsers = applyRouterExpiry(api, freshRows.map { mapUserManagerRow(it) })
+                val freshUsers = applyRouterExpiry(api, mapUserManagerRows(freshRows))
                 val selection = CardRepairPolicy.select(
                     confirmedUsernames = confirmed,
                     freshCandidates = freshUsers.map { user ->
@@ -7194,7 +7194,7 @@ class MikroTikRepository(
 
                 val umList = confirmedRows(api, "$umBase/user/print")
                     ?: throw IOException(api.lastError ?: "تعذرت قراءة كروت User Manager من الراوتر")
-                val umUsers = applyRouterExpiry(api, umList.map { mapUserManagerRow(it) })
+                val umUsers = applyRouterExpiry(api, mapUserManagerRows(umList))
                 requireCurrent(generation)
                 _userManagerUsers.value = umUsers
                 cacheUserManagerSnapshot(conn, umUsers)

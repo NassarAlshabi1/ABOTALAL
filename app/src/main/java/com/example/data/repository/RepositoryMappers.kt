@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.data.local.CachedHotspotUser
 import com.example.data.local.CachedUserManagerUser
+import com.example.data.local.CardPassword
 import com.example.data.local.RouterConnection
 import com.example.data.local.RouterIdentity
 import com.example.data.model.HotspotUser
