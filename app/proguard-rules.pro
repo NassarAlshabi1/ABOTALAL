@@ -23,3 +23,27 @@
 
 # Compose compiler artifacts
 -dontwarn kotlin.**
+
+# Crash diagnostics: keep line numbers so sanitized last-crash reports
+# point at real source lines (class/method names stay obfuscated).
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# Room: generated code calls annotated DAO/converter methods reflectively
+# in some configurations; keep only the annotated members, not whole
+# packages (a blanket -keep on data.local would defeat shrinking).
+-keepclassmembers class * {
+    @androidx.room.* <methods>;
+}
+
+# Persisted enum names: journal/DB rows store enum names as text and read
+# them back with valueOf (CardsCharset, BackgroundType, JournalCardStatus,
+# CredentialChangeKind, ItemStatus, CardBatchMode). Renaming a constant
+# would break reading existing rows after an update.
+-keepclassmembernames enum * {
+    <fields>;
+}
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
