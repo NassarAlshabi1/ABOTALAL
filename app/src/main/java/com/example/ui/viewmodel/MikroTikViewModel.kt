@@ -1208,8 +1208,41 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         repository.executePing(target, count, onResult)
     }
 
-    fun fetchGenericSectionData(categoryKey: String, onSuccess: (List<com.example.data.model.RouterGenericItem>) -> Unit, onError: (String) -> Unit) {
+    fun executeTraceroute(target: String, onResult: (String) -> Unit) {
+        repository.executeTraceroute(target, onResult)
+    }
+
+    fun fetchGenericSectionData(
+        categoryKey: String,
+        onSuccess: (com.example.data.model.GenericSectionResult) -> Unit,
+        onError: (String) -> Unit
+    ) {
         repository.fetchGenericSectionData(categoryKey, onSuccess, onError)
+    }
+
+    fun addNetwatch(
+        host: String, intervalSeconds: Int, timeoutSeconds: Int, comment: String,
+        onSuccess: () -> Unit, onError: (String) -> Unit
+    ) {
+        repository.addNetwatch(host, intervalSeconds, timeoutSeconds, comment, onSuccess, onError)
+    }
+
+    fun setNetwatchDisabled(
+        id: String, host: String, disabled: Boolean,
+        onSuccess: () -> Unit, onError: (String) -> Unit
+    ) {
+        repository.setNetwatchDisabled(id, host, disabled, onSuccess, onError)
+    }
+
+    fun deleteNetwatch(id: String, host: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        repository.deleteNetwatch(id, host, onSuccess, onError)
+    }
+
+    fun deleteIpBinding(
+        id: String, macAddress: String, address: String,
+        onSuccess: () -> Unit, onError: (String) -> Unit
+    ) {
+        repository.deleteIpBinding(id, macAddress, address, onSuccess, onError)
     }
 
     // Cloud Operations

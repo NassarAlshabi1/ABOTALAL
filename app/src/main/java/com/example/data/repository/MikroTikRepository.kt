@@ -7426,15 +7426,12 @@ class MikroTikRepository(
     }
 
     fun executePing(target: String, count: Int = 4, onResult: (String) -> Unit) {
-        // Capture the session at acceptance time: a queued operation must
-        // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
             repositoryScope.launch(Dispatchers.Main) { onResult("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
-        val capturedConnection = _currentConnection.value
         launchSessionBound(generation) {
             val cleanTarget = target.trim()
             val api: MikroTikNativeApi? = capturedApi
@@ -7443,18 +7440,13 @@ class MikroTikRepository(
                     com.example.core.routeros.RouterOsInputValidation.pingTargetError(cleanTarget, count)
                         ?.let { throw java.io.IOException(it) }
                     val res = api.executeStrict("/ping", "=address=$cleanTarget", "=count=$count")
-                    val output = if (res.isNotEmpty()) {
-                        res.joinToString("\n") { row ->
-                            val host = row["host"] ?: cleanTarget
-                            val size = row["size"] ?: "64"
-                            val ttl = row["ttl"] ?: "56"
-                            val time = row["time"] ?: "15ms"
-                            "Reply from $host: bytes=$size time=$time TTL=$ttl"
-                        }
-                    } else {
-                        "لم يتم تلقي أي رد من المضيف: $cleanTarget"
-                    }
+                    // Only fields the router actually returned; no
+                    // invented size/TTL/time defaults.
+                    val output = com.example.domain.tools.RouterToolsLogic
+                        .formatPingRows(cleanTarget, res)
                     deliverIfCurrent(generation) { onResult(output) }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     deliverIfCurrent(generation) { onResult("خطأ أثناء تنفيذ Ping: ${e.message}") }
                 }
@@ -7464,7 +7456,251 @@ class MikroTikRepository(
         }
     }
 
-    fun fetchGenericSectionData(categoryKey: String, onSuccess: (List<RouterGenericItem>) -> Unit, onError: (String) -> Unit) {
+    /**
+     * Bounded traceroute via the documented RouterOS v6 command
+     * /tool/traceroute: one round (count=1), max-hops capped, short
+     * per-hop timeout, no reverse DNS. Without count the tool repeats
+     * forever, so count is always sent.
+     */
+    fun executeTraceroute(target: String, onResult: (String) -> Unit) {
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) { onResult("غير متصل بالراوتر") }
+            return
+        }
+        val (generation, capturedApi) = session
+        launchSessionBound(generation) {
+            val cleanTarget = target.trim()
+            val api: MikroTikNativeApi? = capturedApi
+            if (api != null) {
+                try {
+                    com.example.core.routeros.RouterOsInputValidation.pingTargetError(cleanTarget, 1)
+                        ?.let { throw java.io.IOException(it) }
+                    val logic = com.example.domain.tools.RouterToolsLogic
+                    val res = api.executeStrict(
+                        "/tool/traceroute",
+                        "=address=$cleanTarget",
+                        "=count=1",
+                        "=max-hops=${logic.TRACEROUTE_MAX_HOPS}",
+                        "=timeout=${logic.TRACEROUTE_TIMEOUT}",
+                        "=use-dns=no"
+                    )
+                    deliverIfCurrent(generation) {
+                        onResult(logic.formatTracerouteRows(cleanTarget, res))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    deliverIfCurrent(generation) { onResult("خطأ أثناء تنفيذ Traceroute: ${e.message}") }
+                }
+            } else {
+                deliverIfCurrent(generation) { onResult("غير متصل بالراوتر") }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Netwatch (monitor-only entries: no up/down scripts are ever set)
+    // and Hotspot IP-binding deletion. Every write re-resolves the entry
+    // by .id + host/MAC first and verifies by re-reading afterwards.
+    // ------------------------------------------------------------------
+
+    private fun netwatchRows(api: MikroTikNativeApi): List<Map<String, String>> =
+        printWithProplist(
+            api, "/tool/netwatch/print",
+            com.example.domain.tools.RouterToolsLogic.sections.getValue("netwatch").proplist
+        )
+
+    fun addNetwatch(
+        host: String,
+        intervalSeconds: Int,
+        timeoutSeconds: Int,
+        comment: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val cleanHost = host.trim()
+        val cleanComment = comment.trim()
+        com.example.domain.tools.RouterToolsLogic
+            .netwatchError(cleanHost, intervalSeconds, timeoutSeconds, cleanComment)
+            ?.let { error ->
+                repositoryScope.launch(Dispatchers.Main) { onError(error) }
+                return
+            }
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            return
+        }
+        val (generation, capturedApi) = session
+        val routerHost = _currentConnection.value?.host ?: ""
+        launchSessionBound(generation) {
+            val api: MikroTikNativeApi? = capturedApi
+            if (api == null) {
+                deliverIfCurrent(generation) { onError("غير متصل بالراوتر") }
+                return@launchSessionBound
+            }
+            try {
+                if (netwatchRows(api).any { it["host"] == cleanHost }) {
+                    throw IOException("يوجد قيد Netwatch للمضيف $cleanHost أصلاً؛ لم يُضف قيد مكرر")
+                }
+                val params = mutableMapOf(
+                    "host" to cleanHost,
+                    "interval" to "${intervalSeconds}s",
+                    "timeout" to "${timeoutSeconds}s",
+                    "disabled" to "no"
+                )
+                if (cleanComment.isNotEmpty()) params["comment"] = cleanComment
+                // Deliberately no up-script/down-script: monitor only.
+                api.executeStrict("/tool/netwatch/add", params)
+                val created = netwatchRows(api).find { it["host"] == cleanHost }
+                    ?: throw IOException("لم يظهر قيد Netwatch للمضيف $cleanHost بعد الإضافة؛ تحقق من الراوتر")
+                if (isDisabledValue(created["disabled"])) {
+                    throw IOException("أُضيف قيد Netwatch للمضيف $cleanHost لكنه معطّل على الراوتر")
+                }
+                insertActivityLog("Netwatch", "إضافة مراقبة Netwatch للمضيف $cleanHost كل ${intervalSeconds} ثانية", routerHost)
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) { onError(e.message ?: "فشل إضافة قيد Netwatch") }
+            }
+        }
+    }
+
+    fun setNetwatchDisabled(
+        id: String,
+        host: String,
+        disabled: Boolean,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) = mutateNetwatch(id, host, onSuccess, onError) { api, row ->
+        api.executeStrict(
+            "/tool/netwatch/set",
+            "=numbers=${row[".id"]}",
+            "=disabled=${if (disabled) "yes" else "no"}"
+        )
+        val after = netwatchRows(api).find { it[".id"] == row[".id"] && it["host"] == host }
+            ?: throw IOException("اختفى قيد Netwatch للمضيف $host أثناء التعديل")
+        if (isDisabledValue(after["disabled"]) != disabled) {
+            throw IOException("لم تتغير حالة قيد Netwatch للمضيف $host كما طُلب")
+        }
+        if (disabled) "تعطيل مراقبة Netwatch للمضيف $host" else "تفعيل مراقبة Netwatch للمضيف $host"
+    }
+
+    fun deleteNetwatch(
+        id: String,
+        host: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) = mutateNetwatch(id, host, onSuccess, onError) { api, row ->
+        api.executeStrict("/tool/netwatch/remove", "=numbers=${row[".id"]}")
+        if (netwatchRows(api).any { it[".id"] == row[".id"] }) {
+            throw IOException("قيد Netwatch للمضيف $host ما زال موجوداً بعد الحذف")
+        }
+        "حذف مراقبة Netwatch للمضيف $host"
+    }
+
+    private fun mutateNetwatch(
+        id: String,
+        host: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+        action: (MikroTikNativeApi, Map<String, String>) -> String
+    ) {
+        if (!com.example.domain.tools.RouterToolsLogic.isRouterOsId(id) || host.isBlank()) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("معرف قيد Netwatch غير صالح؛ حدّث القائمة وحاول من جديد")
+            }
+            return
+        }
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            return
+        }
+        val (generation, capturedApi) = session
+        val routerHost = _currentConnection.value?.host ?: ""
+        launchSessionBound(generation) {
+            val api: MikroTikNativeApi? = capturedApi
+            if (api == null) {
+                deliverIfCurrent(generation) { onError("غير متصل بالراوتر") }
+                return@launchSessionBound
+            }
+            try {
+                // Re-resolve by .id AND host: a stale list must never
+                // mutate a different entry that reused the position.
+                val row = netwatchRows(api).find { it[".id"] == id && it["host"] == host }
+                    ?: throw IOException("قيد Netwatch للمضيف $host لم يعد موجوداً بنفس المعرف؛ لم يُعدّل شيء. حدّث القائمة.")
+                val logLine = action(api, row)
+                insertActivityLog("Netwatch", logLine, routerHost)
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) { onError(e.message ?: "فشل تعديل قيد Netwatch") }
+            }
+        }
+    }
+
+    fun deleteIpBinding(
+        id: String,
+        macAddress: String,
+        address: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        if (!com.example.domain.tools.RouterToolsLogic.isRouterOsId(id)) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("معرف قيد IP Binding غير صالح؛ حدّث القائمة وحاول من جديد")
+            }
+            return
+        }
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            return
+        }
+        val (generation, capturedApi) = session
+        val routerHost = _currentConnection.value?.host ?: ""
+        launchSessionBound(generation) {
+            val api: MikroTikNativeApi? = capturedApi
+            if (api == null) {
+                deliverIfCurrent(generation) { onError("غير متصل بالراوتر") }
+                return@launchSessionBound
+            }
+            try {
+                val proplist = com.example.domain.tools.RouterToolsLogic
+                    .sections.getValue("ip_bindings").proplist
+                fun rows() = printWithProplist(api, "/ip/hotspot/ip-binding/print", proplist)
+                val row = rows().find {
+                    it[".id"] == id &&
+                        (macAddress.isBlank() || it["mac-address"]?.equals(macAddress, ignoreCase = true) == true) &&
+                        (address.isBlank() || it["address"] == address)
+                } ?: throw IOException("قيد IP Binding لم يعد موجوداً بنفس المعرف والبيانات؛ لم يُحذف شيء. حدّث القائمة.")
+                api.executeStrict("/ip/hotspot/ip-binding/remove", "=numbers=${row[".id"]}")
+                if (rows().any { it[".id"] == row[".id"] }) {
+                    throw IOException("قيد IP Binding ما زال موجوداً بعد الحذف")
+                }
+                insertActivityLog(
+                    "IP Binding",
+                    "حذف قيد IP Binding للجهاز ${row["mac-address"] ?: macAddress} (${row["type"] ?: ""})",
+                    routerHost
+                )
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) { onError(e.message ?: "فشل حذف قيد IP Binding") }
+            }
+        }
+    }
+
+    fun fetchGenericSectionData(
+        categoryKey: String,
+        onSuccess: (GenericSectionResult) -> Unit,
+        onError: (String) -> Unit
+    ) {
         val session = captureSession()
         if (session == null) {
             repositoryScope.launch(Dispatchers.Main) {
@@ -7474,93 +7710,64 @@ class MikroTikRepository(
         }
         val (generation, api) = session
         repositoryScope.launch {
-            run {
-                try {
-                    val cmd = when (categoryKey) {
-                        "dhcp_server" -> "/ip/dhcp-server/print"
-                        "ip_addresses" -> "/ip/address/print"
-                        "dhcp_leases" -> "/ip/dhcp-server/lease/print"
-                        "dhcp_relay" -> "/ip/dhcp-relay/print"
-                        "nat" -> "/ip/firewall/nat/print"
-                        "dns" -> "/ip/dns/static/print"
-                        "address_lists" -> "/ip/firewall/address-list/print"
-                        "firewall_filter" -> "/ip/firewall/filter/print"
-                        "arp" -> "/ip/arp/print"
-                        "mangle" -> "/ip/firewall/mangle/print"
-                        "connections" -> "/ip/firewall/connection/print"
-                        "queues" -> "/queue/simple/print"
-                        "neighbors" -> "/ip/neighbor/print"
-                        "resources" -> "/system/resource/print"
-                        "routerboard" -> "/system/routerboard/print"
-                        "health" -> "/system/health/print"
-                        "logs" -> "/log/print"
-                        "users" -> "/user/print"
-                        "backup" -> "/file/print"
-                        "fetch" -> "/file/print"
-                        "blocked_sites" -> "/ip/dns/static/print"
-                        "layer7" -> "/ip/firewall/layer7-protocol/print"
-                        "bandwidth_test" -> "/tool/bandwidth-server/print"
-                        "sniffer" -> "/tool/sniffer/print"
-                        "torch" -> "" // interactive tool — see honest error below
-                        // Unknown/removed sections must fail explicitly; falling
-                        // back to /interface/print would show interfaces under
-                        // a wrong title (the old Layer7 bug).
-                        "netwatch" -> "/tool/netwatch/print"
-                        "graphing" -> "/tool/graphing/print"
-                        "graphing_interface" -> "/tool/graphing/interface/print"
-                        "email" -> "/tool/e-mail/print"
-                        "sms" -> "/tool/sms/print"
-                        else -> ""
-                    }
-                    if (cmd.isEmpty()) {
-                        deliverIfCurrent(generation) {
-                            onError(
-                                if (categoryKey == "torch") {
-                                    "Torch أداة مراقبة تفاعلية مستمرة لا يمكن عرضها كقائمة — استخدم WinBox لتشغيلها مباشرة على الراوتر"
-                                } else {
-                                    "قسم غير معروف أو أُزيل من التطبيق: $categoryKey"
-                                }
-                            )
-                        }
-                        return@launch
-                    }
-                    // RouterOS v6 returns !trap for unsupported/unauthorized
-                    // menus; strict execution prevents that from looking like
-                    // a valid but empty section in the UI.
-                    val resList = api.executeStrict(cmd)
-                    val spec = sectionFieldSpecs[categoryKey] ?: SectionFieldSpec()
-                    val genericList = resList.mapIndexed { idx, map ->
-                        val title = spec.titleKeys.firstNotNullOfOrNull { map[it] }
-                            ?: "عنصر #${idx + 1}"
-                        val sub = spec.subtitleKeys.firstNotNullOfOrNull { map[it] } ?: ""
-                        val disabled = map["disabled"]?.trim()?.lowercase() in setOf("true", "yes", "on", "1")
-                        val status = map["status"] ?: if (disabled) "معطل" else "نشط"
-                        RouterGenericItem(
-                            id = map[".id"] ?: idx.toString(),
-                            title = title,
-                            subtitle = sub,
-                            status = status,
-                            extra = map["comment"] ?: "",
-                            isEnabled = !disabled,
-                            // Never surface credential fields in generic lists/details.
-                            // Any key hinting at a secret is dropped, not
-                            // only exact matches (passphrase, community,
-                            // token, private-key, auth-password, ...).
-                            rawProperties = map.filterKeys { key ->
-                                val k = key.lowercase()
-                                listOf("secret", "password", "passphrase", "psk",
-                                    "private", "community", "token", "auth", "key")
-                                    .none { k.contains(it) }
+            try {
+                val logic = com.example.domain.tools.RouterToolsLogic
+                val spec = logic.sections[categoryKey]
+                if (spec == null) {
+                    deliverIfCurrent(generation) {
+                        onError(
+                            if (categoryKey == "torch") {
+                                "Torch أداة مراقبة تفاعلية مستمرة لا يمكن عرضها كقائمة — استخدم WinBox لتشغيلها مباشرة على الراوتر"
+                            } else {
+                                "قسم غير معروف أو أُزيل من التطبيق: $categoryKey"
                             }
                         )
                     }
-                    deliverIfCurrent(generation) { onSuccess(genericList) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    deliverIfCurrent(generation) {
-                        onError("خطأ أثناء قراءة البيانات من الراوتر: ${e.message}")
-                    }
+                    return@launch
+                }
+                // .proplist first so a weak router returns only displayed
+                // fields; a !trap (unknown property on this v6 minor)
+                // falls back once to the full print inside printWithProplist.
+                val resList = printWithProplist(api, spec.command, spec.proplist)
+                val capped = logic.capRows(resList, spec.rowLimit)
+                val fieldSpec = sectionFieldSpecs[categoryKey] ?: SectionFieldSpec()
+                val genericList = capped.rows.mapIndexed { idx, map ->
+                    val title = fieldSpec.titleKeys.firstNotNullOfOrNull { map[it] }
+                        ?: "عنصر #${idx + 1}"
+                    val sub = fieldSpec.subtitleKeys.firstNotNullOfOrNull { map[it] } ?: ""
+                    val disabled = isDisabledValue(map["disabled"])
+                    val status = map["status"] ?: if (disabled) "معطل" else "نشط"
+                    RouterGenericItem(
+                        id = map[".id"] ?: idx.toString(),
+                        title = title,
+                        subtitle = sub,
+                        status = status,
+                        extra = map["comment"] ?: "",
+                        isEnabled = !disabled,
+                        // Never surface credential fields in generic lists.
+                        rawProperties = map.filterKeys { key ->
+                            val k = key.lowercase()
+                            listOf("secret", "password", "passphrase", "psk",
+                                "private", "community", "token", "auth", "key")
+                                .none { k.contains(it) }
+                        }
+                    )
+                }
+                deliverIfCurrent(generation) {
+                    onSuccess(
+                        GenericSectionResult(
+                            items = genericList,
+                            totalRows = capped.totalRows,
+                            truncated = capped.truncated,
+                            rowLimit = capped.rowLimit
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) {
+                    onError("خطأ أثناء قراءة البيانات من الراوتر: ${e.message}")
                 }
             }
         }
@@ -7599,6 +7806,7 @@ class MikroTikRepository(
         "sniffer" to SectionFieldSpec(listOf("filter-interface", "filter-ip-address"), listOf("filter-interface", "memory-limit", "file-name")),
         "torch" to SectionFieldSpec(listOf("name", "trigger"), listOf("trigger", "threshold", "chain", "timeout")),
         "netwatch" to SectionFieldSpec(listOf("host", "name"), listOf("interval", "timeout", "status", "comment")),
+        "ip_bindings" to SectionFieldSpec(listOf("mac-address", "address"), listOf("address", "type", "server")),
         "graphing" to SectionFieldSpec(listOf("interface", "allow-address"), listOf("allow-address", "store-on-disk", "comment")),
         "graphing_interface" to SectionFieldSpec(listOf("interface", "allow-address"), listOf("allow-address", "store-on-disk", "comment")),
         "email" to SectionFieldSpec(listOf("server", "from"), listOf("from", "port", "user")),

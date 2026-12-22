@@ -205,6 +205,14 @@ data class TelegramNotificationSettings(
     val notifyDailySummary: Boolean = true
 )
 
+/** One generic tool section read: retained rows plus the real total. */
+data class GenericSectionResult(
+    val items: List<RouterGenericItem>,
+    val totalRows: Int,
+    val truncated: Boolean,
+    val rowLimit: Int
+)
+
 data class RouterGenericItem(
     val id: String = "",
     val title: String,

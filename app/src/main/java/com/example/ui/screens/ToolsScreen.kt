@@ -475,7 +475,7 @@ fun ToolsScreen(
                            SECTION 3: إعدادات الشبكة (IP) [9] (SCREENSHOT 2)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "إعدادات الشبكة (IP) — عرض فقط", count = 6)
+                            SectionHeader(title = "إعدادات الشبكة (IP)", count = 7)
                         }
 
                         item {
@@ -488,10 +488,15 @@ fun ToolsScreen(
                                     // /ip/dns/static/print: static DNS entries, which is
                                     // also where blocked-site entries live — one card only.
                                     ToolGridItem("dns", "سجلات DNS الثابتة والحظر (عرض فقط)", Icons.Filled.Language, Color(0xFF06B6D4)),
-                                    ToolGridItem("arp", "جدول ARP (عرض فقط)", Icons.Filled.FormatListNumbered, Brand.textMuted)
+                                    ToolGridItem("arp", "جدول ARP (عرض فقط)", Icons.Filled.FormatListNumbered, Brand.textMuted),
+                                    ToolGridItem("ip_bindings", "قيود IP Binding (عرض وحذف)", Icons.Filled.LinkOff, Brand.error)
                                 ),
                                 onItemClick = { item ->
-                                    activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "عرض قراءة فقط — إعدادات الشبكة وبروتوكول IP")
+                                    activeSubView = ToolsActiveView.GenericTool(
+                                        item.id, item.title,
+                                        if (item.id == "ip_bindings") "عرض وحذف بتأكيد وتحقق"
+                                        else "عرض قراءة فقط — إعدادات الشبكة وبروتوكول IP"
+                                    )
                                 }
                             )
                         }
@@ -544,7 +549,7 @@ fun ToolsScreen(
                            SECTION 7: أدوات التشخيص (TOOLS) [10] (SCREENSHOT 4)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "أدوات التشخيص (Tools)", count = 9)
+                            SectionHeader(title = "أدوات التشخيص (Tools)", count = 10)
                         }
 
                         item {
@@ -552,9 +557,10 @@ fun ToolsScreen(
                                 items = listOf(
                                     ToolGridItem("bandwidth_test", "إعدادات خادم Bandwidth Test (عرض فقط)", Icons.Filled.NetworkCheck, Color(0xFF2563EB)),
                                     ToolGridItem("ping", "Ping (فحص الاتصال)", Icons.Filled.Radar, Brand.primary),
+                                    ToolGridItem("traceroute", "Traceroute (تتبع محدود)", Icons.Filled.Route, Brand.accent),
                                     ToolGridItem("sniffer", "إعدادات Sniffer (عرض فقط)", Icons.Filled.Troubleshoot, Color(0xFF7C3AED)),
                                     ToolGridItem("torch", "Torch (مراقبة الحزم)", Icons.Filled.FlashlightOn, Brand.warning),
-                                    ToolGridItem("netwatch", "مراقبة الشبكة Netwatch (عرض فقط)", Icons.Filled.Visibility, Brand.success),
+                                    ToolGridItem("netwatch", "مراقبة الشبكة Netwatch", Icons.Filled.Visibility, Brand.success),
                                     ToolGridItem("graphing", "إعدادات الرسوم Graphing (عرض فقط)", Icons.Filled.BarChart, Brand.accent),
                                     ToolGridItem("email", "إعدادات البريد الإلكتروني (عرض فقط)", Icons.Filled.Email, Brand.error),
                                     ToolGridItem("neighbors", "الأجهزة المجاورة Neighbor (عرض فقط)", Icons.Filled.Hub, Color(0xFF4F46E5)),

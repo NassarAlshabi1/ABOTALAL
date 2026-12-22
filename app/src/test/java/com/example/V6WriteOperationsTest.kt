@@ -211,15 +211,21 @@ class V6WriteOperationsTest {
                 else listOf(listOf("!done"))
             }
             val repo = connectRepoToMockRouter(server)
-            var items: List<com.example.data.model.RouterGenericItem>? = null
+            var result: com.example.data.model.GenericSectionResult? = null
             var error: String? = null
             repo.fetchGenericSectionData("dhcp_leases",
-                onSuccess = { items = it },
+                onSuccess = { result = it },
                 onError = { error = it })
-            pumpMainUntil { items != null || error != null }
-            assertTrue("section fetch must succeed: $error", items != null)
-            assertEquals(1, items!!.size)
-            assertEquals("192.168.1.50", items!!.first().title)
+            pumpMainUntil { result != null || error != null }
+            assertTrue("section fetch must succeed: $error", result != null)
+            assertEquals(1, result!!.items.size)
+            assertEquals(1, result!!.totalRows)
+            assertFalse(result!!.truncated)
+            assertEquals("192.168.1.50", result!!.items.first().title)
+            // The read asked only for displayed fields via .proplist.
+            val prints = server.commandsMatching("/ip/dhcp-server/lease/print")
+            assertTrue(prints.isNotEmpty())
+            assertTrue(prints.first().any { it.startsWith(".proplist=") && it.contains("host-name") })
         } finally { server.shutdown() }
     }
 }
