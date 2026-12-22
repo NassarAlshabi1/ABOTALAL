@@ -52,6 +52,7 @@ import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.feature.print.CardPrintAndExportHelper
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.Brand
+import com.example.ui.theme.netCraftColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -142,6 +143,7 @@ fun UserManagerScreen(
     initialCardProfileFilter: String? = null,
     onCardFilterConsumed: () -> Unit = {},
 ) {
+    val colors = netCraftColors()
     val isDarkMode by viewModel.isDarkMode.collectAsState()
     val conn by viewModel.currentConnection.collectAsState()
     val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
@@ -259,7 +261,7 @@ fun UserManagerScreen(
                 title = "إضافة كروت",
                 icon = Icons.Filled.ConfirmationNumber,
                 gradientColors = listOf(Color(0xFFD6EEF8), Color(0xFFB5DEF2)),
-                iconTint = Brand.accent
+                iconTint = colors.accent
             ),
             UserManagerMenuItem(
                 id = 2,
@@ -273,7 +275,7 @@ fun UserManagerScreen(
                 title = "إدارة الباقات",
                 icon = Icons.AutoMirrored.Filled.Assignment,
                 gradientColors = listOf(Color(0xFFD6EFE5), Color(0xFFB6E3D1)),
-                iconTint = Brand.success
+                iconTint = colors.success
             ),
             UserManagerMenuItem(
                 id = 4,
@@ -315,7 +317,7 @@ fun UserManagerScreen(
                 title = "النسخ الاحتياطية",
                 icon = Icons.Filled.CloudDownload,
                 gradientColors = listOf(Color(0xFFDCEEF8), Color(0xFFBEDFF2)),
-                iconTint = Brand.accent
+                iconTint = colors.accent
             ),
             UserManagerMenuItem(
                 id = 11,
@@ -328,8 +330,8 @@ fun UserManagerScreen(
                 id = 10,
                 title = "إضافة خدمة",
                 icon = Icons.Filled.AddCircleOutline,
-                gradientColors = listOf(Brand.surfaceSubtle, Brand.border),
-                iconTint = Brand.textSecondary
+                gradientColors = listOf(colors.surfaceSubtle, colors.border),
+                iconTint = colors.textSecondary
             )
         )
     }
@@ -350,7 +352,7 @@ fun UserManagerScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color.White)
+                            .background(colors.cardBg)
                             .statusBarsPadding()
                     ) {
                         Row(
@@ -368,7 +370,7 @@ fun UserManagerScreen(
                                 // Back Button
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
-                                    color = Color(0xFFEDF5F8),
+                                    color = colors.cardBgAlt,
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(9.dp))
@@ -378,7 +380,7 @@ fun UserManagerScreen(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                             contentDescription = "الرجوع",
-                                            tint = Brand.primary,
+                                            tint = colors.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -387,7 +389,7 @@ fun UserManagerScreen(
                                 // Green Badge: متصل •
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (isConnected) Brand.successContainer else Brand.surfaceSubtle
+                                    color = if (isConnected) colors.successContainer else colors.surfaceSubtle
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -398,12 +400,12 @@ fun UserManagerScreen(
                                             modifier = Modifier
                                                 .size(7.dp)
                                                 .clip(CircleShape)
-                                                .background(if (isConnected) Brand.success else Color(0xFF94A3B8))
+                                                .background(if (isConnected) colors.success else Color(0xFF94A3B8))
                                         )
                                         Text(
                                             text = if (isConnected) "متصل" else "غير متصل",
                                             fontFamily = CairoFontFamily,
-                                            color = if (isConnected) Color(0xFF15803D) else Brand.textMuted,
+                                            color = if (isConnected) colors.success else colors.textMuted,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -415,7 +417,7 @@ fun UserManagerScreen(
                             Text(
                                 text = "نظام اليوزر مانجر",
                                 fontFamily = CairoFontFamily,
-                                color = Brand.primary,
+                                color = colors.primary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp
@@ -429,7 +431,7 @@ fun UserManagerScreen(
                                 // 1. Power
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
-                                    color = Color(0xFFEDF5F8),
+                                    color = colors.cardBgAlt,
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(9.dp))
@@ -439,7 +441,7 @@ fun UserManagerScreen(
                                         Icon(
                                             imageVector = Icons.Filled.PowerSettingsNew,
                                             contentDescription = "طاقة الراوتر",
-                                            tint = Brand.error,
+                                            tint = colors.error,
                                             modifier = Modifier.size(19.dp)
                                         )
                                     }
@@ -448,7 +450,7 @@ fun UserManagerScreen(
                                 // 2. Logout
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
-                                    color = Color(0xFFEDF5F8),
+                                    color = colors.cardBgAlt,
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(9.dp))
@@ -458,7 +460,7 @@ fun UserManagerScreen(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                                             contentDescription = "تسجيل الخروج",
-                                            tint = Color(0xFFEA580C),
+                                            tint = colors.warningSolid,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -467,7 +469,7 @@ fun UserManagerScreen(
                                 // 3. Theme Toggle
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
-                                    color = Color(0xFFEDF5F8),
+                                    color = colors.cardBgAlt,
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(9.dp))
@@ -477,7 +479,7 @@ fun UserManagerScreen(
                                         Icon(
                                             imageVector = if (isDarkMode) Icons.Filled.LightMode else Icons.Filled.NightlightRound,
                                             contentDescription = "الوضع الليلي",
-                                            tint = if (isDarkMode) Brand.warning else Color(0xFF1E293B),
+                                            tint = if (isDarkMode) colors.warning else colors.textPrimary,
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -486,7 +488,7 @@ fun UserManagerScreen(
                                 // 4. Language (not implemented — say so honestly)
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
-                                    color = Color(0xFFEDF5F8),
+                                    color = colors.cardBgAlt,
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(9.dp))
@@ -498,18 +500,18 @@ fun UserManagerScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Language,
                                             contentDescription = "اللغة",
-                                            tint = Color(0xFF334155),
+                                            tint = colors.textSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
                             }
                         }
-                        HorizontalDivider(color = Brand.border, thickness = 0.8.dp)
+                        HorizontalDivider(color = colors.border, thickness = 0.8.dp)
                     }
                 }
             },
-            containerColor = Brand.surfaceSubtle
+            containerColor = colors.surfaceSubtle
         ) { innerPadding ->
             RefreshableListContainer(
                 isRefreshing = isPullRefreshing,
@@ -533,7 +535,7 @@ fun UserManagerScreen(
                     item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFFFFF7ED),
+                            color = colors.cardBgAlt,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFED7AA)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -544,13 +546,13 @@ fun UserManagerScreen(
                                 Text(
                                     "عمليات جماعية مسجلة (اعتماد/حذف/تفعيل/تعطيل)",
                                     fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp, color = Color(0xFF9A3412)
+                                    fontSize = 14.sp, color = colors.onWarningContainer
                                 )
                                 credentialProgress?.let { progress ->
                                     Text(
                                         "${progress.kindLabelAr}: عولج ${progress.done} من ${progress.total} كرتاً (${progress.operationId})",
                                         fontFamily = CairoFontFamily, fontSize = 12.sp,
-                                        color = Color(0xFF7C2D12)
+                                        color = colors.onWarningContainer
                                     )
                                     LinearProgressIndicator(
                                         progress = {
@@ -576,7 +578,7 @@ fun UserManagerScreen(
                                             Text(
                                                 "${journal.operationId} — بيانات هذه العملية تالفة؛ راجع كروت الراوتر يدوياً قبل أي طباعة.",
                                                 fontFamily = CairoFontFamily, fontSize = 12.sp,
-                                                color = Color(0xFFB91C1C)
+                                                color = colors.error
                                             )
                                             return@forEach
                                         }
@@ -597,12 +599,12 @@ fun UserManagerScreen(
                                                     ""
                                                 },
                                             fontFamily = CairoFontFamily, fontSize = 12.sp,
-                                            color = Color(0xFF7C2D12)
+                                            color = colors.onWarningContainer
                                         )
                                         Text(
                                             "الاستئناف على الراوتر نفسه يعيد قراءة حالته أولاً ولا يعيد تطبيق الناجحين؛ سجل العملية محفوظ مشفراً محلياً.",
                                             fontFamily = CairoFontFamily, fontSize = 11.sp,
-                                            color = Color(0xFF7C2D12)
+                                            color = colors.onWarningContainer
                                         )
                                         Button(
                                             onClick = {
@@ -624,7 +626,7 @@ fun UserManagerScreen(
                                             enabled = resumingCredentialId == null &&
                                                 credentialProgress == null && isConnected,
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Brand.primary
+                                                containerColor = colors.primarySolid
                                             )
                                         ) {
                                             Text(
@@ -646,7 +648,7 @@ fun UserManagerScreen(
                     item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFFFFF7ED),
+                            color = colors.cardBgAlt,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFED7AA)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -657,13 +659,13 @@ fun UserManagerScreen(
                                 Text(
                                     "⚠️ دفعات كروت غير مكتملة (${incompleteJournals.size})",
                                     fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp, color = Color(0xFF9A3412)
+                                    fontSize = 14.sp, color = colors.onWarningContainer
                                 )
                                 Text(
                                     "توقف إنشاء هذه الدفعات قبل اكتماله (إغلاق التطبيق أو انقطاع أو إلغاء). " +
                                     "«استئناف» يعيد قراءة حالة الراوتر أولاً: الكرت الموجود بنفس كلمة المرور " +
                                     "يُعتمد ولا يُنشأ ثانية، وغير الموجود يُنشأ ويُربط. لا تُطبع كروت لم تُربط بباقة.",
-                                    fontFamily = CairoFontFamily, fontSize = 12.sp, color = Color(0xFF7C2D12)
+                                    fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.onWarningContainer
                                 )
                                 incompleteJournals.forEach { journal ->
                                     val cards = runCatching { journal.cards() }.getOrElse {
@@ -671,7 +673,7 @@ fun UserManagerScreen(
                                             "${journal.batchId} — بيانات هذه الدفعة تالفة ولا يمكن قراءتها؛ " +
                                                 "راجع كروت الراوتر يدوياً قبل أي طباعة.",
                                             fontFamily = CairoFontFamily, fontSize = 12.sp,
-                                            color = Color(0xFFB91C1C)
+                                            color = colors.error
                                         )
                                         return@forEach
                                     }
@@ -684,7 +686,7 @@ fun UserManagerScreen(
                                             "${journal.batchId} — باقة ${journal.profileName}: " +
                                                 "مربوط $linked من ${cards.size}",
                                             fontFamily = CairoFontFamily, fontSize = 12.sp,
-                                            color = Color(0xFF7C2D12)
+                                            color = colors.onWarningContainer
                                         )
                                         if (outboxOp != null) {
                                             Text(
@@ -705,7 +707,7 @@ fun UserManagerScreen(
                                                     ""
                                                 },
                                                 fontFamily = CairoFontFamily, fontSize = 11.sp,
-                                                color = Color(0xFF7C2D12)
+                                                color = colors.onWarningContainer
                                             )
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -754,7 +756,7 @@ fun UserManagerScreen(
                                                 },
                                                 enabled = resumingJournalId == null && isConnected,
                                                 colors = ButtonDefaults.buttonColors(
-                                                    containerColor = Brand.primary
+                                                    containerColor = colors.primarySolid
                                                 )
                                             ) {
                                                 Text(
@@ -799,21 +801,21 @@ fun UserManagerScreen(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 21.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Brand.textPrimary
+                                color = colors.textPrimary
                             )
                             Text(
                                 text = "إجراءات سريعة",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Brand.textMuted
+                                color = colors.textMuted
                             )
                         }
 
                         // Summary pill
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Brand.infoContainer,
+                            color = colors.infoContainer,
                             modifier = Modifier.padding(bottom = 2.dp)
                         ) {
                             Text(
@@ -821,7 +823,7 @@ fun UserManagerScreen(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Brand.accent,
+                                color = colors.accent,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -958,7 +960,7 @@ fun UserManagerScreen(
                         text = "سجل الدفعات المولدة والكميات الصادرة:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Brand.textMuted
+                        color = colors.textMuted
                     )
                     if (legacyReconciliationCount > 0) {
                         Text(
@@ -967,7 +969,7 @@ fun UserManagerScreen(
                                 "الدفعات القديمة تظهر منفصلة في شاشة إضافة الكروت ولا تُدمج مع دفعات هذا الراوتر.",
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
-                            color = Brand.onWarningContainer
+                            color = colors.onWarningContainer
                         )
                     }
 
@@ -975,7 +977,7 @@ fun UserManagerScreen(
                         items(batchRecords) { batch ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFFFF7ED),
+                                color = colors.cardBgAlt,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFED7AA)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -988,21 +990,21 @@ fun UserManagerScreen(
                                 ) {
                                     Column {
                                         Text(text = "دفعة: ${batch.batchId} (${batch.prefix})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        Text(text = "الباقة: ${batch.profileName} | العدد: ${batch.count} كرت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
+                                        Text(text = "الباقة: ${batch.profileName} | العدد: ${batch.count} كرت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted)
                                         if (batch.credentialsStale ||
                                             batch.credentialDrift(userManagerUsers).isNotEmpty()
                                         ) {
                                             Text(
                                                 text = "⚠️ اعتماد هذه الدفعة تغيّر أو غير مؤكد؛ الطباعة تحتاج تأكيد تحقق وستستخدم اعتماد الراوتر الحالي لا السجل القديم",
                                                 fontFamily = CairoFontFamily, fontSize = 11.sp,
-                                                color = Brand.onWarningContainer
+                                                color = colors.onWarningContainer
                                             )
                                         }
-                                        Text(text = "التاريخ: ${batch.date}", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
+                                        Text(text = "التاريخ: ${batch.date}", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted)
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = Brand.primary,
+                                        color = colors.primary,
                                         modifier = Modifier.clickable(enabled = printingBatchId == null) {
                                             if (printingBatchId != null) return@clickable
                                             // Stale/drifted credentials never print
@@ -1092,7 +1094,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showBatchReportsDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -1118,7 +1120,7 @@ fun UserManagerScreen(
                         text = "الجلسات النشطة المتصلة عبر اليوزر مانجر (من الراوتر مباشرة):",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Brand.textMuted
+                        color = colors.textMuted
                     )
 
                     // Real live sessions from $umBase/session/print — refreshed on open
@@ -1139,11 +1141,11 @@ fun UserManagerScreen(
                                 sessionsError ?: "",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
-                                color = Brand.error
+                                color = colors.error
                             )
                         }
                         liveSessions == null -> {
-                            Text("جاري تحميل الجلسات من الراوتر...", fontFamily = CairoFontFamily, fontSize = 12.sp, color = Brand.textMuted)
+                            Text("جاري تحميل الجلسات من الراوتر...", fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.textMuted)
                         }
                         liveSessions!!.isEmpty() -> {
                             Text("لا توجد أجهزة متصلة حالياً.", fontFamily = CairoFontFamily)
@@ -1153,7 +1155,7 @@ fun UserManagerScreen(
                                 items(liveSessions!!) { session ->
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = Brand.surfaceSubtle,
+                                        color = colors.surfaceSubtle,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -1170,7 +1172,7 @@ fun UserManagerScreen(
                                                         append("المدة: ${session.uptime}")
                                                         if (session.address.isNotBlank()) append("  |  IP: ${session.address}")
                                                     },
-                                                    fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted
+                                                    fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted
                                                 )
                                             }
                                             Button(
@@ -1180,7 +1182,7 @@ fun UserManagerScreen(
                                                     }
                                                 },
                                                 enabled = session.id !in cuttingSessionIds,
-                                                colors = ButtonDefaults.buttonColors(containerColor = Brand.error),
+                                                colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid),
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
@@ -1227,7 +1229,7 @@ fun UserManagerScreen(
                                         )
                                     },
                                     enabled = !cutting,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid)
                                 ) {
                                     Text(if (cutting) "جارٍ القطع..." else "نعم، اقطع الجلسة", fontFamily = CairoFontFamily)
                                 }
@@ -1245,7 +1247,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showDeviceReportsDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -1300,7 +1302,7 @@ fun UserManagerScreen(
                         text = "حظر أو تجاوز أجهزة معينة عبر عنوان MAC أو IP:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Brand.textMuted
+                        color = colors.textMuted
                     )
 
                     OutlinedTextField(
@@ -1364,13 +1366,13 @@ fun UserManagerScreen(
                     if (bindingType == "bypassed") {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFFEF2F2),
+                            color = colors.cardBgAlt,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = "⚠️ التجاوز (Bypassed) يسمح لهذا الجهاز باستخدام الشبكة دون تسجيل دخول أو كرت، ودون حدود الباقة. لا تستخدمه إلا لجهاز تثق به تماماً.",
                                 fontFamily = CairoFontFamily,
-                                color = Color(0xFFB91C1C),
+                                color = colors.error,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(10.dp)
                             )
@@ -1378,7 +1380,7 @@ fun UserManagerScreen(
                     }
 
                     bindingError?.let { error ->
-                        Text(error, fontFamily = CairoFontFamily, color = Brand.error, fontSize = 12.sp)
+                        Text(error, fontFamily = CairoFontFamily, color = colors.error, fontSize = 12.sp)
                     }
                 }
             },
@@ -1405,7 +1407,7 @@ fun UserManagerScreen(
                     },
                     enabled = !isSubmittingBinding,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (bindingType == "bypassed") Brand.error else Brand.primary
+                        containerColor = if (bindingType == "bypassed") colors.error else colors.primary
                     )
                 ) {
                     Text(
@@ -1441,7 +1443,7 @@ fun UserManagerScreen(
                     Button(
                         onClick = { submitBinding() },
                         enabled = !isSubmittingBinding,
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid)
                     ) {
                         Text(
                             if (isSubmittingBinding) "جارٍ الإضافة..." else "أفهم الأثر، فعّل التجاوز",
@@ -1477,13 +1479,13 @@ fun UserManagerScreen(
                     )
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFEFF6FF),
+                        color = colors.cardBgAlt,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "لتعديل هذه الإعدادات استخدم WinBox أو WebFig:\n\n• RouterOS v6: Tool ← User Manager ← Config",
                             fontFamily = CairoFontFamily,
-                            color = Color(0xFF1D4ED8),
+                            color = colors.info,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(10.dp)
                         )
@@ -1493,7 +1495,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showAdvancedDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("فهمت", fontFamily = CairoFontFamily)
                 }
@@ -1529,7 +1531,7 @@ fun UserManagerScreen(
                         text = "حفظ نسخة احتياطية من كروت وباقات وقواعد بيانات اليوزر مانجر لحمايتها:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Brand.textMuted
+                        color = colors.textMuted
                     )
 
                     Button(
@@ -1548,7 +1550,7 @@ fun UserManagerScreen(
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
                         enabled = !isGeneratingBackup
                     ) {
                         if (isGeneratingBackup) {
@@ -1589,13 +1591,13 @@ fun UserManagerScreen(
                     )
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFEFF6FF),
+                        color = colors.cardBgAlt,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "لإدارة خدمات الراوتر استخدم WinBox أو WebFig: IP ← Services.",
                             fontFamily = CairoFontFamily,
-                            color = Color(0xFF1D4ED8),
+                            color = colors.info,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(10.dp)
                         )
@@ -1605,7 +1607,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showAddServiceDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("فهمت", fontFamily = CairoFontFamily)
                 }
@@ -1667,7 +1669,7 @@ fun UserManagerScreen(
                         }
                     },
                     enabled = powerAction != null && !isPowerOperating,
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid)
                 ) {
                     Text(
                         when {
@@ -1703,7 +1705,7 @@ fun UserManagerScreen(
                         showExitDialog = false
                         viewModel.logout()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C))
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.warningSolid)
                 ) {
                     Text("تسجيل الخروج", fontFamily = CairoFontFamily)
                 }
@@ -1733,7 +1735,7 @@ fun UserManagerScreen(
                         viewModel.dismissBatchJournal(batchId)
                         journalDismissConfirmId = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C))
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.warningSolid)
                 ) { Text("تمت المصالحة، إخفاء", fontFamily = CairoFontFamily) }
             },
             dismissButton = {
@@ -1753,7 +1755,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { feedbackMessage = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1768,6 +1770,8 @@ fun UserManagerCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = netCraftColors()
+    val colors = netCraftColors()
     Surface(
         shape = RoundedCornerShape(16.dp),
         shadowElevation = 2.dp,
@@ -1809,7 +1813,7 @@ fun UserManagerCard(
                     fontFamily = CairoFontFamily,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Brand.textPrimary,
+                    color = colors.textPrimary,
                     textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth()
                 )

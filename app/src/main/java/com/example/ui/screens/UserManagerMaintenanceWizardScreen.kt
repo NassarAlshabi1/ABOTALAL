@@ -62,7 +62,6 @@ import com.example.domain.operations.MaintenanceStepId
 import com.example.domain.operations.MaintenanceStepState
 import com.example.domain.operations.MaintenanceWizardPolicy
 import com.example.domain.operations.SafeFailure
-import com.example.ui.theme.Brand
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.netCraftColors
@@ -452,7 +451,7 @@ fun UserManagerMaintenanceWizardScreen(
                     },
                     enabled = runningIndex == -1,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (step.id.destructive) Brand.error else Brand.primary,
+                        containerColor = if (step.id.destructive) colors.error else colors.primary,
                     ),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
@@ -510,7 +509,7 @@ fun UserManagerMaintenanceWizardScreen(
                         )
                     },
                     enabled = runningIndex == -1 && !repairBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
                     Text(
@@ -591,7 +590,7 @@ fun UserManagerMaintenanceWizardScreen(
                     },
                     enabled = !repairBusy && runningIndex == -1 && connected &&
                         confirmedNames.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
                     Text(
@@ -678,7 +677,7 @@ fun UserManagerMaintenanceWizardScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = Brand.primary,
+                                color = colors.primary,
                                 modifier = Modifier.size(36.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -712,7 +711,7 @@ fun UserManagerMaintenanceWizardScreen(
                                 MaintenanceStepPresentation.progressFraction(statuses.toList())
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            color = Brand.primary,
+                            color = colors.primary,
                         )
                         Text(
                             "أنجزت ${report.stepsDone} من ${WIZARD_STEPS.size} خطوات" +
@@ -734,10 +733,10 @@ fun UserManagerMaintenanceWizardScreen(
                                 "غير متصل بالراوتر: كل الخطوات معطلة حتى الاتصال، " +
                                     "ولا يُحذف شيء بناءً على بيانات قديمة."
                             },
-                            container = if (connected) Brand.warningContainer
-                            else Brand.errorContainer,
-                            content = if (connected) Brand.onWarningContainer
-                            else Brand.onErrorContainer,
+                            container = if (connected) colors.warningContainer
+                            else colors.errorContainer,
+                            content = if (connected) colors.onWarningContainer
+                            else colors.onErrorContainer,
                         )
                         if (restoredFromDisk) {
                             WizardBanner(
@@ -747,8 +746,8 @@ fun UserManagerMaintenanceWizardScreen(
                                 } else {
                                     "حالة صيانة سابقة مستعادة من آخر جلسة؛ أكمل من الخطوة التالية غير المكتملة."
                                 },
-                                container = Brand.warningContainer,
-                                content = Brand.onWarningContainer,
+                                container = colors.warningContainer,
+                                content = colors.onWarningContainer,
                             )
                         }
                         backupName?.let { name ->
@@ -771,7 +770,7 @@ fun UserManagerMaintenanceWizardScreen(
                 val accent = when {
                     step.id.destructive -> colors.error
                     status == MaintenanceStepState.DONE -> colors.success
-                    else -> Brand.primary
+                    else -> colors.primary
                 }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -881,7 +880,7 @@ fun UserManagerMaintenanceWizardScreen(
                                 color = when (status) {
                                     MaintenanceStepState.DONE -> colors.success
                                     MaintenanceStepState.FAILED -> colors.error
-                                    MaintenanceStepState.RUNNING -> Brand.primary
+                                    MaintenanceStepState.RUNNING -> colors.primary
                                     else -> colors.textSecondary
                                 },
                             )
@@ -1018,7 +1017,7 @@ fun UserManagerMaintenanceWizardScreen(
                                 onClick = { pendingRepairConfirm = true },
                                 enabled = repairControlsEnabled && repairSelected.isNotEmpty(),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Brand.primary,
+                                    containerColor = colors.primarySolid,
                                     contentColor = Color.White,
                                 ),
                                 contentPadding = PaddingValues(
@@ -1064,7 +1063,7 @@ fun UserManagerMaintenanceWizardScreen(
                         if (repairBusy) {
                             LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth(),
-                                color = Brand.primary,
+                                color = colors.primary,
                             )
                         }
                         repairMessage?.let { message ->

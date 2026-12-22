@@ -108,7 +108,7 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.feature.print.CardPrintAndExportHelper
 import com.example.ui.components.RefreshableListContainer
-import com.example.ui.theme.Brand
+import com.example.ui.theme.netCraftColors
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
@@ -125,6 +125,7 @@ fun CardDetailsDialog(
     onDelete: () -> Unit,
     onPrint: () -> Unit
 ) {
+    val colors = netCraftColors()
     val context = LocalContext.current
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
@@ -153,13 +154,13 @@ fun CardDetailsDialog(
                                 fontFamily = CairoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp,
-                                color = Brand.textPrimary
+                                color = colors.textPrimary
                             )
                             Text(
                                 text = "بيانات الحساب والاستهلاك",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 11.sp,
-                                color = Brand.textMuted
+                                color = colors.textMuted
                             )
                         }
                         IconButton(onClick = onDismiss) {
@@ -167,13 +168,13 @@ fun CardDetailsDialog(
                         }
                     }
 
-                    HorizontalDivider(color = Brand.border)
+                    HorizontalDivider(color = colors.border)
 
                     // User Info Card
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Brand.surfaceSubtle,
-                        border = BorderStroke(1.dp, Brand.border),
+                        color = colors.surfaceSubtle,
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -192,7 +193,7 @@ fun CardDetailsDialog(
                                     text = "اسم المستخدم:",
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
-                                    color = Brand.textMuted
+                                    color = colors.textMuted
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -203,7 +204,7 @@ fun CardDetailsDialog(
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 15.sp,
-                                        color = Brand.primary
+                                        color = colors.primary
                                     )
                                     IconButton(
                                         onClick = {
@@ -227,7 +228,7 @@ fun CardDetailsDialog(
                                     text = "كلمة المرور:",
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
-                                    color = Brand.textMuted
+                                    color = colors.textMuted
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -242,7 +243,7 @@ fun CardDetailsDialog(
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
                                         color = if (user.password.isBlank()) {
-                                            Brand.error
+                                            colors.error
                                         } else {
                                             Color(0xFF1E293B)
                                         }
@@ -278,14 +279,14 @@ fun CardDetailsDialog(
                                     text = "الباقة الحالية:",
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
-                                    color = Brand.textMuted
+                                    color = colors.textMuted
                                 )
                                 Text(
                                     text = user.profile.ifBlank { "غير معروفة" },
                                     fontFamily = CairoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
-                                    color = Brand.warning
+                                    color = colors.warning
                                 )
                             }
 
@@ -299,18 +300,18 @@ fun CardDetailsDialog(
                                     text = "حالة الكرت:",
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
-                                    color = Brand.textMuted
+                                    color = colors.textMuted
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = if (user.active) Brand.successContainer else Brand.errorContainer
+                                    color = if (user.active) colors.successContainer else colors.errorContainer
                                 ) {
                                     Text(
                                         text = if (user.active) "نشط ومفعل" else "معطل وغير مفعل",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (user.active) Brand.success else Brand.error,
+                                        color = if (user.active) colors.success else colors.error,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
@@ -326,14 +327,14 @@ fun CardDetailsDialog(
                                     text = "الوقت المستهلك:",
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
-                                    color = Brand.textMuted
+                                    color = colors.textMuted
                                 )
                                 Text(
                                     text = user.uptimeUsed,
                                     fontFamily = CairoFontFamily,
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 12.sp,
-                                    color = Color(0xFF334155)
+                                    color = colors.textSecondary
                                 )
                             }
                         }
@@ -347,7 +348,7 @@ fun CardDetailsDialog(
                         // 1. زر تجديد الكرت (Renew)
                         Button(
                             onClick = onRenew,
-                            colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -375,7 +376,7 @@ fun CardDetailsDialog(
                                     text = if (user.active) "تعطيل الكرت" else "تفعيل الكرت",
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
-                                    color = if (user.active) Brand.warning else Brand.success
+                                    color = if (user.active) colors.warning else colors.success
                                 )
                             }
 
@@ -403,25 +404,25 @@ fun CardDetailsDialog(
                                     "؛ لن يُطبع الكرت باعتماد أو باقة مخترعة.",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 11.sp,
-                                color = Brand.error
+                                color = colors.error
                             )
                         }
 
                         // 3. زر حذف الكرت
                         Button(
                             onClick = onDelete,
-                            colors = ButtonDefaults.buttonColors(containerColor = Brand.errorContainer),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.errorContainer),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = Brand.error, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = colors.error, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "حذف الكرت نهائياً",
                                 fontFamily = CairoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                color = Brand.error
+                                color = colors.error
                             )
                         }
                     }
@@ -441,6 +442,7 @@ fun RenewCardDialog(
     onDismiss: () -> Unit,
     onConfirmRenew: (targetProfile: String, resetUptime: Boolean) -> Unit
 ) {
+    val colors = netCraftColors()
     var selectedProfileName by remember {
         mutableStateOf(if (profiles.any { it.name == user.profile }) user.profile else profiles.firstOrNull()?.name ?: "")
     }
@@ -476,14 +478,14 @@ fun RenewCardDialog(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFCCFBF1),
+                                color = colors.cardBgAlt,
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Filled.Autorenew,
                                         contentDescription = null,
-                                        tint = Color(0xFF0F766E),
+                                        tint = colors.accent,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -494,13 +496,13 @@ fun RenewCardDialog(
                                     fontFamily = CairoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
-                                    color = Brand.textPrimary
+                                    color = colors.textPrimary
                                 )
                                 Text(
                                     text = "الكرت: ${user.username}",
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
-                                    color = Brand.primary,
+                                    color = colors.primary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -510,14 +512,14 @@ fun RenewCardDialog(
                         }
                     }
 
-                    HorizontalDivider(color = Brand.border)
+                    HorizontalDivider(color = colors.border)
 
                     Text(
                         text = "اختر الباقة المطلوبة لتجديد الكرت بها:",
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
-                        color = Color(0xFF334155)
+                        color = colors.textSecondary
                     )
 
                     // Profile options list
@@ -526,7 +528,7 @@ fun RenewCardDialog(
                             text = "لا توجد باقات على الراوتر — أنشئ باقة في User Manager أولاً",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Color(0xFF94A3B8)
+                            color = colors.textMuted
                         )
                     }
                     val displayProfiles = profiles
@@ -539,8 +541,8 @@ fun RenewCardDialog(
                             val isSelected = selectedProfileName == profile.name
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) Brand.primary else Brand.borderStrong),
-                                color = if (isSelected) Color(0xFFF0FDFA) else Color.White,
+                                border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.primary else colors.borderStrong),
+                                color = if (isSelected) colors.cardBgAlt else Color.White,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { selectedProfileName = profile.name }
@@ -559,7 +561,7 @@ fun RenewCardDialog(
                                         RadioButton(
                                             selected = isSelected,
                                             onClick = { selectedProfileName = profile.name },
-                                            colors = RadioButtonDefaults.colors(selectedColor = Brand.primary)
+                                            colors = RadioButtonDefaults.colors(selectedColor = colors.primary)
                                         )
                                         Column {
                                             Text(
@@ -567,13 +569,13 @@ fun RenewCardDialog(
                                                 fontFamily = CairoFontFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 13.sp,
-                                                color = Brand.textPrimary
+                                                color = colors.textPrimary
                                             )
                                             Text(
                                                 text = "الصلاحية: ${profile.validity} | التحميل: ${profile.downloadLimit}",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = Brand.textMuted
+                                                color = colors.textMuted
                                             )
                                         }
                                     }
@@ -583,7 +585,7 @@ fun RenewCardDialog(
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = Brand.primary
+                                        color = colors.primary
                                     )
                                 }
                             }
@@ -601,13 +603,13 @@ fun RenewCardDialog(
                         Checkbox(
                             checked = resetUptime,
                             onCheckedChange = { resetUptime = it },
-                            colors = CheckboxDefaults.colors(checkedColor = Brand.primary)
+                            colors = CheckboxDefaults.colors(checkedColor = colors.primary)
                         )
                         Text(
                             text = "تصفير وقت الاستهلاك والعدادات (Start Fresh)",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Color(0xFF334155)
+                            color = colors.textSecondary
                         )
                     }
 
@@ -631,7 +633,7 @@ fun RenewCardDialog(
                                 }
                             },
                             enabled = selectedProfileName.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1.5f)
                         ) {

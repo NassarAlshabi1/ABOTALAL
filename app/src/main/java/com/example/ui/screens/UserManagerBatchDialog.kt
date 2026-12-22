@@ -67,7 +67,7 @@ import com.example.domain.cards.SampleCardPreview
 import com.example.ui.components.LiveCardPreview
 import com.example.ui.viewmodel.DesignsViewModel
 import com.example.core.routeros.toAsciiDigits
-import com.example.ui.theme.Brand
+import com.example.ui.theme.netCraftColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1315,6 +1315,7 @@ fun UserManagerBatchFullDialog(
         addDescription: String = "",
         showSearch: Boolean = true,
     ) {
+        val colors = netCraftColors()
         var expanded by remember { mutableStateOf(false) }
         var query by remember { mutableStateOf("") }
         val filtered = CardCreationOptions.filterByQuery(options, query)
@@ -1323,7 +1324,7 @@ fun UserManagerBatchFullDialog(
                 text = label,
                 fontFamily = CairoFontFamily,
                 fontSize = 12.sp,
-                color = Brand.textSecondary,
+                color = colors.textSecondary,
                 fontWeight = FontWeight.Medium
             )
             if (showSearch) OutlinedTextField(
@@ -1349,7 +1350,7 @@ fun UserManagerBatchFullDialog(
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = Color.White,
-                        border = BorderStroke(1.dp, Brand.borderStrong),
+                        border = BorderStroke(1.dp, colors.borderStrong),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp)
@@ -1367,7 +1368,7 @@ fun UserManagerBatchFullDialog(
                                 fontFamily = CairoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = Brand.textPrimary,
+                                color = colors.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -1375,7 +1376,7 @@ fun UserManagerBatchFullDialog(
                             Icon(
                                 imageVector = Icons.Filled.UnfoldMore,
                                 contentDescription = null,
-                                tint = Brand.textMuted
+                                tint = colors.textMuted
                             )
                         }
                     }
@@ -1414,7 +1415,7 @@ fun UserManagerBatchFullDialog(
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = Color.White,
-                        border = BorderStroke(1.dp, Brand.primary),
+                        border = BorderStroke(1.dp, colors.primary),
                         modifier = Modifier
                             .size(44.dp)
                             .clickable(enabled = !controlsLocked) { onAdd() }
@@ -1423,7 +1424,7 @@ fun UserManagerBatchFullDialog(
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = addDescription,
-                                tint = Brand.primary,
+                                tint = colors.primary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1439,11 +1440,12 @@ fun UserManagerBatchFullDialog(
     // the recent-batches table.
     @Composable
     fun RegistrationSection() {
+        val colors = netCraftColors()
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
-            border = BorderStroke(1.dp, Brand.border),
+            colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
+            border = BorderStroke(1.dp, colors.border),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
             Column(
@@ -1459,7 +1461,7 @@ fun UserManagerBatchFullDialog(
                     Icon(
                         imageVector = Icons.Filled.AppRegistration,
                         contentDescription = null,
-                        tint = Brand.accent,
+                        tint = colors.accent,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -1467,10 +1469,10 @@ fun UserManagerBatchFullDialog(
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = Brand.textPrimary
+                        color = colors.textPrimary
                     )
                 }
-                HorizontalDivider(color = Brand.surfaceSubtle)
+                HorizontalDivider(color = colors.surfaceSubtle)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = batchRegistration ==
@@ -1520,7 +1522,7 @@ fun UserManagerBatchFullDialog(
                             "لا دفعات مسجلة على هذا الراوتر بعد؛ سجّل دفعة جديدة أولاً.",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Brand.textMuted
+                            color = colors.textMuted
                         )
                     } else {
                         OptionDropdown(
@@ -1566,7 +1568,7 @@ fun UserManagerBatchFullDialog(
                         "أو من جدول آخر الدفعات.",
                     fontFamily = CairoFontFamily,
                     fontSize = 11.sp,
-                    color = Brand.textMuted
+                    color = colors.textMuted
                 )
             }
         }
@@ -1580,8 +1582,8 @@ fun UserManagerBatchFullDialog(
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFFF0F4F8)),
-                color = Color(0xFFF0F4F8)
+                    .background(colors.cardBgAlt),
+                color = colors.cardBgAlt
             ) {
                 Scaffold(
                     topBar = {
@@ -1611,7 +1613,7 @@ fun UserManagerBatchFullDialog(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
-                                            color = Brand.border,
+                                            color = colors.border,
                                             modifier = Modifier
                                                 .size(36.dp)
                                                 .clip(RoundedCornerShape(10.dp))
@@ -1621,7 +1623,7 @@ fun UserManagerBatchFullDialog(
                                                 Icon(
                                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                                     contentDescription = "الرجوع",
-                                                    tint = Brand.primary,
+                                                    tint = colors.primary,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
@@ -1632,21 +1634,21 @@ fun UserManagerBatchFullDialog(
                                             fontFamily = CairoFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 16.sp,
-                                            color = Brand.primary
+                                            color = colors.primary
                                         )
                                     }
 
                                     // Left: System Brand Badge
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = Brand.infoContainer
+                                        color = colors.infoContainer
                                     ) {
                                         Text(
                                             text = "NetCraft",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = Brand.accent,
+                                            color = colors.accent,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -1656,7 +1658,7 @@ fun UserManagerBatchFullDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(Color.White)
+                                        .background(colors.cardBg)
                                         .padding(horizontal = 16.dp, vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceEvenly
                                 ) {
@@ -1676,7 +1678,7 @@ fun UserManagerBatchFullDialog(
                                             Icon(
                                                 imageVector = Icons.Filled.AddCard,
                                                 contentDescription = null,
-                                                tint = if (selectedTopTab == 0) Brand.primary else Brand.textMuted,
+                                                tint = if (selectedTopTab == 0) colors.primary else colors.textMuted,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                             Text(
@@ -1684,7 +1686,7 @@ fun UserManagerBatchFullDialog(
                                                 fontFamily = CairoFontFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 14.sp,
-                                                color = if (selectedTopTab == 0) Brand.primary else Brand.textMuted
+                                                color = if (selectedTopTab == 0) colors.primary else colors.textMuted
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
@@ -1694,7 +1696,7 @@ fun UserManagerBatchFullDialog(
                                                 .height(3.dp)
                                                 .clip(RoundedCornerShape(2.dp))
                                                 .background(
-                                                    if (selectedTopTab == 0) Brand.primary else Color.Transparent
+                                                    if (selectedTopTab == 0) colors.primary else Color.Transparent
                                                 )
                                         )
                                     }
@@ -1715,7 +1717,7 @@ fun UserManagerBatchFullDialog(
                                             Icon(
                                                 imageVector = Icons.Filled.UploadFile,
                                                 contentDescription = null,
-                                                tint = if (selectedTopTab == 1) Brand.primary else Brand.textMuted,
+                                                tint = if (selectedTopTab == 1) colors.primary else colors.textMuted,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                             Text(
@@ -1723,7 +1725,7 @@ fun UserManagerBatchFullDialog(
                                                 fontFamily = CairoFontFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 14.sp,
-                                                color = if (selectedTopTab == 1) Brand.primary else Brand.textMuted
+                                                color = if (selectedTopTab == 1) colors.primary else colors.textMuted
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
@@ -1733,16 +1735,16 @@ fun UserManagerBatchFullDialog(
                                                 .height(3.dp)
                                                 .clip(RoundedCornerShape(2.dp))
                                                 .background(
-                                                    if (selectedTopTab == 1) Brand.primary else Color.Transparent
+                                                    if (selectedTopTab == 1) colors.primary else Color.Transparent
                                                 )
                                         )
                                     }
                                 }
-                                HorizontalDivider(color = Brand.border, thickness = 1.dp)
+                                HorizontalDivider(color = colors.border, thickness = 1.dp)
                             }
                         }
                     },
-                    containerColor = Brand.surfaceSubtle
+                    containerColor = colors.surfaceSubtle
                 ) { innerPadding ->
                     if (selectedTopTab == 0) {
                         // --- TAB 1: إنشاء دفعة (Create Batch UI strictly matching Screenshots) ---
@@ -1762,7 +1764,7 @@ fun UserManagerBatchFullDialog(
                                 item {
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Brand.successContainer,
+                                        color = colors.successContainer,
                                         border = BorderStroke(1.dp, Color(0xFF86EFAC)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -1781,7 +1783,7 @@ fun UserManagerBatchFullDialog(
                                                 Icon(
                                                     imageVector = Icons.Filled.CheckCircle,
                                                     contentDescription = null,
-                                                    tint = Color(0xFF15803D),
+                                                    tint = colors.success,
                                                     modifier = Modifier.size(22.dp)
                                                 )
                                                 Text(
@@ -1789,7 +1791,7 @@ fun UserManagerBatchFullDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Brand.onSuccessContainer
+                                                    color = colors.onSuccessContainer
                                                 )
                                             }
                                             if (previewBatchForPrint != null && previewBatchUsers.isNotEmpty()) {
@@ -1798,25 +1800,25 @@ fun UserManagerBatchFullDialog(
                                                     enabled = !controlsLocked,
                                                     modifier = Modifier.heightIn(min = 48.dp)
                                                 ) {
-                                                    Icon(Icons.Filled.Print, contentDescription = null, tint = Brand.onSuccessContainer)
+                                                    Icon(Icons.Filled.Print, contentDescription = null, tint = colors.onSuccessContainer)
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text("معاينة وطباعة", fontFamily = CairoFontFamily, color = Brand.onSuccessContainer)
+                                                    Text("معاينة وطباعة", fontFamily = CairoFontFamily, color = colors.onSuccessContainer)
                                                 }
                                                 TextButton(
                                                     onClick = { exportNewestBatchPdf() },
                                                     enabled = !controlsLocked,
                                                     modifier = Modifier.heightIn(min = 48.dp)
                                                 ) {
-                                                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = Brand.onSuccessContainer)
+                                                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = colors.onSuccessContainer)
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text("تصدير PDF", fontFamily = CairoFontFamily, color = Brand.onSuccessContainer)
+                                                    Text("تصدير PDF", fontFamily = CairoFontFamily, color = colors.onSuccessContainer)
                                                 }
                                             }
                                             IconButton(
                                                 onClick = { successNotification = null },
                                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                             ) {
-                                                Icon(Icons.Filled.Close, contentDescription = "إغلاق إشعار النجاح", tint = Brand.onSuccessContainer, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Filled.Close, contentDescription = "إغلاق إشعار النجاح", tint = colors.onSuccessContainer, modifier = Modifier.size(16.dp))
                                             }
                                         }
                                     }
@@ -1829,7 +1831,7 @@ fun UserManagerBatchFullDialog(
                                 item {
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Brand.warningContainer,
+                                        color = colors.warningContainer,
                                         border = BorderStroke(1.dp, Color(0xFFFDE68A)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -1848,7 +1850,7 @@ fun UserManagerBatchFullDialog(
                                                 Icon(
                                                     imageVector = Icons.Filled.WarningAmber,
                                                     contentDescription = null,
-                                                    tint = Brand.warning,
+                                                    tint = colors.warning,
                                                     modifier = Modifier.size(22.dp)
                                                 )
                                                 Text(
@@ -1856,7 +1858,7 @@ fun UserManagerBatchFullDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Brand.onWarningContainer
+                                                    color = colors.onWarningContainer
                                                 )
                                             }
                                             if (previewBatchForPrint != null && previewBatchUsers.isNotEmpty()) {
@@ -1865,25 +1867,25 @@ fun UserManagerBatchFullDialog(
                                                     enabled = !controlsLocked,
                                                     modifier = Modifier.heightIn(min = 48.dp)
                                                 ) {
-                                                    Icon(Icons.Filled.Print, contentDescription = null, tint = Brand.onWarningContainer)
+                                                    Icon(Icons.Filled.Print, contentDescription = null, tint = colors.onWarningContainer)
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text("معاينة وطباعة", fontFamily = CairoFontFamily, color = Brand.onWarningContainer)
+                                                    Text("معاينة وطباعة", fontFamily = CairoFontFamily, color = colors.onWarningContainer)
                                                 }
                                                 TextButton(
                                                     onClick = { exportNewestBatchPdf() },
                                                     enabled = !controlsLocked,
                                                     modifier = Modifier.heightIn(min = 48.dp)
                                                 ) {
-                                                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = Brand.onWarningContainer)
+                                                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = colors.onWarningContainer)
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text("تصدير PDF", fontFamily = CairoFontFamily, color = Brand.onWarningContainer)
+                                                    Text("تصدير PDF", fontFamily = CairoFontFamily, color = colors.onWarningContainer)
                                                 }
                                             }
                                             IconButton(
                                                 onClick = { partialNotification = null },
                                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                             ) {
-                                                Icon(Icons.Filled.Close, contentDescription = "إغلاق إشعار الفشل الجزئي", tint = Brand.onWarningContainer, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Filled.Close, contentDescription = "إغلاق إشعار الفشل الجزئي", tint = colors.onWarningContainer, modifier = Modifier.size(16.dp))
                                             }
                                         }
                                     }
@@ -1895,8 +1897,8 @@ fun UserManagerBatchFullDialog(
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
-                                    border = BorderStroke(1.dp, Brand.border),
+                                    colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
+                                    border = BorderStroke(1.dp, colors.border),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                 ) {
                                     Column(
@@ -1918,7 +1920,7 @@ fun UserManagerBatchFullDialog(
                                                 Icon(
                                                     imageVector = Icons.Filled.Tune,
                                                     contentDescription = null,
-                                                    tint = Brand.accent,
+                                                    tint = colors.accent,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
@@ -1926,12 +1928,12 @@ fun UserManagerBatchFullDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 14.sp,
-                                                    color = Brand.textPrimary
+                                                    color = colors.textPrimary
                                                 )
                                             }
                                         }
 
-                                        HorizontalDivider(color = Brand.surfaceSubtle)
+                                        HorizontalDivider(color = colors.surfaceSubtle)
 
                                         // Searchable package + router options: one
                                         // field filters both lists below.
@@ -1969,7 +1971,7 @@ fun UserManagerBatchFullDialog(
                                             },
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary,
+                                            color = colors.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
                                         if (routerConnectionError != null) {
@@ -1977,7 +1979,7 @@ fun UserManagerBatchFullDialog(
                                                 text = routerConnectionError!!,
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = Brand.error
+                                                color = colors.error
                                             )
                                         }
                                         OptionDropdown(
@@ -2013,7 +2015,7 @@ fun UserManagerBatchFullDialog(
                                             text = "باقات اليوزارمنجر",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary,
+                                            color = colors.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
 
@@ -2025,14 +2027,14 @@ fun UserManagerBatchFullDialog(
                                             // EQ Icon Box
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
-                                                color = Brand.surfaceSubtle,
+                                                color = colors.surfaceSubtle,
                                                 modifier = Modifier.size(44.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         imageVector = Icons.Filled.Equalizer,
                                                         contentDescription = null,
-                                                        tint = Brand.primary,
+                                                        tint = colors.primary,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -2043,7 +2045,7 @@ fun UserManagerBatchFullDialog(
                                                 Surface(
                                                     shape = RoundedCornerShape(10.dp),
                                                     color = Color.White,
-                                                    border = BorderStroke(1.dp, Brand.borderStrong),
+                                                    border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(46.dp)
@@ -2061,12 +2063,12 @@ fun UserManagerBatchFullDialog(
                                                             fontFamily = CairoFontFamily,
                                                             fontWeight = FontWeight.Bold,
                                                             fontSize = 13.sp,
-                                                            color = Brand.textPrimary
+                                                            color = colors.textPrimary
                                                         )
                                                         Icon(
                                                             imageVector = Icons.Filled.UnfoldMore,
                                                             contentDescription = null,
-                                                            tint = Brand.textMuted
+                                                            tint = colors.textMuted
                                                         )
                                                     }
                                                 }
@@ -2114,7 +2116,7 @@ fun UserManagerBatchFullDialog(
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = Color.White,
-                                                border = BorderStroke(1.dp, Brand.primary),
+                                                border = BorderStroke(1.dp, colors.primary),
                                                 modifier = Modifier
                                                     .size(44.dp)
                                                     .clickable(enabled = !controlsLocked) { showAddProfileDialog = true }
@@ -2123,7 +2125,7 @@ fun UserManagerBatchFullDialog(
                                                     Icon(
                                                         imageVector = Icons.Filled.Add,
                                                         contentDescription = "إضافة باقة",
-                                                        tint = Brand.primary,
+                                                        tint = colors.primary,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -2135,14 +2137,14 @@ fun UserManagerBatchFullDialog(
                                             text = "قالب الطباعة",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary,
+                                            color = colors.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
 
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
-                                            color = Brand.surfaceSubtle,
-                                            border = BorderStroke(1.dp, Brand.border),
+                                            color = colors.surfaceSubtle,
+                                            border = BorderStroke(1.dp, colors.border),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(46.dp)
@@ -2160,13 +2162,13 @@ fun UserManagerBatchFullDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (linkedTemplateName.isNotEmpty()) Brand.primary else Brand.textMuted
+                                                    color = if (linkedTemplateName.isNotEmpty()) colors.primary else colors.textMuted
                                                 )
                                                 Text(
                                                     text = "تغيير القالب",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
-                                                    color = Brand.accent,
+                                                    color = colors.accent,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
@@ -2198,7 +2200,7 @@ fun UserManagerBatchFullDialog(
                                             text = "نقطة البيع",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary,
+                                            color = colors.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
 
@@ -2210,14 +2212,14 @@ fun UserManagerBatchFullDialog(
                                             // Store Icon Box
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
-                                                color = Brand.surfaceSubtle,
+                                                color = colors.surfaceSubtle,
                                                 modifier = Modifier.size(44.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         imageVector = Icons.Filled.Storefront,
                                                         contentDescription = null,
-                                                        tint = Brand.primary,
+                                                        tint = colors.primary,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -2228,7 +2230,7 @@ fun UserManagerBatchFullDialog(
                                                 Surface(
                                                     shape = RoundedCornerShape(10.dp),
                                                     color = Color.White,
-                                                    border = BorderStroke(1.dp, Brand.borderStrong),
+                                                    border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(46.dp)
@@ -2246,12 +2248,12 @@ fun UserManagerBatchFullDialog(
                                                             fontFamily = CairoFontFamily,
                                                             fontWeight = FontWeight.Bold,
                                                             fontSize = 13.sp,
-                                                            color = Brand.textPrimary
+                                                            color = colors.textPrimary
                                                         )
                                                         Icon(
                                                             imageVector = Icons.Filled.UnfoldMore,
                                                             contentDescription = null,
-                                                            tint = Brand.textMuted
+                                                            tint = colors.textMuted
                                                         )
                                                     }
                                                 }
@@ -2278,7 +2280,7 @@ fun UserManagerBatchFullDialog(
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = Color.White,
-                                                border = BorderStroke(1.dp, Brand.primary),
+                                                border = BorderStroke(1.dp, colors.primary),
                                                 modifier = Modifier
                                                     .size(44.dp)
                                                     .clickable(enabled = !controlsLocked) { showAddPosDialog = true }
@@ -2287,7 +2289,7 @@ fun UserManagerBatchFullDialog(
                                                     Icon(
                                                         imageVector = Icons.Filled.Add,
                                                         contentDescription = "إضافة نقطة بيع",
-                                                        tint = Brand.primary,
+                                                        tint = colors.primary,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -2308,14 +2310,14 @@ fun UserManagerBatchFullDialog(
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Medium,
-                                                color = Color(0xFF334155)
+                                                color = colors.textSecondary
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Checkbox(
                                                 checked = showPosOnCard,
                                                 enabled = !controlsLocked,
                                                 onCheckedChange = { showPosOnCard = it },
-                                                colors = CheckboxDefaults.colors(checkedColor = Brand.primary)
+                                                colors = CheckboxDefaults.colors(checkedColor = colors.primary)
                                             )
                                         }
                                     }
@@ -2327,8 +2329,8 @@ fun UserManagerBatchFullDialog(
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
-                                    border = BorderStroke(1.dp, Brand.border),
+                                    colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
+                                    border = BorderStroke(1.dp, colors.border),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                 ) {
                                     Column(
@@ -2342,7 +2344,7 @@ fun UserManagerBatchFullDialog(
                                             text = "صنف الكرت",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary,
+                                            color = colors.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
 
@@ -2354,14 +2356,14 @@ fun UserManagerBatchFullDialog(
                                             // Password Key Icon Box
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
-                                                color = Brand.surfaceSubtle,
+                                                color = colors.surfaceSubtle,
                                                 modifier = Modifier.size(44.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         imageVector = Icons.Filled.Password,
                                                         contentDescription = null,
-                                                        tint = Brand.primary,
+                                                        tint = colors.primary,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -2372,7 +2374,7 @@ fun UserManagerBatchFullDialog(
                                                 Surface(
                                                     shape = RoundedCornerShape(10.dp),
                                                     color = Color.White,
-                                                    border = BorderStroke(1.dp, Brand.borderStrong),
+                                                    border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(46.dp)
@@ -2390,12 +2392,12 @@ fun UserManagerBatchFullDialog(
                                                             fontFamily = CairoFontFamily,
                                                             fontWeight = FontWeight.Bold,
                                                             fontSize = 13.sp,
-                                                            color = Brand.textPrimary
+                                                            color = colors.textPrimary
                                                         )
                                                         Icon(
                                                             imageVector = Icons.Filled.UnfoldMore,
                                                             contentDescription = null,
-                                                            tint = Brand.textMuted
+                                                            tint = colors.textMuted
                                                         )
                                                     }
                                                 }
@@ -2429,7 +2431,7 @@ fun UserManagerBatchFullDialog(
                                                         "طول كلمة السر",
                                                         fontFamily = CairoFontFamily,
                                                         fontSize = 12.sp,
-                                                        color = Brand.textSecondary,
+                                                        color = colors.textSecondary,
                                                         fontWeight = FontWeight.Medium
                                                     )
                                                     Spacer(modifier = Modifier.height(4.dp))
@@ -2499,7 +2501,7 @@ fun UserManagerBatchFullDialog(
                                                         "وسيُطلب تأكيد صريح قبل الإنشاء.",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
-                                                    color = Brand.onWarningContainer
+                                                    color = colors.onWarningContainer
                                                 )
                                             }
                                         }
@@ -2510,7 +2512,7 @@ fun UserManagerBatchFullDialog(
                                                 "طريقة التسمية:",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 12.sp,
-                                                color = Brand.textSecondary,
+                                                color = colors.textSecondary,
                                                 fontWeight = FontWeight.Medium
                                             )
                                             RadioButton(
@@ -2578,7 +2580,7 @@ fun UserManagerBatchFullDialog(
                                                     "الأسماء التسلسلية متوقعة (0 بت).",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = Brand.textMuted
+                                                color = colors.textMuted
                                             )
                                         }
 
@@ -2593,7 +2595,7 @@ fun UserManagerBatchFullDialog(
                                                     text = "نمط الاسم",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
-                                                    color = Brand.textSecondary,
+                                                    color = colors.textSecondary,
                                                     fontWeight = FontWeight.Medium
                                                 )
                                                 Spacer(modifier = Modifier.height(4.dp))
@@ -2601,7 +2603,7 @@ fun UserManagerBatchFullDialog(
                                                     Surface(
                                                         shape = RoundedCornerShape(10.dp),
                                                         color = Color.White,
-                                                        border = BorderStroke(1.dp, Brand.borderStrong),
+                                                        border = BorderStroke(1.dp, colors.borderStrong),
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .height(46.dp)
@@ -2619,12 +2621,12 @@ fun UserManagerBatchFullDialog(
                                                                 fontFamily = CairoFontFamily,
                                                                 fontWeight = FontWeight.Bold,
                                                                 fontSize = 13.sp,
-                                                                color = Brand.textPrimary
+                                                                color = colors.textPrimary
                                                             )
                                                             Icon(
                                                                 imageVector = Icons.Filled.ArrowDropDown,
                                                                 contentDescription = null,
-                                                                tint = Brand.textMuted
+                                                                tint = colors.textMuted
                                                             )
                                                         }
                                                     }
@@ -2652,7 +2654,7 @@ fun UserManagerBatchFullDialog(
                                                     text = "عدد",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
-                                                    color = Brand.textSecondary,
+                                                    color = colors.textSecondary,
                                                     fontWeight = FontWeight.Medium
                                                 )
                                                 Spacer(modifier = Modifier.height(4.dp))
@@ -2685,7 +2687,7 @@ fun UserManagerBatchFullDialog(
                                             text = "عدد الصفحات (متزامن مع عدد الكروت)",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary,
+                                            color = colors.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
                                         OutlinedTextField(
@@ -2719,7 +2721,7 @@ fun UserManagerBatchFullDialog(
                                             text = "عدد الكروت",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary,
+                                            color = colors.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
                                         OutlinedTextField(
@@ -2738,7 +2740,7 @@ fun UserManagerBatchFullDialog(
                                             text = "نهاية الكرت",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary,
+                                            color = colors.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
                                         OutlinedTextField(
@@ -2759,7 +2761,7 @@ fun UserManagerBatchFullDialog(
                                             text = "بداية الكرت",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary,
+                                            color = colors.textSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
                                         OutlinedTextField(
@@ -2789,14 +2791,14 @@ fun UserManagerBatchFullDialog(
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Medium,
-                                                color = Color(0xFF334155)
+                                                color = colors.textSecondary
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Checkbox(
                                                 checked = excludeCharEnabled,
                                                 enabled = !controlsLocked,
                                                 onCheckedChange = { excludeCharEnabled = it },
-                                                colors = CheckboxDefaults.colors(checkedColor = Brand.primary)
+                                                colors = CheckboxDefaults.colors(checkedColor = colors.primary)
                                             )
                                         }
 
@@ -2819,14 +2821,14 @@ fun UserManagerBatchFullDialog(
                                             shape = RoundedCornerShape(10.dp),
                                             border = BorderStroke(
                                                 1.dp,
-                                                if (similarActive) Brand.success else Brand.accent
+                                                if (similarActive) colors.success else colors.accent
                                             )
                                         ) {
                                             if (similarActive) {
                                                 Icon(
                                                     Icons.Filled.CheckCircle,
                                                     contentDescription = null,
-                                                    tint = Brand.success,
+                                                    tint = colors.success,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(Modifier.width(6.dp))
@@ -2835,7 +2837,7 @@ fun UserManagerBatchFullDialog(
                                                 text = "استبعاد المتشابهات (${CredentialStrength.SIMILAR_CHARS})",
                                                 fontFamily = CairoFontFamily,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (similarActive) Brand.success else Brand.accent
+                                                color = if (similarActive) colors.success else colors.accent
                                             )
                                         }
 
@@ -2867,7 +2869,7 @@ fun UserManagerBatchFullDialog(
                                 ) == true
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (weak) Color(0xFFFFFBEB) else Color(0xFFF0FDF4),
+                                    color = if (weak) colors.cardBgAlt else Color(0xFFF0FDF4),
                                     border = BorderStroke(
                                         1.dp,
                                         if (weak) Color(0xFFFDE68A) else Color(0xFFBBF7D0)
@@ -2891,7 +2893,7 @@ fun UserManagerBatchFullDialog(
                                             fontFamily = CairoFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp,
-                                            color = if (weak) Brand.onWarningContainer else Brand.onSuccessContainer
+                                            color = if (weak) colors.onWarningContainer else colors.onSuccessContainer
                                         )
                                         Text(
                                             text = when (selectedCardType) {
@@ -2916,7 +2918,7 @@ fun UserManagerBatchFullDialog(
                                             },
                                             fontFamily = CairoFontFamily,
                                             fontSize = 11.sp,
-                                            color = if (weak) Brand.onWarningContainer else Color(0xFF15803D)
+                                            color = if (weak) colors.onWarningContainer else Color(0xFF15803D)
                                         )
                                     }
                                 }
@@ -3007,7 +3009,7 @@ fun UserManagerBatchFullDialog(
                                         .fillMaxWidth()
                                         .height(50.dp)
                                         .shadow(elevation = 2.dp, shape = RoundedCornerShape(12.dp)),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
                                     shape = RoundedCornerShape(12.dp),
                                     enabled = !controlsLocked
                                 ) {
@@ -3028,8 +3030,8 @@ fun UserManagerBatchFullDialog(
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
-                                    border = BorderStroke(1.dp, Brand.border),
+                                    colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
+                                    border = BorderStroke(1.dp, colors.border),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                 ) {
                                     Column(
@@ -3051,7 +3053,7 @@ fun UserManagerBatchFullDialog(
                                                 Icon(
                                                     imageVector = Icons.Filled.Visibility,
                                                     contentDescription = null,
-                                                    tint = Brand.accent,
+                                                    tint = colors.accent,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
@@ -3059,12 +3061,12 @@ fun UserManagerBatchFullDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 14.sp,
-                                                    color = Brand.textPrimary
+                                                    color = colors.textPrimary
                                                 )
                                             }
                                         }
 
-                                        HorizontalDivider(color = Brand.surfaceSubtle)
+                                        HorizontalDivider(color = colors.surfaceSubtle)
 
                                         if (linkedTemplateName.isEmpty() || linkedTemplateName == "-") {
                                             // Warning Banner matching screenshot
@@ -3076,14 +3078,14 @@ fun UserManagerBatchFullDialog(
                                                 Icon(
                                                     imageVector = Icons.Filled.WarningAmber,
                                                     contentDescription = null,
-                                                    tint = Brand.warning,
+                                                    tint = colors.warning,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                                 Text(
                                                     text = "الباقة \"$selectedProfileName\" غير مرتبطة بقالب طباعة. الإنشاء بلا قالب يتطلب تأكيداً صريحاً، ولن تُطبع الدفعة إلا بعد ربط قالب بباقة الدفعة نفسها.",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
-                                                    color = Brand.textMuted,
+                                                    color = colors.textMuted,
                                                     lineHeight = 18.sp
                                                 )
                                             }
@@ -3093,15 +3095,15 @@ fun UserManagerBatchFullDialog(
                                                 enabled = !controlsLocked,
                                                 modifier = Modifier.fillMaxWidth(),
                                                 shape = RoundedCornerShape(10.dp),
-                                                border = BorderStroke(1.dp, Brand.accent)
+                                                border = BorderStroke(1.dp, colors.accent)
                                             ) {
-                                                Text("ربط الباقة الآن", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = Brand.accent)
+                                                Text("ربط الباقة الآن", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = colors.accent)
                                             }
                                         } else {
                                             // Linked Template Active Status
                                             Surface(
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = Color(0xFFF0FDF4),
+                                                color = colors.cardBgAlt,
                                                 border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -3116,26 +3118,26 @@ fun UserManagerBatchFullDialog(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
-                                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Brand.success, modifier = Modifier.size(20.dp))
+                                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = colors.success, modifier = Modifier.size(20.dp))
                                                         Column {
                                                             Text(
                                                                 text = "قالب الطباعة المرتبط: $linkedTemplateName",
                                                                 fontFamily = CairoFontFamily,
                                                                 fontWeight = FontWeight.Bold,
                                                                 fontSize = 12.sp,
-                                                                color = Brand.onSuccessContainer
+                                                                color = colors.onSuccessContainer
                                                             )
                                                             Text(
                                                                 text = "$templateCols أعمدة × $templateRows صفوف ($cardsPerPage كرت في الورقة)",
                                                                 fontFamily = CairoFontFamily,
                                                                 fontSize = 11.sp,
-                                                                color = Color(0xFF15803D)
+                                                                color = colors.success
                                                             )
                                                         }
                                                     }
 
                                                     TextButton(onClick = { showLinkTemplateDialog = true }, enabled = !controlsLocked) {
-                                                        Text("تغيير", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = Brand.primary)
+                                                        Text("تغيير", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = colors.primary)
                                                     }
                                                 }
                                             }
@@ -3161,7 +3163,7 @@ fun UserManagerBatchFullDialog(
                                                         "ليست كرتاً منشأ):",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
-                                                    color = Brand.textMuted
+                                                    color = colors.textMuted
                                                 )
                                                 Image(
                                                     bitmap = templateBitmap.asImageBitmap(),
@@ -3171,7 +3173,7 @@ fun UserManagerBatchFullDialog(
                                                         .fillMaxWidth()
                                                         .clip(RoundedCornerShape(10.dp))
                                                         .border(
-                                                            1.dp, Brand.border,
+                                                            1.dp, colors.border,
                                                             RoundedCornerShape(10.dp)
                                                         )
                                                 )
@@ -3186,8 +3188,8 @@ fun UserManagerBatchFullDialog(
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
-                                    border = BorderStroke(1.dp, Brand.border),
+                                    colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
+                                    border = BorderStroke(1.dp, colors.border),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                 ) {
                                     Column(
@@ -3209,7 +3211,7 @@ fun UserManagerBatchFullDialog(
                                                 Icon(
                                                     imageVector = Icons.Filled.History,
                                                     contentDescription = null,
-                                                    tint = Brand.accent,
+                                                    tint = colors.accent,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
@@ -3217,7 +3219,7 @@ fun UserManagerBatchFullDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 14.sp,
-                                                    color = Brand.textPrimary
+                                                    color = colors.textPrimary
                                                 )
                                             }
 
@@ -3225,14 +3227,14 @@ fun UserManagerBatchFullDialog(
                                                 text = "${batchRecords.size} دفعات",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = Brand.textMuted
+                                                color = colors.textMuted
                                             )
                                         }
 
                                         // Table Header (Matching Screenshot: الحالة | الباقة | التاريخ | العدد | الدفعة)
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = Brand.primary,
+                                            color = colors.primary,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Row(
@@ -3258,7 +3260,7 @@ fun UserManagerBatchFullDialog(
                                                     .padding(20.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text("لا توجد دفعات مسجلة حالياً", fontFamily = CairoFontFamily, color = Brand.textMuted, fontSize = 12.sp)
+                                                Text("لا توجد دفعات مسجلة حالياً", fontFamily = CairoFontFamily, color = colors.textMuted, fontSize = 12.sp)
                                             }
                                         } else {
                                             val pageInfo = CardCreationOptions.paginate(
@@ -3271,13 +3273,13 @@ fun UserManagerBatchFullDialog(
                                                     selectedBatchId == batch.batchId
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
-                                                    color = Brand.surfaceSubtle,
+                                                    color = colors.surfaceSubtle,
                                                     border = BorderStroke(
                                                         if (isSelectedBatch) 2.dp else 1.dp,
                                                         if (isSelectedBatch) {
-                                                            Brand.primary
+                                                            colors.primary
                                                         } else {
-                                                            Brand.border
+                                                            colors.border
                                                         }
                                                     ),
                                                     modifier = Modifier
@@ -3297,16 +3299,16 @@ fun UserManagerBatchFullDialog(
                                                             horizontalArrangement = Arrangement.SpaceBetween,
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
-                                                            Text(text = batch.batchId, fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.textPrimary, modifier = Modifier.weight(0.2f), textAlign = TextAlign.Center)
-                                                            Text(text = "${batch.count}", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.accent, modifier = Modifier.weight(0.15f), textAlign = TextAlign.Center)
-                                                            Text(text = batch.date.substringBefore(" "), fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted, modifier = Modifier.weight(0.28f), textAlign = TextAlign.Center)
-                                                            Text(text = batch.profileName, fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFF334155), modifier = Modifier.weight(0.22f), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            Text(text = batch.batchId, fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, modifier = Modifier.weight(0.2f), textAlign = TextAlign.Center)
+                                                            Text(text = "${batch.count}", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.accent, modifier = Modifier.weight(0.15f), textAlign = TextAlign.Center)
+                                                            Text(text = batch.date.substringBefore(" "), fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted, modifier = Modifier.weight(0.28f), textAlign = TextAlign.Center)
+                                                            Text(text = batch.profileName, fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textSecondary, modifier = Modifier.weight(0.22f), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                             Surface(
                                                                 shape = RoundedCornerShape(4.dp),
-                                                                color = Brand.successContainer,
+                                                                color = colors.successContainer,
                                                                 modifier = Modifier.weight(0.15f)
                                                             ) {
-                                                                Text(text = "جاهز", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.onSuccessContainer, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 2.dp))
+                                                                Text(text = "جاهز", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.onSuccessContainer, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 2.dp))
                                                             }
                                                         }
 
@@ -3317,7 +3319,7 @@ fun UserManagerBatchFullDialog(
                                                                 text = "⚠️ اعتماد هذه الدفعة تغيّر أو غير مؤكد؛ الطباعة/التصدير يحتاج تأكيد تحقق وسيستخدم اعتماد الراوتر الحالي لا السجل القديم",
                                                                 fontFamily = CairoFontFamily,
                                                                 fontSize = 11.sp,
-                                                                color = Brand.onWarningContainer
+                                                                color = colors.onWarningContainer
                                                             )
                                                         }
 
@@ -3349,7 +3351,7 @@ fun UserManagerBatchFullDialog(
                                                                             } ?: ""),
                                                                     fontFamily = CairoFontFamily,
                                                                     fontSize = 11.sp,
-                                                                    color = Brand.textPrimary
+                                                                    color = colors.textPrimary
                                                                 )
                                                                 if (batch.cards.isNotEmpty()) {
                                                                     Text(
@@ -3366,7 +3368,7 @@ fun UserManagerBatchFullDialog(
                                                                             },
                                                                         fontFamily = CairoFontFamily,
                                                                         fontSize = 11.sp,
-                                                                        color = Brand.textMuted
+                                                                        color = colors.textMuted
                                                                     )
                                                                 }
                                                                 TextButton(
@@ -3391,7 +3393,7 @@ fun UserManagerBatchFullDialog(
                                                                         fontFamily = CairoFontFamily,
                                                                         fontSize = 11.sp,
                                                                         fontWeight = FontWeight.Bold,
-                                                                        color = Brand.primary
+                                                                        color = colors.primary
                                                                     )
                                                                 }
                                                             }
@@ -3463,9 +3465,9 @@ fun UserManagerBatchFullDialog(
                                                                 enabled = !controlsLocked,
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
-                                                                Icon(Icons.Filled.Print, contentDescription = null, tint = Brand.primary, modifier = Modifier.size(16.dp))
+                                                                Icon(Icons.Filled.Print, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
                                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("معاينة وطباعة", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.primary)
+                                                                Text("معاينة وطباعة", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                                             }
 
                                                             // 2. Export to PDF
@@ -3520,9 +3522,9 @@ fun UserManagerBatchFullDialog(
                                                                 enabled = !controlsLocked,
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
-                                                                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = Brand.error, modifier = Modifier.size(16.dp))
+                                                                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = colors.error, modifier = Modifier.size(16.dp))
                                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("تصدير PDF", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.error)
+                                                                Text("تصدير PDF", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.error)
                                                             }
 
                                                             // 3. Export to real Excel (.xlsx)
@@ -3546,9 +3548,9 @@ fun UserManagerBatchFullDialog(
                                                                 enabled = !controlsLocked,
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
-                                                                Icon(Icons.Filled.TableChart, contentDescription = null, tint = Brand.success, modifier = Modifier.size(16.dp))
+                                                                Icon(Icons.Filled.TableChart, contentDescription = null, tint = colors.success, modifier = Modifier.size(16.dp))
                                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("تصدير Excel", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.success)
+                                                                Text("تصدير Excel", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.success)
                                                             }
 
                                                             // 4. Export to CSV (separate option)
@@ -3572,9 +3574,9 @@ fun UserManagerBatchFullDialog(
                                                                 enabled = !controlsLocked,
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
-                                                                Icon(Icons.Filled.FileDownload, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(16.dp))
+                                                                Icon(Icons.Filled.FileDownload, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
                                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("تصدير CSV", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.accent)
+                                                                Text("تصدير CSV", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.accent)
                                                             }
 
                                                             // 5. Delete Batch
@@ -3583,7 +3585,7 @@ fun UserManagerBatchFullDialog(
                                                                 enabled = !controlsLocked,
                                                                 modifier = Modifier.size(28.dp)
                                                             ) {
-                                                                Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف", tint = Brand.error, modifier = Modifier.size(16.dp))
+                                                                Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف", tint = colors.error, modifier = Modifier.size(16.dp))
                                                             }
                                                         }
                                                     }
@@ -3619,7 +3621,7 @@ fun UserManagerBatchFullDialog(
                                                 "(${batchRecords.size} دفعة)",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textMuted
+                                            color = colors.textMuted
                                         )
                                         TextButton(
                                             onClick = {
@@ -3644,7 +3646,7 @@ fun UserManagerBatchFullDialog(
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                                        colors = CardDefaults.cardColors(containerColor = colors.cardBgAlt),
                                         border = BorderStroke(1.dp, Color(0xFFFDE68A)),
                                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                     ) {
@@ -3657,13 +3659,13 @@ fun UserManagerBatchFullDialog(
                                                 fontFamily = CairoFontFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 13.sp,
-                                                color = Brand.onWarningContainer
+                                                color = colors.onWarningContainer
                                             )
                                             Text(
                                                 text = "هذه الدفعات سُجّلت قبل ربط السجل بهوية الراوتر (المضيف فقط)، لذلك لا تُعرض ضمن دفعات الراوتر الحالي ولا يمكن طباعتها من هنا. راجعها واحذف ما لا يلزمك.",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF78350F),
+                                                color = colors.onWarningContainer,
                                                 lineHeight = 16.sp
                                             )
                                             legacyBatchRecords.forEach { batch ->
@@ -3676,7 +3678,7 @@ fun UserManagerBatchFullDialog(
                                                         text = "${batch.batchId} • ${batch.profileName} • ${batch.count} • ${batch.date}",
                                                         fontFamily = CairoFontFamily,
                                                         fontSize = 11.sp,
-                                                        color = Color(0xFF451A03),
+                                                        color = colors.onWarningContainer,
                                                         modifier = Modifier.weight(1f),
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
@@ -3686,7 +3688,7 @@ fun UserManagerBatchFullDialog(
                                                         enabled = !controlsLocked,
                                                         modifier = Modifier.size(28.dp)
                                                     ) {
-                                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف دفعة قديمة", tint = Brand.error, modifier = Modifier.size(16.dp))
+                                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف دفعة قديمة", tint = colors.error, modifier = Modifier.size(16.dp))
                                                     }
                                                 }
                                             }
@@ -3717,8 +3719,8 @@ fun UserManagerBatchFullDialog(
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
-                                    border = BorderStroke(1.dp, Brand.border)
+                                    colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
+                                    border = BorderStroke(1.dp, colors.border)
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -3731,7 +3733,7 @@ fun UserManagerBatchFullDialog(
                                             fontFamily = CairoFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp,
-                                            color = Brand.textPrimary
+                                            color = colors.textPrimary
                                         )
                                         OptionDropdown(
                                             label = "باقة الاستيراد",
@@ -3749,7 +3751,7 @@ fun UserManagerBatchFullDialog(
                                             ),
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textSecondary
+                                            color = colors.textSecondary
                                         )
                                         OptionDropdown(
                                             label = "تبديل الراوتر (راوترات محفوظة)",
@@ -3795,7 +3797,7 @@ fun UserManagerBatchFullDialog(
                                                 text = "إظهار نقطة البيع على الكرت",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 13.sp,
-                                                color = Color(0xFF334155)
+                                                color = colors.textSecondary
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Checkbox(
@@ -3803,7 +3805,7 @@ fun UserManagerBatchFullDialog(
                                                 enabled = !controlsLocked,
                                                 onCheckedChange = { showPosOnCard = it },
                                                 colors = CheckboxDefaults.colors(
-                                                    checkedColor = Brand.primary
+                                                    checkedColor = colors.primary
                                                 )
                                             )
                                         }
@@ -3817,8 +3819,8 @@ fun UserManagerBatchFullDialog(
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
-                                    border = BorderStroke(1.dp, Brand.border)
+                                    colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
+                                    border = BorderStroke(1.dp, colors.border)
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -3831,13 +3833,13 @@ fun UserManagerBatchFullDialog(
                                             fontFamily = CairoFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 15.sp,
-                                            color = Brand.primary
+                                            color = colors.primary
                                         )
                                         Text(
                                             text = "الصق أسطر الكروت بصيغة: اسم_المستخدم,كلمة_المرور. السطر باسم فقط يعني كلمة مرور فارغة (بدون كلمة مرور) بعد تأكيد صريح، لا كلمة تساوي الاسم. قبل الإنشاء تُزامَن الباقات والكروت من الراوتر ويُفحص التصادم والضعف:",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textMuted
+                                            color = colors.textMuted
                                         )
 
                                         // Excel/CSV file through the existing
@@ -3865,26 +3867,26 @@ fun UserManagerBatchFullDialog(
                                             enabled = !controlsLocked,
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, Brand.success)
+                                            border = BorderStroke(1.dp, colors.success)
                                         ) {
                                             Icon(
                                                 Icons.Filled.TableChart,
                                                 contentDescription = null,
-                                                tint = Brand.success
+                                                tint = colors.success
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
                                                 "اختيار ملف Excel أو CSV للاستيراد",
                                                 fontFamily = CairoFontFamily,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Brand.success
+                                                color = colors.success
                                             )
                                         }
                                         Text(
                                             "أو الصق النص يدوياً:",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Brand.textMuted
+                                            color = colors.textMuted
                                         )
 
                                         OutlinedTextField(
@@ -3908,7 +3910,7 @@ fun UserManagerBatchFullDialog(
                                             onClick = { startImportBatch(confirmedRisks = false) },
                                             modifier = Modifier.fillMaxWidth(),
                                             enabled = !controlsLocked,
-                                            colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
                                             shape = RoundedCornerShape(10.dp)
                                         ) {
                                             if (isImporting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
@@ -3943,7 +3945,7 @@ fun UserManagerBatchFullDialog(
             onDismissRequest = { showLinkTemplateDialog = false },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Palette, contentDescription = null, tint = Brand.primary)
+                    Icon(Icons.Filled.Palette, contentDescription = null, tint = colors.primary)
                     Text("ربط الباقة بقالب الطباعة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             },
@@ -3969,7 +3971,7 @@ fun UserManagerBatchFullDialog(
                         text = "اختر القالب الذي ترغب بربطه مع الباقة \"$selectedProfileName\":",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Brand.textMuted
+                        color = colors.textMuted
                     )
 
                     if (availableTemplates.isEmpty()) {
@@ -3977,7 +3979,7 @@ fun UserManagerBatchFullDialog(
                             text = "لا توجد تصاميم محفوظة. أنشئ قالبًا واحفظه أولًا من شاشة تصاميم الكروت.",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Brand.textMuted
+                            color = colors.textMuted
                         )
                     } else {
                         availableTemplates.forEach { tmpl ->
@@ -3997,9 +3999,9 @@ fun UserManagerBatchFullDialog(
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(
                                     width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) Brand.primary else Brand.border
+                                    color = if (isSelected) colors.primary else colors.border
                                 ),
-                                colors = CardDefaults.cardColors(containerColor = if (isSelected) Color(0xFFF0FDF4) else Color.White)
+                                colors = CardDefaults.cardColors(containerColor = if (isSelected) colors.cardBgAlt else colors.cardBg)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -4009,11 +4011,11 @@ fun UserManagerBatchFullDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Column {
-                                        Text(text = tmpl, fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Brand.textPrimary)
-                                        Text(text = "تصميم محفوظ في شاشة تصاميم الكروت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
+                                        Text(text = tmpl, fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = colors.textPrimary)
+                                        Text(text = "تصميم محفوظ في شاشة تصاميم الكروت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted)
                                     }
                                     if (isSelected) {
-                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Brand.success, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = colors.success, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }
@@ -4024,7 +4026,7 @@ fun UserManagerBatchFullDialog(
             confirmButton = {
                 Button(
                     onClick = { showLinkTemplateDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("تم", fontFamily = CairoFontFamily)
                 }
@@ -4067,7 +4069,7 @@ fun UserManagerBatchFullDialog(
                             showAddPosDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("إضافة", fontFamily = CairoFontFamily)
                 }
@@ -4148,7 +4150,7 @@ fun UserManagerBatchFullDialog(
                             )
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("حفظ الباقة", fontFamily = CairoFontFamily)
                 }
@@ -4194,7 +4196,7 @@ fun UserManagerBatchFullDialog(
                             else -> startCreateBatch(confirmedRisks = true)
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.warning)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.warningSolid)
                 ) {
                     Text(
                         if (action == "create") "إنشاء رغم ذلك" else "استيراد رغم ذلك",
@@ -4230,7 +4232,7 @@ fun UserManagerBatchFullDialog(
                     AppFeedback.success("تم حذف الدفعة ${batch.batchId}")
                     pendingDeleteBatch = null
                 }) {
-                    Text("حذف", color = Brand.error, fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                    Text("حذف", color = colors.error, fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -4335,7 +4337,7 @@ fun UserManagerBatchFullDialog(
                             AppFeedback.success("تم الاتصال بالراوتر ${target.name}")
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("اتصال", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                 }
@@ -4432,7 +4434,7 @@ fun UserManagerBatchFullDialog(
                             routerConnectionError!!,
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
-                            color = Brand.error
+                            color = colors.error
                         )
                     }
                 }
@@ -4465,7 +4467,7 @@ fun UserManagerBatchFullDialog(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
                 ) {
                     Text("اتصال وحفظ", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                 }

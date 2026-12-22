@@ -116,7 +116,7 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.feature.print.CardPrintAndExportHelper
 import com.example.ui.components.RefreshableListContainer
-import com.example.ui.theme.Brand
+import com.example.ui.theme.netCraftColors
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -164,6 +164,7 @@ private data class RouterSearchState(
 
 @Composable
 private fun CardStatPill(modifier: Modifier, label: String, value: Int, color: Color) {
+    val colors = netCraftColors()
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
@@ -175,7 +176,7 @@ private fun CardStatPill(modifier: Modifier, label: String, value: Int, color: C
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(value.toString(), fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = color)
-            Text(label, fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -187,6 +188,7 @@ fun UserManagerCardsScreen(
     onBack: () -> Unit,
     initialProfileFilter: String? = null,
 ) {
+    val colors = netCraftColors()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -378,7 +380,7 @@ fun UserManagerCardsScreen(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFFEDF5F8),
+                                    color = colors.cardBgAlt,
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(RoundedCornerShape(8.dp))
@@ -388,7 +390,7 @@ fun UserManagerCardsScreen(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                             contentDescription = "الرجوع",
-                                            tint = Brand.primary,
+                                            tint = colors.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -399,13 +401,13 @@ fun UserManagerCardsScreen(
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 17.sp,
-                                        color = Brand.textPrimary
+                                        color = colors.textPrimary
                                     )
                                     Text(
                                         text = "نظام اليوزر مانجر • MikroTik User Manager",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
-                                        color = Brand.textMuted
+                                        color = colors.textMuted
                                     )
                                 }
                             }
@@ -413,7 +415,7 @@ fun UserManagerCardsScreen(
                             // Connection Badge
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isConnected) Brand.successContainer else Brand.surfaceSubtle
+                                color = if (isConnected) colors.successContainer else colors.surfaceSubtle
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -424,14 +426,14 @@ fun UserManagerCardsScreen(
                                         modifier = Modifier
                                             .size(7.dp)
                                             .clip(CircleShape)
-                                            .background(if (isConnected) Brand.success else Brand.primary)
+                                            .background(if (isConnected) colors.success else colors.primary)
                                     )
                                     Text(
                                         text = if (isConnected) "متصل" else "محلي",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isConnected) Color(0xFF15803D) else Brand.primary
+                                        color = if (isConnected) colors.success else colors.primary
                                     )
                                 }
                             }
@@ -439,7 +441,7 @@ fun UserManagerCardsScreen(
                     }
                 }
             },
-            containerColor = Brand.surfaceSubtle
+            containerColor = colors.surfaceSubtle
         ) { innerPadding ->
             RefreshableListContainer(
                 isRefreshing = isPullRefreshing,
@@ -465,7 +467,7 @@ fun UserManagerCardsScreen(
                 bulkProgress?.let { progress ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFFFF7ED),
+                        color = colors.cardBgAlt,
                         border = BorderStroke(1.dp, Color(0xFFFED7AA)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -476,7 +478,7 @@ fun UserManagerCardsScreen(
                             Text(
                                 "${progress.kindLabelAr}: عولج ${progress.done} من ${progress.total} كرتاً (${progress.operationId})",
                                 fontFamily = CairoFontFamily, fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold, color = Color(0xFF9A3412)
+                                fontWeight = FontWeight.Bold, color = colors.onWarningContainer
                             )
                             LinearProgressIndicator(
                                 progress = {
@@ -503,7 +505,7 @@ fun UserManagerCardsScreen(
                 // -------------------------------------------------------------
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Brand.borderStrong),
+                    border = BorderStroke(1.dp, colors.borderStrong),
                     color = Color.White,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -523,14 +525,14 @@ fun UserManagerCardsScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = Brand.infoContainer,
+                                color = colors.infoContainer,
                                 modifier = Modifier.size(28.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Filled.Router,
                                         contentDescription = null,
-                                        tint = Brand.accent,
+                                        tint = colors.accent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -538,7 +540,7 @@ fun UserManagerCardsScreen(
                             Icon(
                                 imageVector = Icons.Filled.ArrowDropDown,
                                 contentDescription = null,
-                                tint = Brand.textSecondary
+                                tint = colors.textSecondary
                             )
                         }
 
@@ -548,7 +550,7 @@ fun UserManagerCardsScreen(
                             fontFamily = CairoFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
-                            color = Color(0xFF334155)
+                            color = colors.textSecondary
                         )
                     }
                 }
@@ -557,14 +559,14 @@ fun UserManagerCardsScreen(
                 if (showScopeSheet) {
                     ModalBottomSheet(
                         onDismissRequest = { showScopeSheet = false },
-                        containerColor = Color.White,
+                        containerColor = colors.cardBg,
                     ) {
                         Text(
                             text = "عرض الكروت حسب",
                             fontFamily = CairoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
-                            color = Brand.textPrimary,
+                            color = colors.textPrimary,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                         )
                         listOf(
@@ -597,13 +599,13 @@ fun UserManagerCardsScreen(
                                         fontFamily = CairoFontFamily,
                                         fontSize = 14.sp,
                                         fontWeight = if (selectedScope == scopeOption) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (selectedScope == scopeOption) Brand.primary else Color(0xFF1E293B)
+                                        color = if (selectedScope == scopeOption) colors.primary else Color(0xFF1E293B)
                                     )
                                     if (selectedScope == scopeOption) {
                                         Icon(
                                             imageVector = Icons.Filled.CheckCircle,
                                             contentDescription = null,
-                                            tint = Brand.primary,
+                                            tint = colors.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -618,9 +620,9 @@ fun UserManagerCardsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    CardStatPill(Modifier.weight(1f), "الإجمالي", rawUsers.size, Brand.primary)
-                    CardStatPill(Modifier.weight(1f), "النشطة", activeCount, Brand.success)
-                    CardStatPill(Modifier.weight(1f), "المنتهية", expiredCount, Brand.error)
+                    CardStatPill(Modifier.weight(1f), "الإجمالي", rawUsers.size, colors.primary)
+                    CardStatPill(Modifier.weight(1f), "النشطة", activeCount, colors.success)
+                    CardStatPill(Modifier.weight(1f), "المنتهية", expiredCount, colors.error)
                 }
 
                 if (searchQuery.isNotBlank() || selectedScope != "جميع الكروت من الروتر") {
@@ -633,7 +635,7 @@ fun UserManagerCardsScreen(
                         },
                         modifier = Modifier.align(Alignment.End)
                     ) {
-                        Text("مسح البحث والفلاتر", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.primary)
+                        Text("مسح البحث والفلاتر", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.primary)
                     }
                 }
 
@@ -648,7 +650,7 @@ fun UserManagerCardsScreen(
                     // Action / Export Button on the left (Teal rounded square with down arrow)
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = Brand.primary,
+                        color = colors.primary,
                         modifier = Modifier
                             .size(46.dp)
                             .clip(RoundedCornerShape(10.dp))
@@ -680,14 +682,14 @@ fun UserManagerCardsScreen(
                                 text = "بحث",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
-                                color = Brand.textMuted
+                                color = colors.textMuted
                             )
                         },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = "بحث",
-                                tint = Brand.textMuted,
+                                tint = colors.textMuted,
                                 modifier = Modifier.size(18.dp)
                             )
                         },
@@ -697,17 +699,17 @@ fun UserManagerCardsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Close,
                                         contentDescription = "مسح",
-                                        tint = Brand.textMuted,
+                                        tint = colors.textMuted,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
                         },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Brand.primary,
-                            unfocusedBorderColor = Brand.borderStrong,
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.borderStrong,
+                            focusedContainerColor = colors.cardBg,
+                            unfocusedContainerColor = colors.cardBg
                         ),
                         shape = RoundedCornerShape(10.dp),
                         singleLine = true,
@@ -721,7 +723,7 @@ fun UserManagerCardsScreen(
                     Box {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, Brand.borderStrong),
+                            border = BorderStroke(1.dp, colors.borderStrong),
                             color = Color.White,
                             modifier = Modifier
                                 .height(48.dp)
@@ -735,14 +737,14 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.ArrowDropDown,
                                     contentDescription = null,
-                                    tint = Brand.textSecondary
+                                    tint = colors.textSecondary
                                 )
                                 Text(
                                     text = searchFieldType,
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF334155)
+                                    color = colors.textSecondary
                                 )
                             }
                         }
@@ -850,7 +852,7 @@ fun UserManagerCardsScreen(
                         // تفعيل (Activate / Renew)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF99F6E4), // Soft Cyan/Teal as in screenshot
+                            color = colors.cardBgAlt, // Soft Cyan/Teal as in screenshot
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -882,7 +884,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.CheckCircleOutline,
                                     contentDescription = "تفعيل",
-                                    tint = Color(0xFF0F766E),
+                                    tint = colors.accent,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
@@ -890,7 +892,7 @@ fun UserManagerCardsScreen(
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F766E)
+                                    color = colors.accent
                                 )
                             }
                         }
@@ -898,7 +900,7 @@ fun UserManagerCardsScreen(
                         // تعطيل (Disable) — journaled bulk, like activate
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFFDE68A),
+                            color = colors.cardBgAlt,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -930,7 +932,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Block,
                                     contentDescription = "تعطيل",
-                                    tint = Color(0xFF92400E),
+                                    tint = colors.onWarningContainer,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
@@ -938,7 +940,7 @@ fun UserManagerCardsScreen(
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF92400E)
+                                    color = colors.onWarningContainer
                                 )
                             }
                         }
@@ -946,7 +948,7 @@ fun UserManagerCardsScreen(
                         // حذف (Delete)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFFCA5A5), // Soft Pink/Red as in screenshot
+                            color = colors.cardBgAlt, // Soft Pink/Red as in screenshot
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -969,7 +971,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.DeleteOutline,
                                     contentDescription = "حذف",
-                                    tint = Color(0xFFB91C1C),
+                                    tint = colors.error,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
@@ -977,7 +979,7 @@ fun UserManagerCardsScreen(
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFB91C1C)
+                                    color = colors.error
                                 )
                             }
                         }
@@ -991,8 +993,8 @@ fun UserManagerCardsScreen(
                         // عرض كامل (Toggle Full View)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, Brand.primary),
-                            color = if (isFullView) Brand.primary else Color.White,
+                            border = BorderStroke(1.dp, colors.primary),
+                            color = if (isFullView) colors.primary else Color.White,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1007,7 +1009,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Menu,
                                     contentDescription = "عرض كامل",
-                                    tint = if (isFullView) Color.White else Brand.primary,
+                                    tint = if (isFullView) Color.White else colors.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
@@ -1015,7 +1017,7 @@ fun UserManagerCardsScreen(
                                     fontFamily = CairoFontFamily,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isFullView) Color.White else Brand.primary
+                                    color = if (isFullView) Color.White else colors.primary
                                 )
                             }
                         }
@@ -1023,7 +1025,7 @@ fun UserManagerCardsScreen(
                         // Refresh circular button 🔄
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Brand.primary,
+                            color = colors.primary,
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1058,7 +1060,7 @@ fun UserManagerCardsScreen(
                         Box {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, Brand.borderStrong),
+                                border = BorderStroke(1.dp, colors.borderStrong),
                                 color = Color.White,
                                 modifier = Modifier
                                     .size(36.dp)
@@ -1069,7 +1071,7 @@ fun UserManagerCardsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.MoreVert,
                                         contentDescription = "المزيد",
-                                        tint = Brand.textSecondary,
+                                        tint = colors.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -1144,7 +1146,7 @@ fun UserManagerCardsScreen(
                 // -------------------------------------------------------------
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Brand.borderStrong),
+                    border = BorderStroke(1.dp, colors.borderStrong),
                     color = Color.White,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1154,7 +1156,7 @@ fun UserManagerCardsScreen(
                         // Table Header matching the screenshot:
                         // [اسم المستخدم]  |  [الرقم التسلسلي]  |  [الحالة]
                         Surface(
-                            color = Brand.primary, // Dark Teal matching screenshot
+                            color = colors.primary, // Dark Teal matching screenshot
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -1206,7 +1208,7 @@ fun UserManagerCardsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Search,
                                         contentDescription = null,
-                                        tint = Brand.textMuted,
+                                        tint = colors.textMuted,
                                         modifier = Modifier.size(40.dp)
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -1214,7 +1216,7 @@ fun UserManagerCardsScreen(
                                         text = "لا توجد كروت مطابقة لمعايير البحث",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 13.sp,
-                                        color = Brand.textMuted
+                                        color = colors.textMuted
                                     )
                                 }
                             }
@@ -1225,9 +1227,9 @@ fun UserManagerCardsScreen(
                                 itemsIndexed(pagedUsers, key = { _, user -> user.username }) { index, user ->
                                     val isSelected = selectedUsernames.value.contains(user.username)
                                     val rowBg = if (isSelected) {
-                                        Brand.infoContainer
+                                        colors.infoContainer
                                     } else if (index % 2 == 1) {
-                                        Brand.surfaceSubtle
+                                        colors.surfaceSubtle
                                     } else {
                                         Color.White
                                     }
@@ -1261,14 +1263,14 @@ fun UserManagerCardsScreen(
                                                         if (checked) cur.add(user.username) else cur.remove(user.username)
                                                         selectedUsernames.value = cur
                                                     },
-                                                    colors = CheckboxDefaults.colors(checkedColor = Brand.primary)
+                                                    colors = CheckboxDefaults.colors(checkedColor = colors.primary)
                                                 )
                                                 Text(
                                                     text = user.username,
                                                     fontFamily = CairoFontFamily,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 13.sp,
-                                                    color = Brand.textPrimary,
+                                                    color = colors.textPrimary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -1279,7 +1281,7 @@ fun UserManagerCardsScreen(
                                                 text = if (user.serialNumber.isNotBlank()) user.serialNumber else "-",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 12.sp,
-                                                color = Brand.textMuted,
+                                                color = colors.textMuted,
                                                 modifier = Modifier.weight(1f),
                                                 textAlign = TextAlign.Center
                                             )
@@ -1294,7 +1296,7 @@ fun UserManagerCardsScreen(
                                                     fontFamily = CairoFontFamily,
                                                     fontWeight = FontWeight.Medium,
                                                     fontSize = 12.sp,
-                                                    color = if (user.active) Brand.accent else Brand.error
+                                                    color = if (user.active) colors.accent else colors.error
                                                 )
                                             }
                                         }
@@ -1302,7 +1304,7 @@ fun UserManagerCardsScreen(
                                         // Detailed expansion if "عرض كامل" is active
                                         AnimatedVisibility(visible = isFullView) {
                                             Surface(
-                                                color = Brand.surfaceSubtle,
+                                                color = colors.surfaceSubtle,
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Row(
@@ -1318,7 +1320,7 @@ fun UserManagerCardsScreen(
                                                                 user.password.ifBlank { "غير معروفة/فارغة" },
                                                             fontFamily = CairoFontFamily,
                                                             fontSize = 11.sp,
-                                                            color = Brand.primary,
+                                                            color = colors.primary,
                                                             fontWeight = FontWeight.Bold
                                                         )
                                                         Text(
@@ -1326,7 +1328,7 @@ fun UserManagerCardsScreen(
                                                                 user.profile.ifBlank { "غير معروفة" },
                                                             fontFamily = CairoFontFamily,
                                                             fontSize = 11.sp,
-                                                            color = Brand.textSecondary
+                                                            color = colors.textSecondary
                                                         )
                                                     }
 
@@ -1338,7 +1340,7 @@ fun UserManagerCardsScreen(
                                                             shape = RoundedCornerShape(6.dp),
                                                             modifier = Modifier.height(26.dp)
                                                         ) {
-                                                            Text("تجديد", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.primary)
+                                                            Text("تجديد", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.primary)
                                                         }
 
                                                         // Quick delete button
@@ -1352,7 +1354,7 @@ fun UserManagerCardsScreen(
                                                             Icon(
                                                                 imageVector = Icons.Filled.Delete,
                                                                 contentDescription = "حذف",
-                                                                tint = Brand.error,
+                                                                tint = colors.error,
                                                                 modifier = Modifier.size(16.dp)
                                                             )
                                                         }
@@ -1361,7 +1363,7 @@ fun UserManagerCardsScreen(
                                             }
                                         }
 
-                                        HorizontalDivider(color = Brand.border, thickness = 0.5.dp)
+                                        HorizontalDivider(color = colors.border, thickness = 0.5.dp)
                                     }
                                 }
                             }
@@ -1392,7 +1394,7 @@ fun UserManagerCardsScreen(
                             // Rounded inspect/search icon button
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, Brand.borderStrong),
+                                border = BorderStroke(1.dp, colors.borderStrong),
                                 color = Color.White,
                                 modifier = Modifier.size(36.dp)
                             ) {
@@ -1400,7 +1402,7 @@ fun UserManagerCardsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Search,
                                         contentDescription = null,
-                                        tint = Brand.accent,
+                                        tint = colors.accent,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -1409,7 +1411,7 @@ fun UserManagerCardsScreen(
                             // Total Count container
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, Brand.borderStrong),
+                                border = BorderStroke(1.dp, colors.borderStrong),
                                 color = Color.White,
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
@@ -1426,13 +1428,13 @@ fun UserManagerCardsScreen(
                                             modifier = Modifier
                                                 .size(6.dp)
                                                 .clip(CircleShape)
-                                                .background(Brand.primary)
+                                                .background(colors.primarySolid)
                                         )
                                         Text(
                                             text = "العدد",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 11.sp,
-                                            color = Brand.textMuted
+                                            color = colors.textMuted
                                         )
                                     }
 
@@ -1441,7 +1443,7 @@ fun UserManagerCardsScreen(
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = Brand.textPrimary
+                                        color = colors.textPrimary
                                     )
                                 }
                             }
@@ -1451,7 +1453,7 @@ fun UserManagerCardsScreen(
                         Box {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, Brand.borderStrong),
+                                border = BorderStroke(1.dp, colors.borderStrong),
                                 color = Color.White,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
@@ -1465,26 +1467,26 @@ fun UserManagerCardsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Menu,
                                         contentDescription = null,
-                                        tint = Brand.textMuted,
+                                        tint = colors.textMuted,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = "عرض",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
-                                        color = Brand.textMuted
+                                        color = colors.textMuted
                                     )
                                     Icon(
                                         imageVector = Icons.Filled.ArrowDropDown,
                                         contentDescription = null,
-                                        tint = Brand.textMuted
+                                        tint = colors.textMuted
                                     )
                                     Text(
                                         text = if (pageSize <= 0) "الكل" else "$pageSize",
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
-                                        color = Brand.textPrimary
+                                        color = colors.textPrimary
                                     )
                                 }
                             }
@@ -1516,8 +1518,8 @@ fun UserManagerCardsScreen(
                         // First Page [>|]
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, Brand.borderStrong),
-                            color = if (safeCurrentPage > 1) Color.White else Brand.surfaceSubtle,
+                            border = BorderStroke(1.dp, colors.borderStrong),
+                            color = if (safeCurrentPage > 1) Color.White else colors.surfaceSubtle,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1527,7 +1529,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.FirstPage,
                                     contentDescription = "الصفحة الأولى",
-                                    tint = if (safeCurrentPage > 1) Brand.primary else Brand.textMuted,
+                                    tint = if (safeCurrentPage > 1) colors.primary else colors.textMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1536,8 +1538,8 @@ fun UserManagerCardsScreen(
                         // Next Page [>]
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, Brand.borderStrong),
-                            color = if (safeCurrentPage < totalPages) Color.White else Brand.surfaceSubtle,
+                            border = BorderStroke(1.dp, colors.borderStrong),
+                            color = if (safeCurrentPage < totalPages) Color.White else colors.surfaceSubtle,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1547,7 +1549,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.ChevronLeft,
                                     contentDescription = "التالي",
-                                    tint = if (safeCurrentPage < totalPages) Brand.primary else Brand.textMuted,
+                                    tint = if (safeCurrentPage < totalPages) colors.primary else colors.textMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1556,7 +1558,7 @@ fun UserManagerCardsScreen(
                         // Current Page Pill (95 / 1)
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, Brand.borderStrong),
+                            border = BorderStroke(1.dp, colors.borderStrong),
                             color = Color.White,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
@@ -1569,7 +1571,7 @@ fun UserManagerCardsScreen(
                                     fontFamily = CairoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
-                                    color = Brand.textPrimary
+                                    color = colors.textPrimary
                                 )
                             }
                         }
@@ -1577,8 +1579,8 @@ fun UserManagerCardsScreen(
                         // Previous Page [<]
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, Brand.borderStrong),
-                            color = if (safeCurrentPage > 1) Color.White else Brand.surfaceSubtle,
+                            border = BorderStroke(1.dp, colors.borderStrong),
+                            color = if (safeCurrentPage > 1) Color.White else colors.surfaceSubtle,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1588,7 +1590,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.ChevronRight,
                                     contentDescription = "السابق",
-                                    tint = if (safeCurrentPage > 1) Brand.primary else Brand.textMuted,
+                                    tint = if (safeCurrentPage > 1) colors.primary else colors.textMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1597,8 +1599,8 @@ fun UserManagerCardsScreen(
                         // Last Page [|<]
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, Brand.borderStrong),
-                            color = if (safeCurrentPage < totalPages) Color.White else Brand.surfaceSubtle,
+                            border = BorderStroke(1.dp, colors.borderStrong),
+                            color = if (safeCurrentPage < totalPages) Color.White else colors.surfaceSubtle,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1608,7 +1610,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.LastPage,
                                     contentDescription = "الصفحة الأخيرة",
-                                    tint = if (safeCurrentPage < totalPages) Brand.primary else Brand.textMuted,
+                                    tint = if (safeCurrentPage < totalPages) colors.primary else colors.textMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1718,7 +1720,7 @@ fun UserManagerCardsScreen(
                     },
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp,
-                    color = Color(0xFF334155)
+                    color = colors.textSecondary
                 )
             },
             confirmButton = {
@@ -1745,7 +1747,7 @@ fun UserManagerCardsScreen(
                         showDeleteConfirmDialog = false
                         userToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("نعم، احذف", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)

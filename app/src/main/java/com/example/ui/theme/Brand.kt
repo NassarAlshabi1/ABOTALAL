@@ -66,6 +66,20 @@ object BrandPalette {
     const val WarningDark: Long = 0xFFFBBF24
     const val ErrorDark: Long = 0xFFF87171
     const val InfoDark: Long = 0xFF38BDF8
+
+    // Status containers (dark theme): deep tint surface, light on-color.
+    const val PrimaryContainerDark: Long = 0xFF312E81
+    const val OnPrimaryContainerDark: Long = 0xFFE0E7FF
+    const val AccentContainerDark: Long = 0xFF164E63
+    const val OnAccentContainerDark: Long = 0xFFA5F3FC
+    const val SuccessContainerDark: Long = 0xFF052E22
+    const val OnSuccessContainerDark: Long = 0xFF6EE7B7
+    const val WarningContainerDark: Long = 0xFF451A03
+    const val OnWarningContainerDark: Long = 0xFFFCD34D
+    const val ErrorContainerDark: Long = 0xFF450A0A
+    const val OnErrorContainerDark: Long = 0xFFFCA5A5
+    const val InfoContainerDark: Long = 0xFF082F49
+    const val OnInfoContainerDark: Long = 0xFF7DD3FC
 }
 
 /** Compose [Color] view of [BrandPalette] for screens and components. */

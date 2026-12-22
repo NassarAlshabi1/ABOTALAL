@@ -36,8 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.domain.settings.SettingsCenterLogic
 import com.example.ui.components.AppFeedback
-import com.example.ui.theme.Brand
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.netCraftColors
 import com.example.ui.viewmodel.MikroTikViewModel
 
 /**
@@ -57,6 +57,7 @@ fun SettingsScreen(
     onOpenDesigns: () -> Unit,
     onOpenLog: () -> Unit,
 ) {
+    val colors = netCraftColors()
     val context = LocalContext.current
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val parallelSessions by viewModel.parallelVoucherSessions.collectAsStateWithLifecycle()
@@ -88,7 +89,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Brand.primaryDark, Brand.primary, Brand.accent)
+                                    listOf(colors.primarySolid, colors.primary, colors.accent)
                                 )
                             )
                             .statusBarsPadding()
@@ -138,7 +139,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .background(if (isDarkMode) Brand.textPrimary else Brand.surfaceSubtle)
+                    .background(colors.screenBg)
                     .padding(horizontal = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -180,7 +181,7 @@ fun SettingsScreen(
                                 )
                                 Text(
                                     "كل جلسة دخول API إضافي على الراوتر (1–8، الافتراضي 2)",
-                                    fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted
+                                    fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -202,7 +203,7 @@ fun SettingsScreen(
                             Text(
                                 warning,
                                 fontFamily = CairoFontFamily, fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold, color = Brand.warning
+                                fontWeight = FontWeight.Bold, color = colors.warning
                             )
                         }
                     }
@@ -255,7 +256,7 @@ fun SettingsScreen(
                         )
                         Text(
                             "يدعم التطبيق RouterOS v6 (6.x) عبر API/API-SSL فقط.",
-                            fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted
+                            fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted
                         )
                     }
                 }
@@ -271,11 +272,11 @@ fun SettingsScreen(
                                 BuildConfig.VERSION_NAME,
                                 BuildConfig.VERSION_CODE.toLong()
                             ),
-                            fontFamily = CairoFontFamily, fontSize = 12.sp, color = Brand.textMuted
+                            fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.textMuted
                         )
                         Text(
                             "تطوير: ${SettingsCenterLogic.DEVELOPER_NAME}",
-                            fontFamily = CairoFontFamily, fontSize = 12.sp, color = Brand.textMuted
+                            fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.textMuted
                         )
                         Text(
                             "هاتف الدعم الفني: ${SettingsCenterLogic.SUPPORT_PHONE}",
@@ -330,6 +331,7 @@ private fun SettingsCard(
     icon: ImageVector,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val colors = netCraftColors()
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -338,7 +340,7 @@ private fun SettingsCard(
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(icon, contentDescription = null, tint = Brand.primary, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
                 Text(title, fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
             content()
@@ -353,6 +355,7 @@ private fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val colors = netCraftColors()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -363,7 +366,7 @@ private fun SettingsSwitchRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(title, fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(subtitle, fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
+            Text(subtitle, fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted)
         }
         Switch(checked = checked, onCheckedChange = null)
     }
@@ -376,6 +379,7 @@ private fun SettingsLinkRow(
     subtitle: String,
     onClick: () -> Unit
 ) {
+    val colors = netCraftColors()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -385,19 +389,19 @@ private fun SettingsLinkRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Surface(shape = CircleShape, color = Brand.primary.copy(alpha = 0.12f), modifier = Modifier.size(38.dp)) {
+        Surface(shape = CircleShape, color = colors.primary.copy(alpha = 0.12f), modifier = Modifier.size(38.dp)) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Brand.primary, modifier = Modifier.size(19.dp))
+                Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(19.dp))
             }
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(title, fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(subtitle, fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
+            Text(subtitle, fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted)
         }
         Icon(
             Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = "فتح",
-            tint = Brand.textMuted,
+            tint = colors.textMuted,
             modifier = Modifier.size(18.dp)
         )
     }

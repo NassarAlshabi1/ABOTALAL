@@ -64,6 +64,19 @@ class ThemeContrastTest {
             BrandPalette.WarningDark to BrandPalette.SurfaceDark,
             BrandPalette.InfoDark to BrandPalette.SurfaceDark,
             BrandPalette.BackgroundDark to BrandPalette.PrimaryDarkTheme,
+            BrandPalette.TextMutedDark to BrandPalette.BackgroundDark,
+            BrandPalette.TextMutedDark to BrandPalette.SurfaceDarkAlt,
+            BrandPalette.AccentDarkTheme to BrandPalette.SurfaceDark,
+            BrandPalette.OnPrimaryContainerDark to BrandPalette.PrimaryContainerDark,
+            BrandPalette.OnAccentContainerDark to BrandPalette.AccentContainerDark,
+            BrandPalette.OnSuccessContainerDark to BrandPalette.SuccessContainerDark,
+            BrandPalette.OnWarningContainerDark to BrandPalette.WarningContainerDark,
+            BrandPalette.OnErrorContainerDark to BrandPalette.ErrorContainerDark,
+            BrandPalette.OnInfoContainerDark to BrandPalette.InfoContainerDark,
+            // Solid fills keep white text in both themes.
+            0xFFFFFFFFL to BrandPalette.Primary,
+            0xFFFFFFFFL to BrandPalette.Warning,
+            0xFFFFFFFFL to BrandPalette.Error,
         )
         for ((fg, bg) in pairs) {
             assertTrue("contrast ${ratio(fg, bg)} for $fg on $bg", ratio(fg, bg) >= 4.5)
