@@ -7,7 +7,9 @@ package com.alqursan.mkcards
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.alqursan.mkcards.i18n.MkStrings
 import com.alqursan.mkcards.ui.addcards.HotspotAddCardsScreen
 import com.alqursan.mkcards.ui.addcards.MkBatch
@@ -24,8 +27,20 @@ import com.alqursan.mkcards.ui.addcards.MkRouter
 import com.alqursan.mkcards.ui.addcards.MkSalePoint
 import com.alqursan.mkcards.ui.addcards.PlanMode
 import com.alqursan.mkcards.ui.addcards.UserManagerAddCardsScreen
+import com.alqursan.mkcards.ui.dashboard.DashboardScreen
+import com.alqursan.mkcards.ui.dashboard.DashboardSnapshot
+import com.alqursan.mkcards.ui.dashboard.MkDashBatch
+import com.alqursan.mkcards.ui.dashboard.RouterPanelState
 import com.alqursan.mkcards.ui.designs.CardDesignPreview
+import com.alqursan.mkcards.ui.maintenance.ExpiredMaintenanceScreen
+import com.alqursan.mkcards.ui.maintenance.ExpiredMaintenanceState
 import com.alqursan.mkcards.ui.plans.PlansScreen
+import com.alqursan.mkcards.ui.sync.LedgerSyncStatusBanner
+import com.alqursan.mkcards.ui.sync.LedgerSyncMode
+import com.alqursan.mkcards.ui.sync.LedgerSyncStatus
+import com.alqursan.mkcards.ui.sync.LocalRouterSyncDialog
+import com.alqursan.mkcards.ui.sync.LocalRouterSyncStage
+import com.alqursan.mkcards.ui.sync.LocalRouterSyncUiState
 import com.alqursan.mkcards.ui.theme.MkCardsTheme
 
 class MainActivity : ComponentActivity() {
@@ -43,11 +58,14 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class AppDestination(val title: String) {
+    DASHBOARD("dashboard"),                    // الشاشة الرئيسية — views/main.py + dashboard_content.py
     HOTSPOT_ADD_CARDS("hotspot_tab_add_cards"),
     HOTSPOT_PLANS("hotspot_tab_manage_plans"),
     UM_ADD_CARDS("usermanager_tab_add_cards"),
     UM_PLANS("usermanager_tab_manage_plans"),
     CARD_DESIGNS("nav_card_designs"),
+    SYNC_STATUS("owner_ledger_sync"),          // المزامنة — views/ledger_sync_status.py
+    EXPIRED_MAINTENANCE("expired_maintenance"), // الصيانة — views/usermanager_system.py
 }
 
 @Composable
@@ -66,7 +84,43 @@ fun AppRoot() {
             createdAt = "2024-01-02", status = "done", isUrgent = true),
     ) }
 
+    // بيانات الشاشة الرئيسية — DashboardSnapshot بنفس حقول البايت كود
+    val snapshot = remember {
+        DashboardSnapshot(
+            key = "s1", loadedAt = 0L, selectedRouterId = 1, selectedRouterName = "MikroTik-Home",
+            recentBatches = listOf(MkDashBatch("دفعة 10", "10", 50, "2024-01-01")),
+            totalCardCount = 70,
+            routerPanelState = RouterPanelState(
+                selectedRouterName = "MikroTik-Home", routerStatusText = "-", cpuValue = "3%",
+                temperatureValue = "38 C", memoryValue = "128M / 256M", versionValue = "7.14",
+                activeCountValue = "4", usermanagerCardsTotal = 20, hotspotCardsTotal = 50,
+            ),
+        )
+    }
+    // حالة المزامنة — owner_ledger_sync_status
+    val ledgerSync = remember { LedgerSyncStatus(mode = LedgerSyncMode.LOCAL, localMode = true) }
+    // حالة الصيانة — _expired_maintenance_state
+    val maintenance = remember { ExpiredMaintenanceState() }
+
     when (destination) {
+        AppDestination.DASHBOARD -> DashboardScreen(
+            snapshot = snapshot, loading = false, isRtl = true, narrowView = false,
+            onOpenView = {}, onRefresh = {}, onCreateCloud = {}, onManageRouters = {},
+            onOpenNeighbors = {}, onNetWatchForNeighbor = {}, onRebootRouter = {},
+            onOpenIpBindings = {})
+        AppDestination.SYNC_STATUS -> Column {
+            LedgerSyncStatusBanner(
+                status = ledgerSync, isArabic = true,
+                onSync = {}, onOpenReview = {},
+                modifier = Modifier.padding(12.dp))
+            LocalRouterSyncDialog(
+                isRtl = true,
+                state = LocalRouterSyncUiState(stage = LocalRouterSyncStage.PREPARING, done = 2, total = 5, progress = 0.4f),
+                onContinue = {}, onDismiss = {})
+        }
+        AppDestination.EXPIRED_MAINTENANCE -> ExpiredMaintenanceScreen(
+            state = maintenance, isArabic = true, hasRouter = true,
+            onRunStep = {}, onDeleteWithSalesChanged = {})
         AppDestination.HOTSPOT_ADD_CARDS -> HotspotAddCardsScreen(
             plans = plans.filter { it.mode == PlanMode.HOTSPOT },
             routers = routers, salePoints = salePoints, batches = batches, loading = false)
