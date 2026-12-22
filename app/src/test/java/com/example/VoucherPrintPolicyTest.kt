@@ -3,6 +3,7 @@ package com.example
 import com.example.feature.print.CardPrintLayout
 import com.example.feature.print.TemplatePrefKey
 import com.example.feature.print.VoucherBackgroundPolicy
+import com.example.feature.print.VoucherHtmlPdfExporter
 import com.example.feature.print.VoucherHtmlTemplate
 import com.example.domain.cards.VoucherPrintPolicy
 import org.junit.Assert.assertEquals
@@ -283,5 +284,13 @@ class VoucherPrintPolicyTest {
         assertEquals(53f, VoucherPrintPolicy.centredBaselineY(50f, -8f, 2f), 0.001f)
         // Symmetric metrics: baseline on the anchor.
         assertEquals(50f, VoucherPrintPolicy.centredBaselineY(50f, -5f, 5f), 0.001f)
+    }
+
+    @Test
+    fun `legacy pdf export folder matches file provider root`() {
+        // file_paths.xml exposes Download/NetCraft/ only; the API 24-28
+        // writer must land inside it or FileProvider throws.
+        val dir = VoucherHtmlPdfExporter.legacyDownloadsDir(java.io.File("/sdcard/Download"))
+        assertEquals("/sdcard/Download/NetCraft", dir.path)
     }
 }

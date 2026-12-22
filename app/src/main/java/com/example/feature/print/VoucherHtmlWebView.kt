@@ -553,9 +553,13 @@ object VoucherHtmlPdfExporter {
             }
             uri to actualName
         } else {
+            // FileProvider only exposes Download/NetCraft/ (file_paths.xml);
+            // writing to the Download root crashed share on API 24-28.
             @Suppress("DEPRECATION")
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(
-                Environment.DIRECTORY_DOWNLOADS
+            val downloadsDir = legacyDownloadsDir(
+                Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS
+                )
             )
             if (!downloadsDir.exists() && !downloadsDir.mkdirs()) {
                 throw java.io.IOException("تعذّر إنشاء مجلد التنزيلات")
@@ -598,5 +602,9 @@ object VoucherHtmlPdfExporter {
     }
 
     private const val COPY_BUFFER_BYTES: Int = 64 * 1024
+
+    /** Legacy (API <= 28) export folder; must match file_paths.xml. */
+    internal fun legacyDownloadsDir(downloadsRoot: File): File =
+        File(downloadsRoot, "NetCraft")
     private const val CHUNK_TIMEOUT_MS: Long = 90_000L
 }
