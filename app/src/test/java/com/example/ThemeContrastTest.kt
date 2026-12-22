@@ -45,6 +45,22 @@ class ThemeContrastTest {
             BrandPalette.OnWarningContainer to BrandPalette.WarningContainer,
             BrandPalette.OnErrorContainer to BrandPalette.ErrorContainer,
             BrandPalette.OnInfoContainer to BrandPalette.InfoContainer,
+            // Petrol-teal/blue refresh: every semantic foreground that can
+            // carry text on the app ground, card, or its own container.
+            BrandPalette.Primary to BrandPalette.Surface,
+            BrandPalette.Accent to BrandPalette.Background,
+            BrandPalette.Accent to BrandPalette.Surface,
+            BrandPalette.Success to BrandPalette.Surface,
+            BrandPalette.Warning to BrandPalette.Surface,
+            BrandPalette.Error to BrandPalette.Surface,
+            BrandPalette.Info to BrandPalette.Surface,
+            BrandPalette.OnAccentContainer to BrandPalette.AccentContainer,
+            BrandPalette.TextSecondary to BrandPalette.Background,
+            BrandPalette.TextPrimary to BrandPalette.Surface,
+            // White wallet-header text on every gradient stop.
+            white to BrandPalette.HeaderGradientStart,
+            white to BrandPalette.HeaderGradientMid,
+            white to BrandPalette.HeaderGradientEnd,
         )
         for ((fg, bg) in pairs) {
             assertTrue("contrast ${ratio(fg, bg)} for $fg on $bg", ratio(fg, bg) >= 4.5)
@@ -77,6 +93,16 @@ class ThemeContrastTest {
             0xFFFFFFFFL to BrandPalette.Primary,
             0xFFFFFFFFL to BrandPalette.Warning,
             0xFFFFFFFFL to BrandPalette.Error,
+            // Dark semantic foregrounds and Material on-colors.
+            BrandPalette.PrimaryDarkTheme to BrandPalette.SurfaceDark,
+            BrandPalette.AccentDarkTheme to BrandPalette.BackgroundDark,
+            BrandPalette.TextSecondaryDark to BrandPalette.BackgroundDark,
+            BrandPalette.TextSecondaryDark to BrandPalette.SurfaceDarkAlt,
+            BrandPalette.BackgroundDark to BrandPalette.AccentDarkTheme,
+            BrandPalette.BackgroundDark to BrandPalette.ErrorDark,
+            0xFFFFFFFFL to BrandPalette.HeaderGradientDarkStart,
+            0xFFFFFFFFL to BrandPalette.HeaderGradientDarkMid,
+            0xFFFFFFFFL to BrandPalette.HeaderGradientDarkEnd,
         )
         for ((fg, bg) in pairs) {
             assertTrue("contrast ${ratio(fg, bg)} for $fg on $bg", ratio(fg, bg) >= 4.5)

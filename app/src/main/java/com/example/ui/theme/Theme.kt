@@ -22,11 +22,19 @@ private val DarkColorScheme = darkColorScheme(
     onBackground = OnBackgroundDark,
     onSurface = OnSurfaceDark,
     error = Color(BrandPalette.ErrorDark),
-    primaryContainer = Color(0xFF312E81),
-    onPrimaryContainer = Color(0xFFE0E7FF),
+    onError = Color(BrandPalette.BackgroundDark),
+    errorContainer = Color(BrandPalette.ErrorContainerDark),
+    onErrorContainer = Color(BrandPalette.OnErrorContainerDark),
+    primaryContainer = Color(BrandPalette.PrimaryContainerDark),
+    onPrimaryContainer = Color(BrandPalette.OnPrimaryContainerDark),
+    secondaryContainer = Color(BrandPalette.AccentContainerDark),
+    onSecondaryContainer = Color(BrandPalette.OnAccentContainerDark),
+    tertiaryContainer = Color(BrandPalette.SuccessContainerDark),
+    onTertiaryContainer = Color(BrandPalette.OnSuccessContainerDark),
     surfaceVariant = Color(BrandPalette.SurfaceDarkAlt),
     onSurfaceVariant = Color(BrandPalette.TextSecondaryDark),
-    outline = Color(BrandPalette.TextMutedDark)
+    outline = Color(BrandPalette.OutlineDark),
+    outlineVariant = Color(BrandPalette.BorderDark)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -40,11 +48,19 @@ private val LightColorScheme = lightColorScheme(
     onBackground = OnBackgroundLight,
     onSurface = OnSurfaceLight,
     error = ErrorColor,
+    onError = Color(BrandPalette.OnPrimary),
+    errorContainer = Brand.errorContainer,
+    onErrorContainer = Brand.onErrorContainer,
     primaryContainer = Brand.primaryContainer,
     onPrimaryContainer = Brand.onPrimaryContainer,
+    secondaryContainer = Brand.accentContainer,
+    onSecondaryContainer = Brand.onAccentContainer,
+    tertiaryContainer = Brand.successContainer,
+    onTertiaryContainer = Brand.onSuccessContainer,
     surfaceVariant = Brand.surfaceSubtle,
     onSurfaceVariant = Brand.textSecondary,
-    outline = Color(0xFF7A8699)
+    outline = Color(BrandPalette.Outline),
+    outlineVariant = Brand.border
 )
 
 @Composable

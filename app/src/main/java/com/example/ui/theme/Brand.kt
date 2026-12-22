@@ -5,8 +5,12 @@ import androidx.compose.ui.graphics.Color
 /**
  * ABOTALAL / NetCraft brand palette — single source of truth for app chrome.
  *
- * Identity (2026 restructure): deep indigo primary with a dark-cyan accent
- * on a cool neutral ground. Every text/background pair used for body text
+ * Identity (2026 refresh): a deep petrol-teal primary with a clear blue
+ * accent on a pale teal-neutral ground in light mode, and the same hues
+ * lifted for legibility on deep teal-navy surfaces in dark mode. The
+ * values are our own; only the general wallet/router-dashboard spirit —
+ * a strong coloured header over calm cards — is shared with similar
+ * router tools. Every text/background pair used for body text
  * meets WCAG AA (>= 4.5:1); the ratios are locked by ThemeContrastTest.
  *
  * Card print templates deliberately do NOT read these tokens: a printed
@@ -17,69 +21,79 @@ import androidx.compose.ui.graphics.Color
  */
 object BrandPalette {
     // Brand
-    const val Primary: Long = 0xFF4338CA
-    const val PrimaryDark: Long = 0xFF312E81
-    const val PrimaryContainer: Long = 0xFFE0E7FF
-    const val OnPrimaryContainer: Long = 0xFF312E81
-    const val Accent: Long = 0xFF0E7490
-    const val AccentContainer: Long = 0xFFCFFAFE
-    const val OnAccentContainer: Long = 0xFF164E63
+    const val Primary: Long = 0xFF0B5F66
+    const val PrimaryDark: Long = 0xFF073F4A
+    const val PrimaryContainer: Long = 0xFFD7F0EE
+    const val OnPrimaryContainer: Long = 0xFF073F4A
+    const val Accent: Long = 0xFF175C9E
+    const val AccentContainer: Long = 0xFFDCEEFF
+    const val OnAccentContainer: Long = 0xFF123E66
 
     // Neutrals (light)
-    const val Background: Long = 0xFFF6F7FB
+    const val Background: Long = 0xFFF2F7F7
     const val Surface: Long = 0xFFFFFFFF
-    const val SurfaceSubtle: Long = 0xFFF1F5F9
-    const val SurfaceMuted: Long = 0xFFE8EBF3
-    const val Border: Long = 0xFFDDE3EE
-    const val BorderStrong: Long = 0xFFC3CBDD
-    const val TextPrimary: Long = 0xFF0F172A
-    const val TextSecondary: Long = 0xFF475569
-    const val TextMuted: Long = 0xFF5B6B82
+    const val SurfaceSubtle: Long = 0xFFEAF2F1
+    const val SurfaceMuted: Long = 0xFFDCE8E7
+    const val Border: Long = 0xFFC9DAD8
+    const val BorderStrong: Long = 0xFF9FB8B5
+    const val TextPrimary: Long = 0xFF102A2E
+    const val TextSecondary: Long = 0xFF3F5A5E
+    const val TextMuted: Long = 0xFF486468
 
     // Neutrals (dark)
-    const val BackgroundDark: Long = 0xFF0B1020
-    const val SurfaceDark: Long = 0xFF151B2E
-    const val SurfaceDarkAlt: Long = 0xFF1E2440
-    const val BorderDark: Long = 0xFF2A3350
-    const val TextPrimaryDark: Long = 0xFFF8FAFC
-    const val TextSecondaryDark: Long = 0xFFCBD5E1
-    const val TextMutedDark: Long = 0xFF94A3B8
-    const val PrimaryDarkTheme: Long = 0xFFA5B4FC
-    const val AccentDarkTheme: Long = 0xFF67E8F9
+    const val BackgroundDark: Long = 0xFF07181D
+    const val SurfaceDark: Long = 0xFF0E242B
+    const val SurfaceDarkAlt: Long = 0xFF17333B
+    const val BorderDark: Long = 0xFF2A4A52
+    const val TextPrimaryDark: Long = 0xFFF4FAFA
+    const val TextSecondaryDark: Long = 0xFFC7DADB
+    const val TextMutedDark: Long = 0xFF9FB8BB
+    const val PrimaryDarkTheme: Long = 0xFF5EEAD4
+    const val AccentDarkTheme: Long = 0xFF7DD3FC
 
     // Status (light-theme values pass AA on white and on Background)
-    const val Success: Long = 0xFF047857
-    const val SuccessContainer: Long = 0xFFDCFCE7
-    const val OnSuccessContainer: Long = 0xFF166534
-    const val Warning: Long = 0xFFB45309
-    const val WarningContainer: Long = 0xFFFEF3C7
-    const val OnWarningContainer: Long = 0xFF92400E
-    const val Error: Long = 0xFFDC2626
-    const val ErrorContainer: Long = 0xFFFEE2E2
-    const val OnErrorContainer: Long = 0xFF991B1B
-    const val Info: Long = 0xFF0369A1
-    const val InfoContainer: Long = 0xFFE0F2FE
-    const val OnInfoContainer: Long = 0xFF075985
+    const val Success: Long = 0xFF137547
+    const val SuccessContainer: Long = 0xFFD9F2E3
+    const val OnSuccessContainer: Long = 0xFF0B4D2E
+    const val Warning: Long = 0xFF9A5B00
+    const val WarningContainer: Long = 0xFFFEF0C7
+    const val OnWarningContainer: Long = 0xFF7A4300
+    const val Error: Long = 0xFFC62828
+    const val ErrorContainer: Long = 0xFFFDE3E3
+    const val OnErrorContainer: Long = 0xFF8E1B1B
+    const val Info: Long = 0xFF175C9E
+    const val InfoContainer: Long = 0xFFDCEEFF
+    const val OnInfoContainer: Long = 0xFF123E66
 
     // Status (dark theme, on SurfaceDark)
-    const val SuccessDark: Long = 0xFF34D399
+    const val SuccessDark: Long = 0xFF4ADE80
     const val WarningDark: Long = 0xFFFBBF24
-    const val ErrorDark: Long = 0xFFF87171
-    const val InfoDark: Long = 0xFF38BDF8
+    const val ErrorDark: Long = 0xFFFCA5A5
+    const val InfoDark: Long = 0xFF7DD3FC
 
     // Status containers (dark theme): deep tint surface, light on-color.
-    const val PrimaryContainerDark: Long = 0xFF312E81
-    const val OnPrimaryContainerDark: Long = 0xFFE0E7FF
-    const val AccentContainerDark: Long = 0xFF164E63
-    const val OnAccentContainerDark: Long = 0xFFA5F3FC
-    const val SuccessContainerDark: Long = 0xFF052E22
-    const val OnSuccessContainerDark: Long = 0xFF6EE7B7
-    const val WarningContainerDark: Long = 0xFF451A03
+    const val PrimaryContainerDark: Long = 0xFF0B3F45
+    const val OnPrimaryContainerDark: Long = 0xFF99F6E4
+    const val AccentContainerDark: Long = 0xFF123E66
+    // Header gradient stops (white text sits on every stop; AA-locked).
+    const val HeaderGradientStart: Long = 0xFF073F4A
+    const val HeaderGradientMid: Long = 0xFF0B5F66
+    const val HeaderGradientEnd: Long = 0xFF175C9E
+    const val HeaderGradientDarkStart: Long = 0xFF042F36
+    const val HeaderGradientDarkMid: Long = 0xFF073F4A
+    const val HeaderGradientDarkEnd: Long = 0xFF0B4F6C
+    const val OnPrimary: Long = 0xFFFFFFFF
+    const val Outline: Long = 0xFF6E8B8E
+    const val OutlineDark: Long = 0xFF7FA3A8
+    const val OnAccentContainerDark: Long = 0xFFBAE6FD
+    const val SuccessContainerDark: Long = 0xFF0B3D28
+    const val OnSuccessContainerDark: Long = 0xFF86EFAC
+    const val WarningContainerDark: Long = 0xFF4A2E05
     const val OnWarningContainerDark: Long = 0xFFFCD34D
-    const val ErrorContainerDark: Long = 0xFF450A0A
+    const val ErrorContainerDark: Long = 0xFF4A1515
     const val OnErrorContainerDark: Long = 0xFFFCA5A5
-    const val InfoContainerDark: Long = 0xFF082F49
-    const val OnInfoContainerDark: Long = 0xFF7DD3FC
+    const val InfoContainerDark: Long = 0xFF12324F
+    const val OnInfoContainerDark: Long = 0xFFBAE6FD
 }
 
 /** Compose [Color] view of [BrandPalette] for screens and components. */
@@ -116,8 +130,16 @@ object Brand {
     val onInfoContainer = Color(BrandPalette.OnInfoContainer)
 
     /** Header / hero gradient, light theme. */
-    val headerGradient = listOf(primaryDark, primary, accent)
+    val headerGradient = listOf(
+        Color(BrandPalette.HeaderGradientStart),
+        Color(BrandPalette.HeaderGradientMid),
+        Color(BrandPalette.HeaderGradientEnd),
+    )
 
     /** Header / hero gradient, dark theme. */
-    val headerGradientDark = listOf(Color(0xFF1E1B4B), primaryDark, Color(0xFF155E75))
+    val headerGradientDark = listOf(
+        Color(BrandPalette.HeaderGradientDarkStart),
+        Color(BrandPalette.HeaderGradientDarkMid),
+        Color(BrandPalette.HeaderGradientDarkEnd),
+    )
 }

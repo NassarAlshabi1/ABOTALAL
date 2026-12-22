@@ -78,7 +78,7 @@ data class NetCraftColors(
     val chartLabel: Color,
 )
 
-/** Light palette — indigo/cyan identity, see [BrandPalette]. */
+/** Light palette — petrol-teal/blue identity, see [BrandPalette]. */
 val LightNetCraftColors = NetCraftColors(
     screenBg = Brand.background,
     cardBg = Brand.surface,
@@ -87,7 +87,7 @@ val LightNetCraftColors = NetCraftColors(
     divider = Brand.border,
     textPrimary = Brand.textPrimary,
     textSecondary = Brand.textSecondary,
-    textOnPrimary = Color(0xFFFFFFFF),
+    textOnPrimary = Color(BrandPalette.OnPrimary),
     textMuted = Brand.textMuted,
     primary = Brand.primary,
     primarySolid = Brand.primary,
@@ -114,7 +114,7 @@ val LightNetCraftColors = NetCraftColors(
     info = Brand.info,
     warningBanner = Brand.warningContainer,
     warningBannerBorder = null,
-    warningChipBg = Color(0xFFFDE68A),
+    warningChipBg = Brand.warningContainer,
     warningChipIcon = Brand.onWarningContainer,
     surfaceSubtle = Brand.surfaceSubtle,
     iconChipAlpha = 0.15f,
@@ -126,7 +126,7 @@ val LightNetCraftColors = NetCraftColors(
     chartLabel = Brand.textMuted,
 )
 
-/** Dark palette — indigo/cyan identity, see [BrandPalette]. */
+/** Dark palette — petrol-teal/blue identity, see [BrandPalette]. */
 val DarkNetCraftColors = NetCraftColors(
     screenBg = Color(BrandPalette.BackgroundDark),
     cardBg = Color(BrandPalette.SurfaceDark),
@@ -135,7 +135,7 @@ val DarkNetCraftColors = NetCraftColors(
     divider = Color(BrandPalette.BorderDark),
     textPrimary = Color(BrandPalette.TextPrimaryDark),
     textSecondary = Color(BrandPalette.TextSecondaryDark),
-    textOnPrimary = Color(0xFFFFFFFF),
+    textOnPrimary = Color(BrandPalette.OnPrimary),
     textMuted = Color(BrandPalette.TextMutedDark),
     primary = Color(BrandPalette.PrimaryDarkTheme),
     primarySolid = Brand.primary,

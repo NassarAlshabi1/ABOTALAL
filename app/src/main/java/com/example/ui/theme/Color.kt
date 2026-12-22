@@ -2,7 +2,7 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// NetCraft identity (2026 restructure): deep indigo + dark cyan.
+// NetCraft identity (2026 refresh): deep petrol teal + clear blue.
 // Values mirror BrandPalette; screens should prefer Brand / NetCraftColors
 // tokens over these legacy names, kept for source compatibility.
 val PrimaryLight = Color(BrandPalette.Primary)
@@ -12,8 +12,8 @@ val SecondaryLight = Color(BrandPalette.Accent)
 val TertiaryLight = Color(BrandPalette.Success)
 val BackgroundLight = Color(BrandPalette.Background)
 val SurfaceLight = Color(BrandPalette.Surface)
-val OnPrimaryLight = Color(0xFFFFFFFF)
-val OnSecondaryLight = Color(0xFFFFFFFF)
+val OnPrimaryLight = Color(BrandPalette.OnPrimary)
+val OnSecondaryLight = Color(BrandPalette.OnPrimary)
 val OnBackgroundLight = Color(BrandPalette.TextPrimary)
 val OnSurfaceLight = Color(BrandPalette.TextPrimary)
 
@@ -36,16 +36,17 @@ val StatCardGradientStart = Color(BrandPalette.Primary)
 val StatCardGradientEnd = Color(BrandPalette.Accent)
 val BannerGold = Color(BrandPalette.Warning)
 
-// Pastel service tints, harmonised with the indigo/cyan identity.
-// These are decorative icon-chip backgrounds only, never text colors.
-val PastelUserManager = Color(0xFFE0E7FF)
-val PastelHotspot = Color(0xFFDCFCE7)
-val PastelExpenses = Color(0xFFFEE2E2)
-val PastelCardDesign = Color(0xFFF3E8FF)
-val PastelActiveHotspot = Color(0xFFFEF3C7)
-val PastelFinancial = Color(0xFFFEF9C3)
-val PastelProfile = Color(0xFFE0F2FE)
-val PastelBackup = Color(0xFFF1F5F9)
-val PastelHistory = Color(0xFFCFFAFE)
-val PastelHelp = Color(0xFFECFCCB)
-val PastelAbout = Color(0xFFE8EBF3)
+// Legacy service-tint names kept for source compatibility. They now alias
+// the semantic containers, so any consumer follows light/dark branding
+// instead of a fixed pastel. Prefer NetCraftColors in new code.
+val PastelUserManager = Color(BrandPalette.PrimaryContainer)
+val PastelHotspot = Color(BrandPalette.SuccessContainer)
+val PastelExpenses = Color(BrandPalette.ErrorContainer)
+val PastelCardDesign = Color(BrandPalette.AccentContainer)
+val PastelActiveHotspot = Color(BrandPalette.WarningContainer)
+val PastelFinancial = Color(BrandPalette.WarningContainer)
+val PastelProfile = Color(BrandPalette.InfoContainer)
+val PastelBackup = Color(BrandPalette.SurfaceSubtle)
+val PastelHistory = Color(BrandPalette.AccentContainer)
+val PastelHelp = Color(BrandPalette.SuccessContainer)
+val PastelAbout = Color(BrandPalette.SurfaceMuted)
