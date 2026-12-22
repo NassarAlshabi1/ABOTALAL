@@ -1,0 +1,55 @@
+name: Build MKCards APK
+
+# بناء APK لتطبيق MKCards المُعاد بناؤه (kotlin_app) — debug مع مسجّل الأعطال
+# يعمل يدوياً (workflow_dispatch) أو عند تغيير ملفات kotlin_app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "**" ]
+    paths:
+      - "kotlin_app/**"
+      - ".github/workflows/build-mkcards.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x kotlin_app/gradlew
+
+      - name: Build Debug APK (kotlin_app)
+        working-directory: kotlin_app
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Upload MKCards APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mkcards-debug-apk
+          path: kotlin_app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Publish MKCards APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="mkcards-${GITHUB_SHA:0:8}"
+          gh release create "$tag" \
+            kotlin_app/app/build/outputs/apk/debug/*.apk \
+            --title "MKCards $tag" \
+            --notes "MKCards Kotlin recreation debug APK (with crash reporter: last_crash.txt + startup crash dialog) built from ${{ github.sha }}" \
+            --prerelease || echo "release exists"
