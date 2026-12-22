@@ -733,7 +733,7 @@ class BatchCredentialChangeTest {
             )
             val prints = server.commandsMatching("/tool/user-manager/user/print")
             assertTrue(prints.any { words ->
-                words.any { it.startsWith("=.proplist=") && it.contains("username") }
+                words.any { it.startsWith(".proplist=") && it.contains("username") }
             })
         } finally {
             server.shutdown()

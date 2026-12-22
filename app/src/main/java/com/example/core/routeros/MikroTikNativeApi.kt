@@ -397,8 +397,11 @@ class MikroTikNativeApi(
         val words = mutableListOf(command)
         for (p in params) {
             words.add(when {
-                // Pre-formed attribute (=key=value) and query (?key=value) words pass through
-                p.startsWith("=") || p.startsWith("?") -> p
+                // Pre-formed attribute (=key=value), query (?key=value) and
+                // API-attribute (.proplist=…/.tag=…) words pass through as-is:
+                // prefixing "." words with "=" would send an unknown
+                // attribute named ".proplist" instead of the API attribute.
+                p.startsWith("=") || p.startsWith("?") || p.startsWith(".") -> p
                 else -> "=$p"
             })
         }
