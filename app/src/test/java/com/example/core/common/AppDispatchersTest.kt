@@ -1,7 +1,5 @@
-package com.example
+package com.example.core.common
 
-import com.example.core.common.AppDispatchers
-import com.example.core.common.DispatcherProvider
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Unconfined
