@@ -82,9 +82,15 @@ class UserManagerBatchCountTest {
 
     @Test
     fun `batch prints only its own cards not every card of the profile`() {
-        val routerUsers = cards(50) // 50 older cards on the same profile
+        // 50 older cards on the same profile, plus this batch's own card
+        // present in the live list (resolveCards reconciles against live
+        // state: a frozen card absent from a non-empty live list was
+        // renamed/deleted and must not print).
+        val routerUsers = cards(50) + UserManagerUser(username = "new", password = "pw-new", profile = "p1")
         val batch = GeneratedBatchRecord("B", "", "p1", 1, 0, "", cards = listOf(UserManagerUser(username = "new", profile = "p1")))
         assertEquals(listOf("new"), batch.resolveCards(routerUsers).map { it.username })
+        // Absent from the live list: excluded, never printed stale.
+        assertTrue(batch.resolveCards(cards(50)).isEmpty())
 
         val legacy = GeneratedBatchRecord("L", "", "p1", 2, 0, "c")
         assertEquals(2, legacy.resolveCards(routerUsers).size)
