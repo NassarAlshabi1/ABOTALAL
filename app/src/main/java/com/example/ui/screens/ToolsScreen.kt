@@ -411,7 +411,7 @@ fun ToolsScreen(
                                                     }
                                                 }
                                                 Text(
-                                                    text = "إعداد بوت التيليجرام ورسالة تجريبية؛ التنبيهات التلقائية غير مفعّلة بعد",
+                                                    text = "إعداد بوت التيليجرام وتثبيت تنبيهات أحداث مجدولة على الراوتر بتأكيد",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
                                                     color = Color.Gray

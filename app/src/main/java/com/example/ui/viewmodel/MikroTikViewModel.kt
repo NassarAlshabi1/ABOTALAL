@@ -1196,8 +1196,12 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         repository.resetInterfaceCounters(interfaceName, onSuccess, onError)
     }
 
-    fun installTelegramScript(scriptName: String, scriptSource: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repository.installTelegramScript(scriptName, scriptSource, onSuccess, onError)
+    fun installTelegramPlan(
+        plan: com.example.data.telegram.TelegramBotLogic.InstallPlan,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        repository.installTelegramPlan(plan, onSuccess, onError)
     }
 
     fun executePing(target: String, count: Int = 4, onResult: (String) -> Unit) {

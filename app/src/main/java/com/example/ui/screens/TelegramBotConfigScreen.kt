@@ -187,7 +187,7 @@ fun TelegramBotConfigScreen(
                                         }
                                     }
                                     Text(
-                                        text = "تنبيهات فورية للمبيعات وحالة السيرفر وتحكم مباشر",
+                                        text = "تنبيهات أحداث مجدولة من الراوتر نفسه بعد تأكيد التثبيت",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
                                         color = Color.White.copy(alpha = 0.85f)
@@ -569,21 +569,21 @@ fun TelegramBotConfigScreen(
         )
     }
 
-    // Dialog: Script Preview & Direct Install to Router
+    // Dialog: install confirmation. Nothing is written to the router
+    // until the user confirms the exact plan (scripts, schedulers,
+    // removals, policy) shown here.
     if (showScriptPreviewDialog) {
-        // Validate before generating: invalid token/Chat ID/name is shown as
-        // an error and no script is produced (never inject raw input into
-        // RouterOS source, and never crash composition on bad input).
         val scriptInputError = TelegramBotLogic.scriptInputError(botToken, chatId, botName)
-        val scriptSource = if (scriptInputError == null) {
-            TelegramHelper.generateRouterOsScript(botToken, chatId, botName)
-        } else ""
-        // Preview never shows the real token (script holds the trimmed token).
-        val maskedScript = TelegramBotLogic.maskSecretIn(scriptSource, botToken.trim())
+        val plan = if (scriptInputError == null) {
+            TelegramHelper.generateInstallPlan(botToken, chatId, botName, notifSettings)
+        } else null
+        val maskedScript = plan?.let {
+            TelegramBotLogic.maskSecretIn(it.combinedSource(), botToken.trim())
+        } ?: ""
         AlertDialog(
-            onDismissRequest = { showScriptPreviewDialog = false },
+            onDismissRequest = { if (!isInstallingScript) showScriptPreviewDialog = false },
             title = {
-                Text("تثبيت السكربت على راوتر المايكروتك", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                Text("تأكيد تثبيت إشعارات Telegram على الراوتر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(
@@ -591,31 +591,40 @@ fun TelegramBotConfigScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "يقوم هذا الإجراء بإنشاء سكربت رسمي داخل نظام RouterOS باسم (telegram_notify) لإرسال التنبيهات من الراوتر مباشرة إلى التيليجرام حتى لو كان تطبيق الهاتف مغلقاً!",
+                        text = "سيكتب التطبيق ما يلي على الراوتر المتصل حالياً، ثم يعيد قراءته للتحقق. لن يُكتب شيء قبل ضغطك زر التأكيد:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
                         color = Color.DarkGray
                     )
-                    if (scriptInputError != null) {
+                    if (scriptInputError != null || plan == null) {
                         Text(
-                            text = scriptInputError,
+                            text = scriptInputError ?: "تعذر توليد خطة التثبيت",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
                             color = Brand.error
                         )
                     } else {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF1E293B),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 160.dp)
-                        ) {
+                        plan.describe().forEach { line ->
+                            Text(line, fontFamily = CairoFontFamily, fontSize = 12.sp)
+                        }
+                        if (plan.scripts.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF1E293B),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 160.dp)
+                            ) {
+                                Text(
+                                    text = maskedScript,
+                                    color = Color(0xFF38BDF8),
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(8.dp)
+                                )
+                            }
                             Text(
-                                text = maskedScript,
-                                color = Color(0xFF38BDF8),
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(8.dp)
+                                "المعاينة مقنّعة التوكن. تغيير مفاتيح الأحداث لاحقاً لا يسري على الراوتر إلا بعد إعادة التثبيت من هنا.",
+                                fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.DarkGray
                             )
                         }
                     }
@@ -624,37 +633,45 @@ fun TelegramBotConfigScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        val confirmedPlan = plan ?: return@Button
                         isInstallingScript = true
-                        viewModel.installTelegramScript(
-                            scriptName = "telegram_notify",
-                            scriptSource = scriptSource,
+                        viewModel.installTelegramPlan(
+                            plan = confirmedPlan,
                             onSuccess = {
                                 isInstallingScript = false
                                 showScriptPreviewDialog = false
-                                AppFeedback.success("✅ تم تثبيت السكربت على الراوتر بنجاح!", long = true)
+                                AppFeedback.success("✅ ثُبّتت إشعارات Telegram على الراوتر وتُحقق منها بإعادة القراءة", long = true)
                             },
                             onError = { err ->
                                 isInstallingScript = false
-                                AppFeedback.error("فشل التثبيت: $err")
+                                AppFeedback.error(err, long = true)
                             }
                         )
                     },
-                    enabled = scriptInputError == null && !isInstallingScript,
+                    enabled = plan != null && !isInstallingScript,
                     colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                 ) {
                     if (isInstallingScript) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Text("تثبيت على الراوتر الآن 🚀", fontFamily = CairoFontFamily)
+                        Text("تأكيد الكتابة على الراوتر", fontFamily = CairoFontFamily)
                     }
                 }
             },
             dismissButton = {
-                OutlinedButton(
-                    onClick = { showCopyScriptConfirm = true },
-                    enabled = scriptInputError == null
-                ) {
-                    Text("نسخ الكود", fontFamily = CairoFontFamily)
+                Row {
+                    OutlinedButton(
+                        onClick = { showCopyScriptConfirm = true },
+                        enabled = plan != null && plan.scripts.isNotEmpty() && !isInstallingScript
+                    ) {
+                        Text("نسخ الكود", fontFamily = CairoFontFamily)
+                    }
+                    TextButton(
+                        onClick = { showScriptPreviewDialog = false },
+                        enabled = !isInstallingScript
+                    ) {
+                        Text("إلغاء", fontFamily = CairoFontFamily)
+                    }
                 }
             }
         )
@@ -666,9 +683,9 @@ fun TelegramBotConfigScreen(
             title = { Text("⚠️ النسخ يحتوي توكن البوت", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "السكربت المنسوخ يحتوي توكن بوت Telegram بنصه الصريح. أي تطبيق يقرأ الحافظة " +
-                    "يمكنه التقاط التوكن والتحكم بالبوت. انسخه فقط إذا كنت ستضعه فوراً في مكان آمن، " +
-                    "وامسح الحافظة بعدها.",
+                    "السكربتات المنسوخة تحتوي توكن بوت Telegram بنصه الصريح. أي تطبيق يقرأ الحافظة " +
+                    "يمكنه التقاط التوكن والتحكم بالبوت. انسخها فقط إذا كنت ستضعها فوراً في مكان آمن، " +
+                    "وامسح الحافظة بعدها. النسخ وحده لا يثبّت أي مجدول على الراوتر.",
                     fontFamily = CairoFontFamily, fontSize = 13.sp
                 )
             },
@@ -677,9 +694,12 @@ fun TelegramBotConfigScreen(
                     onClick = {
                         showCopyScriptConfirm = false
                         clipboardManager.setText(
-                            AnnotatedString(TelegramHelper.generateRouterOsScript(botToken, chatId, botName))
+                            AnnotatedString(
+                                TelegramHelper.generateInstallPlan(botToken, chatId, botName, notifSettings)
+                                    .combinedSource()
+                            )
                         )
-                        AppFeedback.success("تم نسخ كود السكربت للحافظة — امسحها بعد الاستخدام")
+                        AppFeedback.success("تم نسخ كود السكربتات للحافظة — امسحها بعد الاستخدام")
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
                 ) { Text("أفهم الخطر، انسخ", fontFamily = CairoFontFamily) }
@@ -932,7 +952,7 @@ private fun BotConnectionTab(
                     ) {
                         Icon(Icons.Filled.Bolt, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("تثبيت السكربت على المايكروتك مباشرة 🚀", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                        Text("مراجعة وتثبيت الإشعارات على المايكروتك", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -953,37 +973,29 @@ private fun BotAlertsCustomizationTab(
     ) {
         item {
             Text(
-                text = "⚠️ تنبيهات الأحداث التالية غير مفعّلة بعد في هذا الإصدار؛ تفعيل المفاتيح لا يرسل أي إشعار حالياً. السكربت المثبّت على الراوتر يرسل إشعار بدء فقط.",
+                text = "المفاتيح التالية تُترجم عند التثبيت إلى سكربتات ومجدولات RouterOS بصلاحية read,test وفواصل محافظة. تغيير مفتاح هنا يحفظ التفضيل فقط؛ لا يسري على الراوتر إلا بعد «تثبيت السكربت» من تبويب الربط وتأكيد الكتابة.",
                 fontFamily = CairoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 color = Brand.warning
             )
         }
-        item {
-            Text(
-                text = "الأحداث المخطط لها مستقبلاً:",
-                fontFamily = CairoFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                color = Color.DarkGray
-            )
-        }
 
         item {
             AlertToggleCard(
                 title = "تنبيه بيع وتفعيل كرت جديد",
-                subtitle = "يرسل إشعاراً فورياً باسم الكرت وسعره والفئة والوقت",
+                subtitle = TelegramBotLogic.CARD_SOLD_UNSUPPORTED_REASON,
                 icon = Icons.Filled.ConfirmationNumber,
-                checked = settings.notifyNewCardSold,
-                onCheckedChange = { onSettingsChange(settings.copy(notifyNewCardSold = it)) }
+                checked = false,
+                enabled = false,
+                onCheckedChange = {}
             )
         }
 
         item {
             AlertToggleCard(
                 title = "تنبيه إعادة تشغيل السيرفر أو انقطاع التيار",
-                subtitle = "تنبيهك فور إعادة إقلاع الراوتر وعودته للعمل",
+                subtitle = "رسالة عند كل إقلاع بعد عودة المسار الافتراضي (مهلة قصوى دقيقتين + إعادة محاولة محدودة)",
                 icon = Icons.Filled.PowerSettingsNew,
                 checked = settings.notifyServerReboot,
                 onCheckedChange = { onSettingsChange(settings.copy(notifyServerReboot = it)) }
@@ -993,7 +1005,7 @@ private fun BotAlertsCustomizationTab(
         item {
             AlertToggleCard(
                 title = "تنبيه ارتفاع استهلاك المعالج CPU > 90%",
-                subtitle = "حماية الراوتر والتنبيه عند وجود ضغط غير طبيعي",
+                subtitle = "فحص كل 10 دقائق على الراوتر، وتنبيه واحد كحد أقصى كل ساعة",
                 icon = Icons.Filled.Speed,
                 checked = settings.notifyHighCpu,
                 onCheckedChange = { onSettingsChange(settings.copy(notifyHighCpu = it)) }
@@ -1002,8 +1014,8 @@ private fun BotAlertsCustomizationTab(
 
         item {
             AlertToggleCard(
-                title = "تنبيه تسجيل دخول مستخدم نشط",
-                subtitle = "إشعار عند اتصال عميل جديد بالهوتسبوت أو البروباند",
+                title = "تنبيه زيادة مستخدمي Hotspot النشطين",
+                subtitle = "فحص العدد كل 5 دقائق ورسالة واحدة عند الزيادة؛ لا يشمل PPPoE ولا يرسل أسماء المستخدمين",
                 icon = Icons.Filled.PersonAdd,
                 checked = settings.notifyNewActiveUser,
                 onCheckedChange = { onSettingsChange(settings.copy(notifyNewActiveUser = it)) }
@@ -1012,8 +1024,8 @@ private fun BotAlertsCustomizationTab(
 
         item {
             AlertToggleCard(
-                title = "تقرير الملخص اليومي للمبيعات والأرباح",
-                subtitle = "ملخص في نهاية كل يوم بعدد الكروت المباعة وإجمالي الإيراد",
+                title = "ملخص يومي لحالة الراوتر",
+                subtitle = "الساعة 23:55 بتوقيت الراوتر: مدة التشغيل والمعالج والذاكرة الحرة وعدد نشطي Hotspot — ليس تقرير مبيعات",
                 icon = Icons.Filled.Summarize,
                 checked = settings.notifyDailySummary,
                 onCheckedChange = { onSettingsChange(settings.copy(notifyDailySummary = it)) }
@@ -1028,6 +1040,7 @@ private fun AlertToggleCard(
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Card(
@@ -1048,19 +1061,16 @@ private fun AlertToggleCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                // These alerts are not implemented yet: render honestly as
-                // disabled (gray) regardless of the saved preference value,
-                // never in the enabled blue.
                 Surface(
                     shape = CircleShape,
-                    color = Brand.surfaceSubtle,
+                    color = if (enabled && checked) Color(0xFF0088CC).copy(alpha = 0.12f) else Brand.surfaceSubtle,
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = Color.Gray,
+                            tint = if (enabled && checked) Color(0xFF0088CC) else Color.Gray,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -1072,7 +1082,7 @@ private fun AlertToggleCard(
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = Color.Gray
+                        color = if (enabled) Color.DarkGray else Color.Gray
                     )
                     Text(
                         text = subtitle,
@@ -1080,20 +1090,22 @@ private fun AlertToggleCard(
                         fontSize = 11.sp,
                         color = Color.Gray
                     )
-                    Text(
-                        text = "غير مفعّل بعد في هذا الإصدار",
-                        fontFamily = CairoFontFamily,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Brand.warning
-                    )
+                    if (!enabled) {
+                        Text(
+                            text = "غير مفعّل صراحة في هذا الإصدار",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Brand.warning
+                        )
+                    }
                 }
             }
 
             Switch(
-                checked = false,
-                onCheckedChange = null,
-                enabled = false,
+                checked = enabled && checked,
+                onCheckedChange = if (enabled) onCheckedChange else null,
+                enabled = enabled,
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF0088CC))
             )
         }

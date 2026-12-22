@@ -224,8 +224,13 @@ object TelegramHelper {
      * callers that render UI should check
      * [TelegramBotLogic.scriptInputError] first and show it instead.
      */
-    fun generateRouterOsScript(token: String, chatId: String, botName: String): String =
-        TelegramBotLogic.generateRouterOsScript(token, chatId, botName)
+    fun generateInstallPlan(
+        token: String,
+        chatId: String,
+        botName: String,
+        settings: TelegramNotificationSettings,
+    ): TelegramBotLogic.InstallPlan =
+        TelegramBotLogic.generateInstallPlan(token, chatId, botName, settings)
 
     /**
      * Open bot in Telegram app via intent

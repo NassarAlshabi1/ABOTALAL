@@ -7256,15 +7256,38 @@ class MikroTikRepository(
         }
     }
 
-    fun installTelegramScript(scriptName: String, scriptSource: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        if (!scriptName.matches(Regex("[A-Za-z0-9_-]{1,64}")) || scriptSource.isBlank()) {
+    /**
+     * Installs a Telegram notification plan: one script + one scheduler
+     * per enabled event, narrow policy "read,test" on both (a scheduler
+     * may not run a script whose policy exceeds its own), removal of the
+     * known NetCraft entries for disabled events, then a verification
+     * re-read. Only the plan's known names are ever created/removed.
+     * A mid-plan failure reports the step and that earlier steps may
+     * already be applied — never a blanket success.
+     */
+    fun installTelegramPlan(
+        plan: com.example.data.telegram.TelegramBotLogic.InstallPlan,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val namePattern = Regex("[A-Za-z0-9_-]{1,64}")
+        val knownScripts = com.example.data.telegram.TelegramBotLogic.TelegramEvent.entries.map { it.scriptName }.toSet()
+        val knownSchedulers = com.example.data.telegram.TelegramBotLogic.TelegramEvent.entries.map { it.schedulerName }.toSet()
+        val valid = plan.scripts.all { it.name in knownScripts && it.source.isNotBlank() } &&
+            plan.schedulers.all {
+                it.name in knownSchedulers && it.onEvent in knownScripts &&
+                    it.startTime.matches(Regex("startup|\\d{2}:\\d{2}:\\d{2}")) &&
+                    it.interval.matches(Regex("\\d+[smhd]"))
+            } &&
+            plan.removeScriptNames.all { it in knownScripts } &&
+            plan.removeSchedulerNames.all { it in knownSchedulers } &&
+            plan.scripts.all { namePattern.matches(it.name) }
+        if (!valid) {
             repositoryScope.launch(Dispatchers.Main) {
-                onError("اسم سكربت Telegram أو مصدره غير صالح؛ لم يُثبّت شيء على الراوتر")
+                onError("خطة إشعارات Telegram غير صالحة؛ لم يُكتب شيء على الراوتر")
             }
             return
         }
-        // Capture the session at acceptance time: a queued operation must
-        // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
             repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
@@ -7274,39 +7297,130 @@ class MikroTikRepository(
         val capturedConnection = _currentConnection.value
         launchSessionBound(generation) {
             val api: MikroTikNativeApi? = capturedApi
-            if (api != null) {
-                try {
-                    // Least-privilege policy: the notification script only
-                    // sends one /tool fetch. No write (config changes), no
-                    // policy (privilege changes), no reboot/file/password.
-                    // Applied on update too, so an older broad policy is
-                    // narrowed when the script is replaced.
-                    val scriptPolicy = "read,test"
-                    val existing = api.executeStrict("/system/script/print")
-                        .find { it["name"] == scriptName }
+            if (api == null) {
+                deliverIfCurrent(generation) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
+                return@launchSessionBound
+            }
+            var step = "قراءة السكربتات والمجدولات الحالية"
+            try {
+                val policy = com.example.data.telegram.TelegramBotLogic.SCRIPT_POLICY
+                fun scriptRows() = api.executeStrict(
+                    "/system/script/print", ".proplist=.id,name,policy,disabled"
+                )
+                fun schedulerRows() = api.executeStrict(
+                    "/system/scheduler/print",
+                    ".proplist=.id,name,start-time,interval,on-event,policy,disabled"
+                )
+                // 1) Remove schedulers of disabled events first so they
+                //    cannot fire a script that is about to disappear.
+                step = "إزالة مجدولات الأحداث المعطّلة"
+                val schedulersBefore = schedulerRows()
+                for (name in plan.removeSchedulerNames) {
+                    schedulersBefore.find { it["name"] == name }?.get(".id")?.let { id ->
+                        api.executeStrict("/system/scheduler/remove", "=numbers=$id")
+                    }
+                }
+                // 2) Upsert scripts (policy narrowed on update too).
+                step = "كتابة سكربتات الأحداث"
+                val scriptsBefore = scriptRows()
+                for (script in plan.scripts) {
+                    val existing = scriptsBefore.find { it["name"] == script.name }
                     if (existing != null) {
-                        val scriptId = existing[".id"] ?: scriptName
                         api.executeStrict(
                             "/system/script/set",
-                            "=numbers=$scriptId",
-                            "=policy=$scriptPolicy",
-                            "=source=$scriptSource"
+                            "=numbers=${existing[".id"] ?: script.name}",
+                            "=policy=$policy",
+                            "=disabled=no",
+                            "=source=${script.source}"
                         )
                     } else {
                         api.executeStrict(
                             "/system/script/add",
-                            "=name=$scriptName",
-                            "=policy=$scriptPolicy",
-                            "=source=$scriptSource"
+                            "=name=${script.name}",
+                            "=policy=$policy",
+                            "=source=${script.source}"
                         )
                     }
-                    insertActivityLog("تيليجرام", "تثبيت سكربت إشعارات تيليجرام على الراوتر: $scriptName", capturedConnection?.host ?: "")
-                    deliverIfCurrent(generation) { onSuccess() }
-                } catch (e: Exception) {
-                    deliverIfCurrent(generation) { onError("تعذر حفظ السكربت على الراوتر: ${e.message}") }
                 }
-            } else {
-                deliverIfCurrent(generation) { onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر") }
+                // 3) Upsert schedulers.
+                step = "كتابة مجدولات الأحداث"
+                val schedulersNow = schedulerRows()
+                for (scheduler in plan.schedulers) {
+                    val existing = schedulersNow.find { it["name"] == scheduler.name }
+                    if (existing != null) {
+                        api.executeStrict(
+                            "/system/scheduler/set",
+                            "=numbers=${existing[".id"] ?: scheduler.name}",
+                            "=start-time=${scheduler.startTime}",
+                            "=interval=${scheduler.interval}",
+                            "=on-event=${scheduler.onEvent}",
+                            "=policy=$policy",
+                            "=disabled=no"
+                        )
+                    } else {
+                        api.executeStrict(
+                            "/system/scheduler/add",
+                            "=name=${scheduler.name}",
+                            "=start-time=${scheduler.startTime}",
+                            "=interval=${scheduler.interval}",
+                            "=on-event=${scheduler.onEvent}",
+                            "=policy=$policy"
+                        )
+                    }
+                }
+                // 4) Remove scripts of disabled events.
+                step = "إزالة سكربتات الأحداث المعطّلة"
+                val scriptsNow = scriptRows()
+                for (name in plan.removeScriptNames) {
+                    scriptsNow.find { it["name"] == name }?.get(".id")?.let { id ->
+                        api.executeStrict("/system/script/remove", "=numbers=$id")
+                    }
+                }
+                // 5) Verify by re-reading: every planned script/scheduler
+                //    present, enabled, narrow policy; removed names gone.
+                step = "التحقق بعد الكتابة"
+                val finalScripts = scriptRows()
+                val finalSchedulers = schedulerRows()
+                fun isDisabled(row: Map<String, String>) =
+                    row["disabled"]?.trim()?.lowercase() in setOf("true", "yes", "on", "1")
+                for (script in plan.scripts) {
+                    val row = finalScripts.find { it["name"] == script.name }
+                        ?: throw IOException("لم يظهر السكربت ${script.name} بعد الكتابة")
+                    if (isDisabled(row)) throw IOException("السكربت ${script.name} معطّل بعد الكتابة")
+                    val rowPolicy = row["policy"].orEmpty()
+                    if (rowPolicy.isNotBlank() && rowPolicy.split(",").map { it.trim() }.toSet() != setOf("read", "test")) {
+                        throw IOException("صلاحية السكربت ${script.name} ليست read,test كما طُلبت: $rowPolicy")
+                    }
+                }
+                for (scheduler in plan.schedulers) {
+                    val row = finalSchedulers.find { it["name"] == scheduler.name }
+                        ?: throw IOException("لم يظهر المجدول ${scheduler.name} بعد الكتابة")
+                    if (isDisabled(row)) throw IOException("المجدول ${scheduler.name} معطّل بعد الكتابة")
+                }
+                for (name in plan.removeSchedulerNames) {
+                    if (finalSchedulers.any { it["name"] == name }) {
+                        throw IOException("المجدول $name ما زال موجوداً بعد الإزالة")
+                    }
+                }
+                for (name in plan.removeScriptNames) {
+                    if (finalScripts.any { it["name"] == name }) {
+                        throw IOException("السكربت $name ما زال موجوداً بعد الإزالة")
+                    }
+                }
+                insertActivityLog(
+                    "تيليجرام",
+                    "تثبيت إشعارات تيليجرام على الراوتر: " +
+                        if (plan.events.isEmpty()) "إزالة كل الأحداث"
+                        else plan.events.joinToString("، ") { it.arabicLabel },
+                    capturedConnection?.host ?: ""
+                )
+                deliverIfCurrent(generation) { onSuccess() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) {
+                    onError("تعذر إكمال تثبيت إشعارات Telegram عند خطوة «$step»: ${e.message}. قد تكون خطوات سابقة طُبّقت؛ راجع System > Scripts/Scheduler على الراوتر ثم أعد التثبيت.")
+                }
             }
         }
     }
