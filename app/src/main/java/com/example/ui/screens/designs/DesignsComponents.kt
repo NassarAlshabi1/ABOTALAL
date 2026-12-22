@@ -1,4 +1,5 @@
 package com.example.ui.screens.designs
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 import androidx.compose.ui.focus.onFocusChanged
@@ -641,7 +642,7 @@ fun QuickPosButton(
         },
         shape = RoundedCornerShape(8.dp)
     ) {
-        Text(label, fontSize = 11.sp, maxLines = 1)
+        Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

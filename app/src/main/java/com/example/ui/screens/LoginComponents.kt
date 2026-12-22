@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 import androidx.compose.material.icons.automirrored.filled.Login
@@ -98,14 +99,14 @@ internal fun RowScope.AccessModeOption(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     fontSize = 11.sp,
                     color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -146,7 +147,7 @@ internal fun RowScope.LocalModeChip(
                 fontSize = 11.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }

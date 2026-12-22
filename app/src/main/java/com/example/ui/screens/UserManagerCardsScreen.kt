@@ -796,7 +796,7 @@ fun UserManagerCardsScreen(
                         ) {
                             Text(
                                 text = "الباقة: ${profileFilter ?: "الكل"}",
-                                fontFamily = CairoFontFamily, fontSize = 12.sp, maxLines = 1
+                                fontFamily = CairoFontFamily, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
                         DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
@@ -824,7 +824,7 @@ fun UserManagerCardsScreen(
                                     CardFilter.Sort.PROFILE_THEN_USERNAME -> "الفرز: الباقة ثم الاسم"
                                     CardFilter.Sort.EXPIRED_FIRST -> "الفرز: المنتهية أولاً"
                                 },
-                                fontFamily = CairoFontFamily, fontSize = 12.sp, maxLines = 1
+                                fontFamily = CairoFontFamily, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
                         DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {

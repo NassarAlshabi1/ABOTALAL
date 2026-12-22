@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -994,7 +995,7 @@ fun LoginScreen(
                                                             "إيقاف نفق L2TP" else "تشغيل نفق L2TP",
                                                         fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        maxLines = 1
+                                                        maxLines = 1, overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                                 OutlinedButton(
@@ -1212,7 +1213,7 @@ fun LoginScreen(
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Text(text = "معرف حسابي", fontSize = 12.sp, maxLines = 1)
+                                        Text(text = "معرف حسابي", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
 
                                     // اختبار الاتصال
@@ -1246,7 +1247,7 @@ fun LoginScreen(
                                         if (isTestingConnection) {
                                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                         } else {
-                                            Text(text = "اختبار الاتصال", fontSize = 12.sp, maxLines = 1)
+                                            Text(text = "اختبار الاتصال", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
 
@@ -1294,7 +1295,7 @@ fun LoginScreen(
                                                 color = MaterialTheme.colorScheme.onPrimary,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                maxLines = 1
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }

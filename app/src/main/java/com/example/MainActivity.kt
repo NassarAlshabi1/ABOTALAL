@@ -1,4 +1,5 @@
 package com.example
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -339,7 +340,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         Column {
                                             Text(
                                                 text = conn?.username?.takeIf { it.isNotBlank() } ?: "المدير",
-                                                maxLines = 1,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                                                 fontFamily = CairoFontFamily,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 fontSize = 15.sp,

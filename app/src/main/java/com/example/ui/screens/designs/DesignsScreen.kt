@@ -1,4 +1,5 @@
 package com.example.ui.screens.designs
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -386,7 +387,7 @@ fun DesignsScreen(
                                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
                                                 textAlign = TextAlign.Center
                                             ),
-                                            maxLines = 1
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
