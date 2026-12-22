@@ -332,7 +332,7 @@ fun UserManagerScreen(
                 id = 10,
                 title = "إضافة خدمة",
                 icon = Icons.Filled.AddCircleOutline,
-                gradientColors = listOf(colors.surfaceSubtle, colors.border),
+                gradientColors = listOf(colors.surfaceSubtle, colors.cardBorder),
                 iconTint = colors.textSecondary
             )
         )
@@ -509,7 +509,7 @@ fun UserManagerScreen(
                                 }
                             }
                         }
-                        HorizontalDivider(color = colors.border, thickness = 0.8.dp)
+                        HorizontalDivider(color = colors.cardBorder, thickness = 0.8.dp)
                     }
                 }
             },

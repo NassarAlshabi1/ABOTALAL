@@ -222,7 +222,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     val card = colors.cardBg
     val textColor = colors.textPrimary
     val subdued = colors.textMuted
-    val border = colors.border
+    val borderColor = colors.cardBorder
     val successColor = colors.success
     val errorColor = colors.error
     val warningColor = colors.warning
@@ -590,7 +590,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     isConnected = isConnected,
                     isDefaultProvider = isDefaultProvider,
                     card = card,
-                    border = border,
+                    borderColor = borderColor,
                     textColor = textColor,
                     subdued = subdued,
                     accent = accent,
@@ -729,7 +729,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 }
 
                                 if (suggestedFixes.isNotEmpty()) {
-                                    HorizontalDivider(color = border)
+                                    HorizontalDivider(color = borderColor)
                                     Text("إصلاحات مقترحة حسب إصدار الراوتر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = textColor)
                                     if (!allowFixes) {
                                         Text("الإصلاح التلقائي معطّل حاليًا. فعّله من «إعدادات المزود» ثم عد إلى هنا.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = warningColor)
@@ -1057,7 +1057,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 Text(it, fontFamily = CairoFontFamily, fontSize = 12.sp, color = if (it.startsWith("فشل") || it.startsWith("أدخل") || it.startsWith("تعذر")) errorColor else successColor)
                             }
 
-                            HorizontalDivider(color = border)
+                            HorizontalDivider(color = borderColor)
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
@@ -1334,7 +1334,7 @@ private fun ProviderSummaryCard(
     isConnected: Boolean,
     isDefaultProvider: Boolean,
     card: Color,
-    border: Color,
+    borderColor: Color,
     textColor: Color,
     subdued: Color,
     accent: Color,
@@ -1368,7 +1368,7 @@ private fun ProviderSummaryCard(
                 )
                 StatusPill(text = if (isConnected) "متصل" else "غير متصل", color = if (isConnected) successColor else warningColor)
             }
-            Spacer(Modifier.height(1.dp).fillMaxWidth().background(border))
+            Spacer(Modifier.height(1.dp).fillMaxWidth().background(borderColor))
         }
     }
 }

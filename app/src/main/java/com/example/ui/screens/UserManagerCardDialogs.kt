@@ -171,13 +171,13 @@ fun CardDetailsDialog(
                         }
                     }
 
-                    HorizontalDivider(color = colors.border)
+                    HorizontalDivider(color = colors.cardBorder)
 
                     // User Info Card
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = colors.surfaceSubtle,
-                        border = BorderStroke(1.dp, colors.border),
+                        border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -515,7 +515,7 @@ fun RenewCardDialog(
                         }
                     }
 
-                    HorizontalDivider(color = colors.border)
+                    HorizontalDivider(color = colors.cardBorder)
 
                     Text(
                         text = "اختر الباقة المطلوبة لتجديد الكرت بها:",

@@ -369,7 +369,7 @@ fun UserManagerProfilesDialog(
                                 Spacer(modifier = Modifier.height(Spacing.xs))
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = colors.border.copy(alpha = 0.6f),
+                                    color = colors.cardBorder.copy(alpha = 0.6f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -616,7 +616,7 @@ fun ProfileDetailCard(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(1.dp, colors.cardBorder),
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {

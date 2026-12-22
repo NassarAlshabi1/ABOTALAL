@@ -1371,7 +1371,7 @@ fun UserManagerCardsScreen(
                                             }
                                         }
 
-                                        HorizontalDivider(color = colors.border, thickness = 0.5.dp)
+                                        HorizontalDivider(color = colors.cardBorder, thickness = 0.5.dp)
                                     }
                                 }
                             }

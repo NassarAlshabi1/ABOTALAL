@@ -1450,7 +1450,7 @@ fun UserManagerBatchFullDialog(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
-            border = BorderStroke(1.dp, colors.border),
+            border = BorderStroke(1.dp, colors.cardBorder),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
             Column(
@@ -1618,7 +1618,7 @@ fun UserManagerBatchFullDialog(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(Radii.sm),
-                                            color = colors.border,
+                                            color = colors.cardBorder,
                                             modifier = Modifier
                                                 .size(48.dp)
                                                 .clip(RoundedCornerShape(Radii.sm))
@@ -1745,7 +1745,7 @@ fun UserManagerBatchFullDialog(
                                         )
                                     }
                                 }
-                                HorizontalDivider(color = colors.border, thickness = 1.dp)
+                                HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
                             }
                         }
                     },
@@ -1903,7 +1903,7 @@ fun UserManagerBatchFullDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
-                                    border = BorderStroke(1.dp, colors.border),
+                                    border = BorderStroke(1.dp, colors.cardBorder),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                 ) {
                                     Column(
@@ -2149,7 +2149,7 @@ fun UserManagerBatchFullDialog(
                                         Surface(
                                             shape = RoundedCornerShape(Radii.sm),
                                             color = colors.surfaceSubtle,
-                                            border = BorderStroke(1.dp, colors.border),
+                                            border = BorderStroke(1.dp, colors.cardBorder),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(48.dp)
@@ -2335,7 +2335,7 @@ fun UserManagerBatchFullDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
-                                    border = BorderStroke(1.dp, colors.border),
+                                    border = BorderStroke(1.dp, colors.cardBorder),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                 ) {
                                     Column(
@@ -3020,7 +3020,7 @@ fun UserManagerBatchFullDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
-                                    border = BorderStroke(1.dp, colors.border),
+                                    border = BorderStroke(1.dp, colors.cardBorder),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                 ) {
                                     Column(
@@ -3162,7 +3162,7 @@ fun UserManagerBatchFullDialog(
                                                         .fillMaxWidth()
                                                         .clip(RoundedCornerShape(Radii.sm))
                                                         .border(
-                                                            1.dp, colors.border,
+                                                            1.dp, colors.cardBorder,
                                                             RoundedCornerShape(Radii.sm)
                                                         )
                                                 )
@@ -3178,7 +3178,7 @@ fun UserManagerBatchFullDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
-                                    border = BorderStroke(1.dp, colors.border),
+                                    border = BorderStroke(1.dp, colors.cardBorder),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                                 ) {
                                     Column(
@@ -3268,7 +3268,7 @@ fun UserManagerBatchFullDialog(
                                                         if (isSelectedBatch) {
                                                             colors.primary
                                                         } else {
-                                                            colors.border
+                                                            colors.cardBorder
                                                         }
                                                     ),
                                                     modifier = Modifier
@@ -3709,7 +3709,7 @@ fun UserManagerBatchFullDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
-                                    border = BorderStroke(1.dp, colors.border)
+                                    border = BorderStroke(1.dp, colors.cardBorder)
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -3809,7 +3809,7 @@ fun UserManagerBatchFullDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = colors.cardBg, contentColor = colors.textPrimary),
-                                    border = BorderStroke(1.dp, colors.border)
+                                    border = BorderStroke(1.dp, colors.cardBorder)
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -3988,7 +3988,7 @@ fun UserManagerBatchFullDialog(
                                 shape = RoundedCornerShape(Radii.sm),
                                 border = BorderStroke(
                                     width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) colors.primary else colors.border
+                                    color = if (isSelected) colors.primary else colors.cardBorder
                                 ),
                                 colors = CardDefaults.cardColors(containerColor = if (isSelected) colors.cardBgAlt else colors.cardBg)
                             ) {
