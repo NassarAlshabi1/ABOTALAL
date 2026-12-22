@@ -1389,6 +1389,9 @@ private fun DoctorField(
     minLines: Int = 1,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    var secretVisible by androidx.compose.runtime.remember(label) {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -1397,12 +1400,21 @@ private fun DoctorField(
         modifier = Modifier.fillMaxWidth(),
         singleLine = minLines == 1,
         minLines = minLines,
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = if (secret && !secretVisible) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
             keyboardType = if (secret) androidx.compose.ui.text.input.KeyboardType.Password else androidx.compose.ui.text.input.KeyboardType.Text,
             autoCorrectEnabled = !secret
         ),
-        trailingIcon = trailing
+        trailingIcon = trailing ?: if (secret) {
+            {
+                IconButton(onClick = { secretVisible = !secretVisible }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = if (secretVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = if (secretVisible) "إخفاء السر" else "إظهار السر"
+                    )
+                }
+            }
+        } else null
     )
 }
 

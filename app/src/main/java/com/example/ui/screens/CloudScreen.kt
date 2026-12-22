@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MikroTikCloudBackup
@@ -40,6 +39,7 @@ import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.components.RefreshableListContainer
+import com.example.ui.components.SecretTextField
 import com.example.ui.theme.Brand
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -713,29 +713,9 @@ fun CloudScreen(
                         shape = RoundedCornerShape(10.dp)
                     )
 
-                    OutlinedTextField(
-                        value = backupPassword,
-                        onValueChange = { backupPassword = it },
-                        label = { Text("كلمة مرور تشفير النسخة (إلزامية)") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        singleLine = true,
-                        enabled = !isUploading,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    )
+                    SecretTextField(value = backupPassword, onValueChange = { backupPassword = it }, label = "كلمة مرور تشفير النسخة (إلزامية)", enabled = !isUploading, modifier = Modifier.fillMaxWidth())
 
-                    OutlinedTextField(
-                        value = backupPasswordConfirm,
-                        onValueChange = { backupPasswordConfirm = it },
-                        label = { Text("تأكيد كلمة مرور النسخة") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        singleLine = true,
-                        enabled = !isUploading,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    )
+                    SecretTextField(value = backupPasswordConfirm, onValueChange = { backupPasswordConfirm = it }, label = "تأكيد كلمة مرور النسخة", enabled = !isUploading, modifier = Modifier.fillMaxWidth())
 
                     Text(
                         text = backupPolicy.PASSWORD_WARNING,

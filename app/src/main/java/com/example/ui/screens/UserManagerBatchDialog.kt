@@ -58,13 +58,13 @@ import com.example.feature.print.CardPrintAndExportHelper
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.example.data.local.RouterConnection
 import com.example.domain.cards.CardCreationOptions
 import com.example.domain.cards.CardImport
 import com.example.domain.cards.CredentialStrength
 import com.example.domain.cards.SampleCardPreview
 import com.example.ui.components.LiveCardPreview
+import com.example.ui.components.SecretTextField
 import com.example.ui.viewmodel.DesignsViewModel
 import com.example.core.routeros.toAsciiDigits
 import com.example.ui.theme.netCraftColors
@@ -2476,23 +2476,7 @@ fun UserManagerBatchFullDialog(
                                             Column(
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
-                                                OutlinedTextField(
-                                                    value = fixedPasswordInput,
-                                                    onValueChange = { fixedPasswordInput = it },
-                                                    enabled = !controlsLocked,
-                                                    singleLine = true,
-                                                    label = {
-                                                        Text(
-                                                            "كلمة السر الثابتة لكل الكروت",
-                                                            fontFamily = CairoFontFamily
-                                                        )
-                                                    },
-                                                    visualTransformation =
-                                                        PasswordVisualTransformation(),
-                                                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    shape = RoundedCornerShape(10.dp)
-                                                )
+                                                SecretTextField(value = fixedPasswordInput, onValueChange = { fixedPasswordInput = it }, label = "كلمة السر الثابتة لكل الكروت", enabled = !controlsLocked, modifier = Modifier.fillMaxWidth())
                                                 Text(
                                                     "تنبيه: كلمة ثابتة واحدة ضعيفة صراحة " +
                                                         "(0 بت إضافية)؛ من يعرفها يستطيع " +
@@ -4402,17 +4386,7 @@ fun UserManagerBatchFullDialog(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
                     )
-                    OutlinedTextField(
-                        value = newRouterPasswordInput,
-                        onValueChange = { newRouterPasswordInput = it },
-                        enabled = !controlsLocked,
-                        singleLine = true,
-                        label = { Text("كلمة مرور الراوتر", fontFamily = CairoFontFamily) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    )
+                    SecretTextField(value = newRouterPasswordInput, onValueChange = { newRouterPasswordInput = it }, label = "كلمة مرور الراوتر", enabled = !controlsLocked, modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = newRouterUseSsl,

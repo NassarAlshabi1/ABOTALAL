@@ -57,6 +57,7 @@ import com.example.l2tp.L2tpVpnService
 import com.example.l2tp.parseL2tpEndpoint
 import com.example.ui.components.AppExitConfirmationDialog
 import com.example.ui.components.SegmentedIpField
+import com.example.ui.components.SecretTextField
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.core.security.CryptoManager
 import com.example.core.security.RouterOsTls
@@ -1940,13 +1941,7 @@ fun LoginScreen(
                         onValueChange = { newUser = it },
                         label = { Text("اسم المستخدم") }
                     )
-                    OutlinedTextField(
-                        value = newPass,
-                        onValueChange = { newPass = it },
-                        label = { Text("كلمة المرور") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
-                    )
+                    SecretTextField(value = newPass, onValueChange = { newPass = it }, label = "كلمة المرور", modifier = Modifier.fillMaxWidth())
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().clickable { applyNewUseSsl(!newUseSsl) }

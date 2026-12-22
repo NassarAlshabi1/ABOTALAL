@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.domain.cards.BatchCredentialChange
 import com.example.domain.cards.CardImport
@@ -34,6 +33,7 @@ import com.example.ui.components.CardSummaryItem
 import com.example.ui.components.CardSummaryStrip
 import com.example.ui.components.CardWarningBanner
 import com.example.ui.components.LiveCardPreview
+import com.example.ui.components.SecretTextField
 
 /**
  * Dialogs for the bulk card-management actions: file import preview,
@@ -200,15 +200,7 @@ fun BatchPasswordDialog(
                     }
                 }
                 if (mode == BatchCredentialChange.PasswordMode.FIXED) {
-                    OutlinedTextField(
-                        value = fixed,
-                        onValueChange = { fixed = it },
-                        label = { Text("كلمة المرور الموحدة") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    SecretTextField(value = fixed, onValueChange = { fixed = it }, label = "كلمة المرور الموحدة", modifier = Modifier.fillMaxWidth())
                 }
                 plan.errorAr?.let { CardWarningBanner(it) }
                 plan.weakWarningAr?.let { CardWarningBanner(it) }

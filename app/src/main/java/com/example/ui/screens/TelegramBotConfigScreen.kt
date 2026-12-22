@@ -39,6 +39,7 @@ import com.example.data.model.TelegramBotItem
 import com.example.data.model.TelegramNotificationSettings
 
 import com.example.ui.components.AppFeedback
+import com.example.ui.components.SecretTextField
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.data.telegram.TelegramBotLogic
@@ -447,15 +448,7 @@ fun TelegramBotConfigScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = newToken,
-                        onValueChange = { newToken = it },
-                        label = { Text("توكن البوت (Bot Token)") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    SecretTextField(value = newToken, onValueChange = { newToken = it }, label = "توكن البوت (Bot Token)", modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(
                         value = newChatId,
                         onValueChange = { newChatId = it },

@@ -5,6 +5,7 @@ package com.example.ui.screens
 import com.example.ui.components.AppFeedback
 import com.example.ui.components.ParallelBatchProgressBar
 import com.example.ui.components.ParallelSessionSelector
+import com.example.ui.components.SecretTextField
 import java.util.Locale
 import android.content.Context
 import android.graphics.Bitmap
@@ -63,7 +64,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.example.data.local.GeneratedBatchEntity
 import com.example.data.local.RouterConnection
 import com.example.data.local.RouterIdentity
@@ -2245,23 +2245,7 @@ fun VoucherPrinterScreen(
                             visible = passwordPattern ==
                                 CardCreationOptions.PasswordPattern.FIXED
                         ) {
-                            OutlinedTextField(
-                                value = fixedPasswordInput,
-                                onValueChange = { fixedPasswordInput = it },
-                                enabled = !controlsLocked,
-                                singleLine = true,
-                                label = { Text("كلمة السر الثابتة لكل الكروت") },
-                                supportingText = {
-                                    Text(
-                                        "0 بت إضافية من كلمة المرور؛ سيُطلب تأكيد " +
-                                            "صريح يسمّي الخطر قبل الإنشاء"
-                                    )
-                                },
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            SecretTextField(value = fixedPasswordInput, onValueChange = { fixedPasswordInput = it }, label = "كلمة السر الثابتة لكل الكروت", supportingText = "0 بت إضافية من كلمة المرور؛ سيُطلب تأكيد صريح يسمّي الخطر قبل الإنشاء", enabled = !controlsLocked, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                         }
                     }
 
@@ -3935,17 +3919,7 @@ fun VoucherPrinterScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     )
-                    OutlinedTextField(
-                        value = newRouterPasswordInput,
-                        onValueChange = { newRouterPasswordInput = it },
-                        enabled = !controlsLocked,
-                        singleLine = true,
-                        label = { Text("كلمة مرور الراوتر") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    )
+                    SecretTextField(value = newRouterPasswordInput, onValueChange = { newRouterPasswordInput = it }, label = "كلمة مرور الراوتر", enabled = !controlsLocked, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = newRouterUseSsl,
