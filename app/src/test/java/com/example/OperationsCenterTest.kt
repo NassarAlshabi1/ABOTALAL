@@ -388,13 +388,11 @@ class OperationsCenterTest {
             stepsDone = 9,
             stepsFailed = 0,
         )
-        val text = report.linesAr.joinToString("
-")
+        val text = report.linesAr.joinToString("\n")
         assertTrue(text.contains("9 من 9"))
         assertTrue(text.contains("12"))
         assertTrue(text.contains("um-2026.backup"))
         val hostile = MaintenanceReport(backupName = "x; rm -rf /", stepsDone = 1)
-        assertFalse(hostile.linesAr.joinToString("
-").contains("rm -rf"))
+        assertFalse(hostile.linesAr.joinToString("\n").contains("rm -rf"))
     }
 }
