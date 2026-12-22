@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.ui.theme.netCraftColors
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
@@ -162,9 +164,9 @@ internal fun L2tpStatusCard(status: L2tpStatus) {
         L2tpPhase.IDLE -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     }
     val accent = when (status.phase) {
-        L2tpPhase.CONNECTED -> Color(0xFF15803D)
-        L2tpPhase.CONNECTING, L2tpPhase.DISCONNECTING -> Color(0xFF9A3412)
-        L2tpPhase.FAILED -> Color(0xFFB91C1C)
+        L2tpPhase.CONNECTED -> netCraftColors().success
+        L2tpPhase.CONNECTING, L2tpPhase.DISCONNECTING -> netCraftColors().onWarningContainer
+        L2tpPhase.FAILED -> netCraftColors().error
         L2tpPhase.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val border = when (status.phase) {

@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.ui.theme.netCraftColors
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -198,7 +200,7 @@ fun SplashScreen(
                                         )
                                         Text(
                                             text = "تحميل المحركات وقاعدة البيانات المحلية",
-                                            color = Color(0xFF94A3B8),
+                                            color = netCraftColors().textMuted,
                                             fontSize = 11.sp
                                         )
                                     }
@@ -218,7 +220,7 @@ fun SplashScreen(
                                         .fillMaxWidth()
                                         .height(4.dp)
                                         .clip(RoundedCornerShape(2.dp))
-                                        .background(Color(0xFF1E293B))
+                                        .background(netCraftColors().textPrimary)
                                 ) {
                                     Box(
                                         modifier = Modifier

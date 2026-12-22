@@ -211,7 +211,7 @@ fun ToolsScreen(
                                                 text = "مجموعة أدوات تحكم وتشخيص شبكات المايكروتك",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = Color(0xFFBAE6FD)
+                                                color = netCraftColors().onPrimaryContainer
                                             )
                                         }
                                     }
@@ -272,7 +272,7 @@ fun ToolsScreen(
                                     Icon(Icons.Filled.HealthAndSafety, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("AI Doctor", fontFamily = CairoFontFamily, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                        Text("فحص قراءة فقط وتشخيص RouterOS v6", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFFBAE6FD))
+                                        Text("فحص قراءة فقط وتشخيص RouterOS v6", fontFamily = CairoFontFamily, fontSize = 11.sp, color = netCraftColors().onPrimaryContainer)
                                     }
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "فتح", tint = Color.White)
                                 }
@@ -378,14 +378,14 @@ fun ToolsScreen(
                                         ) {
                                             Surface(
                                                 shape = CircleShape,
-                                                color = Color(0xFF0077B3).copy(alpha = 0.15f),
+                                                color = netCraftColors().accent.copy(alpha = 0.15f),
                                                 modifier = Modifier.size(44.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         Icons.AutoMirrored.Filled.Send,
                                                         contentDescription = null,
-                                                        tint = Color(0xFF0077B3),
+                                                        tint = netCraftColors().accent,
                                                         modifier = Modifier.size(24.dp)
                                                     )
                                                 }
@@ -401,7 +401,7 @@ fun ToolsScreen(
                                                         fontFamily = CairoFontFamily,
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 15.sp,
-                                                        color = Color(0xFF0077B3)
+                                                        color = netCraftColors().accent
                                                     )
                                                     Surface(
                                                         shape = RoundedCornerShape(Radii.xs),
@@ -411,7 +411,7 @@ fun ToolsScreen(
                                                             text = "VIP Bot",
                                                             fontSize = 11.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFF0077B3),
+                                                            color = netCraftColors().accent,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                         )
                                                     }
@@ -436,7 +436,7 @@ fun ToolsScreen(
                                             onClick = { activeSubView = ToolsActiveView.TelegramConfig },
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(Radii.sm),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077B3))
+                                            colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid)
                                         ) {
                                             Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -773,7 +773,7 @@ private fun ToolsGrid(
                                 fontFamily = CairoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = Color(0xFF1E293B),
+                                color = netCraftColors().textPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                         }

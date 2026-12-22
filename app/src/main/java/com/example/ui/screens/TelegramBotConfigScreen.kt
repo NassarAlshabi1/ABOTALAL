@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.ui.theme.netCraftColors
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -128,7 +130,7 @@ fun TelegramBotConfigScreen(
                                 Brush.horizontalGradient(
                                     listOf(
                                         Color(0xFF006699),
-                                        Color(0xFF0077B3),
+                                        netCraftColors().accent,
                                         Brand.primary
                                     )
                                 )
@@ -243,7 +245,7 @@ fun TelegramBotConfigScreen(
                 TabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = Color.White,
-                    contentColor = Color(0xFF0077B3),
+                    contentColor = netCraftColors().accent,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Tab(
@@ -608,7 +610,7 @@ fun TelegramBotConfigScreen(
                         if (plan.scripts.isNotEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFF1E293B),
+                                color = netCraftColors().textPrimary,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 160.dp)
@@ -787,7 +789,7 @@ private fun BotConnectionTab(
                                     Icon(
                                         imageVector = if (bot.isConnected) Icons.Filled.CheckCircle else Icons.Filled.SmartToy,
                                         contentDescription = null,
-                                        tint = if (bot.isConnected) Brand.success else Color(0xFF0077B3),
+                                        tint = if (bot.isConnected) Brand.success else netCraftColors().accent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -814,7 +816,7 @@ private fun BotConnectionTab(
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = Color(0xFF0077B3)
+                        color = netCraftColors().accent
                     )
 
                     OutlinedTextField(
@@ -848,7 +850,7 @@ private fun BotConnectionTab(
                                     if (isTestingConnection) {
                                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Icon(Icons.Filled.NetworkCheck, contentDescription = "فحص التوكن", tint = Color(0xFF0077B3))
+                                        Icon(Icons.Filled.NetworkCheck, contentDescription = "فحص التوكن", tint = netCraftColors().accent)
                                     }
                                 }
                             }
@@ -924,9 +926,9 @@ private fun BotConnectionTab(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(Radii.sm)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = Color(0xFF0077B3))
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = netCraftColors().accent)
                         Spacer(modifier = Modifier.width(Spacing.sm))
-                        Text("فتح المحادثة في تطبيق تيليجرام", fontFamily = CairoFontFamily, color = Color(0xFF0077B3), fontWeight = FontWeight.Bold)
+                        Text("فتح المحادثة في تطبيق تيليجرام", fontFamily = CairoFontFamily, color = netCraftColors().accent, fontWeight = FontWeight.Bold)
                     }
 
                     // Button: Test Send Message
@@ -934,7 +936,7 @@ private fun BotConnectionTab(
                         onClick = onSendTestMessage,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(Radii.sm),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077B3))
+                        colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid)
                     ) {
                         if (isSendingTestMsg) {
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -1065,14 +1067,14 @@ private fun AlertToggleCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (enabled && checked) Color(0xFF0077B3).copy(alpha = 0.12f) else Brand.surfaceSubtle,
+                    color = if (enabled && checked) netCraftColors().accent.copy(alpha = 0.12f) else Brand.surfaceSubtle,
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (enabled && checked) Color(0xFF0077B3) else Color.Gray,
+                            tint = if (enabled && checked) netCraftColors().accent else Color.Gray,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -1108,7 +1110,7 @@ private fun AlertToggleCard(
                 checked = enabled && checked,
                 onCheckedChange = if (enabled) onCheckedChange else null,
                 enabled = enabled,
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF0077B3))
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = netCraftColors().primarySolid)
             )
         }
     }
@@ -1177,7 +1179,7 @@ private fun BotCommandsTab(
                             text = cmd.first,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = Color(0xFF0077B3)
+                            color = netCraftColors().accent
                         )
                         Text(
                             text = cmd.second,

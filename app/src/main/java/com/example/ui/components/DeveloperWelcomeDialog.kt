@@ -1,4 +1,6 @@
 package com.example.ui.components
+
+import com.example.ui.theme.netCraftColors
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -146,7 +148,7 @@ fun DeveloperWelcomeDialog(
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Color(0xFFBAE6FD),
+                            color = netCraftColors().onPrimaryContainer,
                             textAlign = TextAlign.Center
                         )
 
@@ -178,7 +180,7 @@ fun DeveloperWelcomeDialog(
                     // Developer Card
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFF0FDF4),
+                        color = netCraftColors().successContainer,
                         border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -273,7 +275,7 @@ fun DeveloperWelcomeDialog(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color(0xFF1E293B),
+                                color = netCraftColors().textPrimary,
                                 lineHeight = 21.sp
                             )
                         }
@@ -294,7 +296,7 @@ fun DeveloperWelcomeDialog(
                             onCheckedChange = { dontShowAgain = it },
                             colors = CheckboxDefaults.colors(
                                 checkedColor = Brand.primary,
-                                uncheckedColor = Color(0xFF94A3B8)
+                                uncheckedColor = netCraftColors().textMuted
                             )
                         )
                         Text(

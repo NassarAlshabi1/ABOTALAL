@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.ui.theme.netCraftColors
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
 import androidx.compose.ui.semantics.semantics
@@ -128,7 +130,7 @@ fun SystemToolDetailScreen(
                             .fillMaxWidth()
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Brand.textPrimary, Color(0xFF1E293B), Brand.primary)
+                                    listOf(Brand.textPrimary, netCraftColors().textPrimary, Brand.primary)
                                 )
                             )
                             .statusBarsPadding()
@@ -173,7 +175,7 @@ fun SystemToolDetailScreen(
                                         text = toolSubtitle,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
-                                        color = Color(0xFF94A3B8)
+                                        color = netCraftColors().textMuted
                                     )
                                 }
                             }
@@ -656,7 +658,7 @@ private fun GenericItemCard(
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (item.isEnabled) Color(0xFF15803D) else Color(0xFFB91C1C),
+                            color = if (item.isEnabled) netCraftColors().success else netCraftColors().error,
                             modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp)
                         )
                     }

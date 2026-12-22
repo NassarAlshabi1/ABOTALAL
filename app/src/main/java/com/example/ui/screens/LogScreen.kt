@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.ui.theme.netCraftColors
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
@@ -301,7 +303,7 @@ fun LogScreen(
                                         text = "تتبع السجلات وتفاصيل العمليات",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
-                                        color = Color(0xFFBAE6FD)
+                                        color = netCraftColors().onPrimaryContainer
                                     )
                                 }
                             }

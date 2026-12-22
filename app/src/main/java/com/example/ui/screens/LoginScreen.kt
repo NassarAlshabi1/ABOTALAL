@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.ui.theme.netCraftColors
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
@@ -686,7 +688,7 @@ fun LoginScreen(
                                                             text = "بوابة الراوتر: $detectedGateway ⚡",
                                                             fontSize = 11.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFF15803D)
+                                                            color = netCraftColors().success
                                                         )
                                                     }
                                                 }
@@ -980,7 +982,7 @@ fun LoginScreen(
                                                     shape = RoundedCornerShape(12.dp),
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = if (l2tpStatus.isConnected || l2tpStatus.isBusy)
-                                                            Color(0xFFB91C1C) else MaterialTheme.colorScheme.primary,
+                                                            netCraftColors().error else MaterialTheme.colorScheme.primary,
                                                         contentColor = Color.White
                                                     )
                                                 ) {
@@ -1118,7 +1120,7 @@ fun LoginScreen(
                                                     Text(
                                                         text = "تنبيه: المنفذ 13196 على ath.vpnbersama.us هو WebFig (HTTP) وليس RouterOS API. استخدم 8728، أو 8729 مع SSL.",
                                                         fontSize = 11.sp,
-                                                        color = Color(0xFF9A3412),
+                                                        color = netCraftColors().onWarningContainer,
                                                         modifier = Modifier.padding(10.dp)
                                                     )
                                                 }
@@ -1128,7 +1130,7 @@ fun LoginScreen(
                                                 Text(
                                                     text = "شغّل نفق L2TP أولًا، ثم اضغط «اختبار الاتصال» أو «تسجيل الدخول». إذا تعذر الوصول إلى الراوتر، أدخل عنوانه داخل النفق يدويًا.",
                                                     fontSize = 11.sp,
-                                                    color = Color(0xFF9A3412),
+                                                    color = netCraftColors().onWarningContainer,
                                                     modifier = Modifier.padding(top = 6.dp, start = Spacing.xs)
                                                 )
                                             }
@@ -1138,7 +1140,7 @@ fun LoginScreen(
                                                     .fillMaxWidth()
                                                     .padding(top = Spacing.sm),
                                                 shape = RoundedCornerShape(Radii.sm),
-                                                color = Color(0xFFFFFBEB),
+                                                color = netCraftColors().warningContainer,
                                                 border = BorderStroke(1.dp, Color(0xFFFCD34D))
                                             ) {
                                                 Text(

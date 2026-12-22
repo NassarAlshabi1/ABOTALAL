@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.ui.theme.netCraftColors
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
@@ -146,7 +148,7 @@ fun PortsBandwidthScreen(
                                         text = "مراقبة مباشرة للحركة والبيانات والتحكم بكل منفذ",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
-                                        color = Color(0xFFBAE6FD)
+                                        color = netCraftColors().onPrimaryContainer
                                     )
                                 }
                             }
@@ -565,7 +567,7 @@ private fun PortCard(
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (iface.running) Color(0xFF15803D) else Color(0xFFB91C1C)
+                            color = if (iface.running) netCraftColors().success else netCraftColors().error
                         )
                     }
                 }

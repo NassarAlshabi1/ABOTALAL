@@ -1,4 +1,6 @@
 package com.example.ui.components
+
+import com.example.ui.theme.netCraftColors
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -133,7 +135,7 @@ fun AppExitConfirmationDialog(
                 Surface(
                     shape = RoundedCornerShape(Radii.md),
                     color = Color(0xFFF0F9FF),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, netCraftColors().onPrimaryContainer),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(

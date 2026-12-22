@@ -608,7 +608,7 @@ fun UserManagerCardsScreen(
                                         fontFamily = CairoFontFamily,
                                         fontSize = 14.sp,
                                         fontWeight = if (selectedScope == scopeOption) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (selectedScope == scopeOption) colors.primary else Color(0xFF1E293B)
+                                        color = if (selectedScope == scopeOption) colors.primary else netCraftColors().textPrimary
                                     )
                                     if (selectedScope == scopeOption) {
                                         Icon(

@@ -2859,7 +2859,7 @@ fun UserManagerBatchFullDialog(
                                 ) == true
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (weak) colors.cardBgAlt else Color(0xFFF0FDF4),
+                                    color = if (weak) colors.cardBgAlt else netCraftColors().successContainer,
                                     border = BorderStroke(
                                         1.dp,
                                         if (weak) Color(0xFFFDE68A) else Color(0xFFBBF7D0)
@@ -2908,7 +2908,7 @@ fun UserManagerBatchFullDialog(
                                             },
                                             fontFamily = CairoFontFamily,
                                             fontSize = 11.sp,
-                                            color = if (weak) colors.onWarningContainer else Color(0xFF15803D)
+                                            color = if (weak) colors.onWarningContainer else netCraftColors().success
                                         )
                                     }
                                 }

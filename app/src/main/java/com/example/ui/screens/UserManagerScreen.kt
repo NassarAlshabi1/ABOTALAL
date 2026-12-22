@@ -401,7 +401,7 @@ fun UserManagerScreen(
                                             modifier = Modifier
                                                 .size(7.dp)
                                                 .clip(CircleShape)
-                                                .background(if (isConnected) colors.success else Color(0xFF94A3B8))
+                                                .background(if (isConnected) colors.success else netCraftColors().textMuted)
                                         )
                                         Text(
                                             text = if (isConnected) "متصل" else "غير متصل",
