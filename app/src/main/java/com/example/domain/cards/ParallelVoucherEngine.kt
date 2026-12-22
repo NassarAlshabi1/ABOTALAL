@@ -1,8 +1,9 @@
 package com.example.domain.cards
 
+import com.example.core.common.AppDispatchers
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -204,7 +205,7 @@ data class ParallelBatchResult(
 }
 
 class ParallelVoucherEngine(
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val dispatcher: CoroutineDispatcher = AppDispatchers.io
 ) {
 
     /**

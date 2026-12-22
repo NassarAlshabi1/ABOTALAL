@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.core.common.AppDispatchers
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
 import androidx.compose.ui.semantics.semantics
@@ -74,7 +76,6 @@ import com.example.ui.components.SecretTextField
 import com.example.ui.viewmodel.DesignsViewModel
 import com.example.core.routeros.toAsciiDigits
 import com.example.ui.theme.netCraftColors
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -664,7 +665,7 @@ fun UserManagerBatchFullDialog(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         dialogScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val result = withContext(AppDispatchers.io) {
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)?.use {
                         CardImport.readLimited(it)
@@ -846,7 +847,7 @@ fun UserManagerBatchFullDialog(
               // main thread (it froze the dialog). Snapshot state writes
               // and AppFeedback's channel are thread-safe; router writes
               // go through the repository's own scope.
-              dialogScope.launch(Dispatchers.Default) {
+              dialogScope.launch(AppDispatchers.default) {
                 // The repository publishes fresh users AND profiles+price
                 // before completing; read the flow values, not the
                 // composition snapshot, and price from the fresh profile.

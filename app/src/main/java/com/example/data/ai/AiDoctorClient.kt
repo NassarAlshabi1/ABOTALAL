@@ -1,8 +1,9 @@
 package com.example.data.ai
 
+import com.example.core.common.AppDispatchers
+
 import com.example.core.network.HttpClients
 import com.example.core.telemetry.OperationTelemetry
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -54,7 +55,7 @@ internal object AiDoctorClient {
         httpErrorMessage: (Int) -> String = { code ->
             "استجاب endpoint برمز HTTP $code؛ تحقق من الرابط ومفتاح API والنموذج والترويسات."
         }
-    ): String = withContext(Dispatchers.IO) {
+    ): String = withContext(AppDispatchers.io) {
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
         var transport = OperationTelemetry.Transport.HTTPS
@@ -108,7 +109,7 @@ internal object AiDoctorClient {
         }
     }
 
-    suspend fun listGeminiModels(apiKey: String): List<GeminiModel> = withContext(Dispatchers.IO) {
+    suspend fun listGeminiModels(apiKey: String): List<GeminiModel> = withContext(AppDispatchers.io) {
         val key = apiKey.trim()
         require(key.isNotBlank()) { "أدخل Gemini API Key أولاً." }
         val url = "$GEMINI_ENDPOINT/models"
@@ -140,7 +141,7 @@ internal object AiDoctorClient {
         modelName: String,
         systemPrompt: String,
         userPrompt: String
-    ): String = withContext(Dispatchers.IO) {
+    ): String = withContext(AppDispatchers.io) {
         val key = apiKey.trim()
         val model = modelName.trim().removePrefix("models/")
         require(key.isNotBlank()) { "أدخل Gemini API Key أولاً." }
@@ -188,7 +189,7 @@ internal object AiDoctorClient {
         return "نجح اختبار Meta Muse API والنموذج المحدد."
     }
 
-    suspend fun listMetaModels(apiKey: String): List<MetaModel> = withContext(Dispatchers.IO) {
+    suspend fun listMetaModels(apiKey: String): List<MetaModel> = withContext(AppDispatchers.io) {
         val key = apiKey.trim()
         require(key.isNotBlank()) { "أدخل Meta Muse API Key أولاً؛ أنشئه في dev.meta.ai (يُعرض مرة واحدة)." }
         val url = "$META_ENDPOINT/models"
@@ -253,7 +254,7 @@ internal object AiDoctorClient {
             )
             return "نجح اختبار API بإكمال طلب للنموذج المحدد."
         }
-        return withContext(Dispatchers.IO) {
+        return withContext(AppDispatchers.io) {
             val operationId = OperationTelemetry.newOperationId()
             val startedAt = OperationTelemetry.elapsedRealtime()
             var transport = OperationTelemetry.Transport.HTTPS
@@ -295,7 +296,7 @@ internal object AiDoctorClient {
     }
 
     /** Reachability test only: no universal connector protocol is assumed. */
-    suspend fun testConnector(connectorUrl: String): String = withContext(Dispatchers.IO) {
+    suspend fun testConnector(connectorUrl: String): String = withContext(AppDispatchers.io) {
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
         try {

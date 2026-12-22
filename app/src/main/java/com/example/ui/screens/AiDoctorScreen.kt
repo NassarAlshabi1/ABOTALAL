@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.core.common.AppDispatchers
 import com.example.ui.components.designsystem.PrimaryButton
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
@@ -64,7 +66,6 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.core.security.CryptoManager
 import com.example.ui.theme.netCraftColors
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -293,7 +294,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         isLoadingGeminiModels = true
         geminiModelsStatus = "جارٍ جلب نماذج Gemini..."
         scope.launch {
-            runCatching { withContext(Dispatchers.IO) { AiDoctorClient.listGeminiModels(geminiApiKey) } }
+            runCatching { withContext(AppDispatchers.io) { AiDoctorClient.listGeminiModels(geminiApiKey) } }
                 .onSuccess { models ->
                     geminiModels = models
                     if (models.none { it.id == geminiModel }) geminiModel = models.firstOrNull()?.id.orEmpty()
@@ -311,7 +312,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         isLoadingMetaModels = true
         metaModelsStatus = "جارٍ جلب نماذج Meta Muse..."
         scope.launch {
-            runCatching { withContext(Dispatchers.IO) { AiDoctorClient.listMetaModels(metaApiKey) } }
+            runCatching { withContext(AppDispatchers.io) { AiDoctorClient.listMetaModels(metaApiKey) } }
                 .onSuccess { models ->
                     metaModels = models
                     if (models.none { it.id == metaModel }) metaModel = models.firstOrNull()?.id.orEmpty()
@@ -426,7 +427,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         apiStatus = "جارٍ اختبار API..."
         scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
+                val result = withContext(AppDispatchers.io) {
                     when (currentProvider) {
                         AiProvider.GEMINI -> AiDoctorClient.testGemini(geminiApiKey, geminiModel)
                         AiProvider.META -> AiDoctorClient.testMeta(metaApiKey, metaModel)
@@ -460,7 +461,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         connectorStatus = "جارٍ اختبار الوصول إلى الموصل..."
         scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { AiDoctorClient.testConnector(connectorUrl) }
+                val result = withContext(AppDispatchers.io) { AiDoctorClient.testConnector(connectorUrl) }
                 connectorStatus = result
             } catch (e: Exception) {
                 connectorStatus = e.message ?: "تعذر الوصول إلى رابط الموصل."
@@ -488,7 +489,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         applyStatus = null
         scope.launch {
             try {
-                val response = withContext(Dispatchers.IO) {
+                val response = withContext(AppDispatchers.io) {
                     if (currentProvider == AiProvider.GEMINI) {
                         AiDoctorClient.completeGemini(
                             apiKey = geminiApiKey,

@@ -1,4 +1,6 @@
 package com.example.ui.screens.designs
+
+import com.example.core.common.AppDispatchers
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
@@ -110,7 +112,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -233,7 +234,7 @@ fun DesignsScreen(
         isBackgroundBusy = true
         coroutineScope.launch {
             try {
-                val storedImage = withContext(Dispatchers.IO) {
+                val storedImage = withContext(AppDispatchers.io) {
                     copyBackgroundToAppStorage(context, picked, design.id)
                 }
                 if (storedImage != null) {
@@ -1293,7 +1294,7 @@ fun DesignsScreen(
                     remoteBgProgress = null
                     coroutineScope.launch {
                         try {
-                            val storedImage = withContext(Dispatchers.IO) {
+                            val storedImage = withContext(AppDispatchers.io) {
                                 copyBackgroundToAppStorage(context, url.toUri(), design.id) { read, total ->
                                     remoteBgProgress = if (total > 0) read.toFloat() / total.toFloat() else null
                                 }

@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.core.common.AppDispatchers
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
 import androidx.compose.ui.semantics.semantics
@@ -126,7 +128,6 @@ import com.example.ui.components.LtrText
 import com.example.ui.components.ltrIsolate
 import com.example.ui.theme.netCraftColors
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.domain.cards.BatchCredentialChange
 import com.example.domain.cards.CardFilter
@@ -289,7 +290,7 @@ fun UserManagerCardsScreen(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val read = withContext(Dispatchers.IO) {
+            val read = withContext(AppDispatchers.io) {
                 runCatching {
                     // Size cap enforced while streaming, before the file
                     // is ever fully in memory.
@@ -1840,7 +1841,7 @@ fun UserManagerCardsScreen(
                         // File write + share sheet off the UI thread: a
                         // filtered list can hold thousands of credentials.
                         val toExport = filteredUsers
-                        scope.launch(Dispatchers.IO) {
+                        scope.launch(AppDispatchers.io) {
                             exportCardsCsv(context, toExport)
                         }
                     }
@@ -1918,7 +1919,7 @@ fun UserManagerCardsScreen(
                         val defaultProfile = chosenDefaultProfile ?: ""
                         pendingImportBytes = null
                         scope.launch {
-                            importResult = withContext(Dispatchers.IO) {
+                            importResult = withContext(AppDispatchers.io) {
                                 CardImport.parseAuto(
                                     bytes = bytes,
                                     existingUsernames = rawUsers.map { it.username }.toSet(),

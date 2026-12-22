@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.core.common.AppDispatchers
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
@@ -95,7 +97,6 @@ import com.example.feature.print.VoucherHtmlWebViews
 import com.example.feature.print.VoucherRenderer
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.theme.Brand
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -489,8 +490,8 @@ fun VoucherPrinterScreen(
         val state = backgroundStore.state()
         bgState = state
         if (state == VoucherBackgroundStore.State.READY) {
-            customImageBitmap = withContext(Dispatchers.IO) { backgroundStore.loadBitmap() }
-            bgDataUri = withContext(Dispatchers.IO) { backgroundStore.loadDataUri() }
+            customImageBitmap = withContext(AppDispatchers.io) { backgroundStore.loadBitmap() }
+            bgDataUri = withContext(AppDispatchers.io) { backgroundStore.loadDataUri() }
         } else {
             customImageBitmap = null
             bgDataUri = null
@@ -521,7 +522,7 @@ fun VoucherPrinterScreen(
         if (uri != null) {
             importingBg = true
             scope.launch {
-                val result = withContext(Dispatchers.IO) {
+                val result = withContext(AppDispatchers.io) {
                     backgroundStore.importFrom(uri)
                 }
                 importingBg = false
@@ -1075,7 +1076,7 @@ fun VoucherPrinterScreen(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val result = withContext(AppDispatchers.io) {
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)?.use {
                         CardImport.readLimited(it)

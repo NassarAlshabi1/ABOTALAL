@@ -1,5 +1,7 @@
 package com.example.ui.viewmodel
 
+import com.example.core.common.AppDispatchers
+
 import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
@@ -35,7 +37,6 @@ import com.example.ui.components.AppFeedback
 import com.example.core.security.CryptoManager
 import com.example.core.telemetry.OperationTelemetry
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -97,7 +98,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
             onDone("جارٍ حفظ عملية سابقة، انتظر لحظة")
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(AppDispatchers.io) {
             val error = try {
                 block()
             } catch (e: CancellationException) {
@@ -107,7 +108,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
             } finally {
                 _ledgerSaving.value = false
             }
-            launch(Dispatchers.Main) { onDone(error) }
+            launch(AppDispatchers.main) { onDone(error) }
         }
     }
 
@@ -1037,7 +1038,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     // ---- Dashboard snapshot, built off the main thread ----
     // The home screen used to collect 19 flows at its root and map whole
     // user/batch/ledger lists inside remember{} on the UI thread. The
-    // snapshot is now combined here and built on Dispatchers.Default;
+    // snapshot is now combined here and built on AppDispatchers.default;
     // the screen renders one immutable DashboardSnapshot.
     private val _dashboardLastRefreshAt = MutableStateFlow(0L)
 
@@ -1113,7 +1114,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
                 nowEpochMs = System.currentTimeMillis(),
             ),
         )
-    }.flowOn(Dispatchers.Default)
+    }.flowOn(AppDispatchers.default)
         .stateIn(
             viewModelScope, SharingStarted.WhileSubscribed(5_000),
             com.example.domain.operations.DashboardSnapshotBuilder.build(
@@ -1140,7 +1141,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun runLocalMaintenanceNow(onDone: (String) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(AppDispatchers.io) {
             val message = try {
                 repository.runLocalMaintenance().messageAr
             } catch (e: CancellationException) {
@@ -1150,7 +1151,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
             }
             _localMaintenanceSettings.value =
                 LocalMaintenanceScheduler.settings(getApplication())
-            launch(Dispatchers.Main) { onDone(message) }
+            launch(AppDispatchers.main) { onDone(message) }
         }
     }
 

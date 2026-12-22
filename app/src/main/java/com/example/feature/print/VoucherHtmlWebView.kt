@@ -1,5 +1,7 @@
 package com.example.feature.print
 
+import com.example.core.common.AppDispatchers
+
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -30,7 +32,6 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -402,7 +403,7 @@ object VoucherHtmlPdfExporter {
                         } else {
                             "$baseName.pdf"
                         }
-                        val (uri, actualName) = withContext(Dispatchers.IO) {
+                        val (uri, actualName) = withContext(AppDispatchers.io) {
                             saveToDownloads(context, tempFile, desired)
                         }
                         uris += uri
@@ -431,7 +432,7 @@ object VoucherHtmlPdfExporter {
         val tempDir = File(context.cacheDir, "voucher_export").apply { mkdirs() }
         val tempFile = File(tempDir, "part_${System.nanoTime()}.pdf")
         val rendered = withTimeoutOrNull(CHUNK_TIMEOUT_MS) {
-            withContext(Dispatchers.Main) {
+            withContext(AppDispatchers.main) {
                 suspendCancellableCoroutine { continuation ->
                     lateinit var webView: WebView
                     var finished = false

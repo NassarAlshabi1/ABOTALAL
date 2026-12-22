@@ -1,5 +1,7 @@
 package com.example.data.telegram
 
+import com.example.core.common.AppDispatchers
+
 import androidx.core.net.toUri
 import androidx.core.content.edit
 
@@ -8,7 +10,6 @@ import android.content.Intent
 import android.net.Uri
 import com.example.data.model.TelegramBotItem
 import com.example.data.model.TelegramNotificationSettings
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -63,7 +64,7 @@ object TelegramHelper {
      * Test connection to Telegram Bot API with getMe, returning the verified
      * bot username so the UI can persist it and open the right chat.
      */
-    suspend fun testBotDetailed(token: String): BotProbeResult = withContext(Dispatchers.IO) {
+    suspend fun testBotDetailed(token: String): BotProbeResult = withContext(AppDispatchers.io) {
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
         val cleanToken = token.trim()
@@ -105,7 +106,7 @@ object TelegramHelper {
      * selection. Never picks one silently: the caller must show the list and
      * confirm before overwriting a saved Chat ID.
      */
-    suspend fun fetchChatCandidates(token: String): ChatCandidatesResult = withContext(Dispatchers.IO) {
+    suspend fun fetchChatCandidates(token: String): ChatCandidatesResult = withContext(AppDispatchers.io) {
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
         val cleanToken = token.trim()
@@ -171,7 +172,7 @@ object TelegramHelper {
     }
 
     /** Send test or notification message to the Telegram chat. */
-    suspend fun sendMessage(token: String, chatId: String, text: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    suspend fun sendMessage(token: String, chatId: String, text: String): Pair<Boolean, String> = withContext(AppDispatchers.io) {
         val operationId = OperationTelemetry.newOperationId()
         val startedAt = OperationTelemetry.elapsedRealtime()
         val cleanToken = token.trim()

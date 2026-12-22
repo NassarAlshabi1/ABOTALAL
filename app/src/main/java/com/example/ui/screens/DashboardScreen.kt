@@ -1,4 +1,6 @@
 package com.example.ui.screens
+
+import com.example.core.common.AppDispatchers
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -97,7 +99,7 @@ fun DashboardScreen(
     var lastRefreshAtEpochMs by remember { mutableStateOf(0L) }
 
     // Home snapshot: combined and built in the ViewModel on
-    // Dispatchers.Default (see MikroTikViewModel.dashboardSnapshot);
+    // AppDispatchers.default (see MikroTikViewModel.dashboardSnapshot);
     // this screen renders one immutable snapshot, no list mapping here.
     val snapshot by viewModel.dashboardSnapshot.collectAsStateWithLifecycle()
 

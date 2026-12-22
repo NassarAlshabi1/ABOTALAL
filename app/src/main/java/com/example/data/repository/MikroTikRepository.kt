@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.core.common.AppDispatchers
+
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -16,7 +18,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -95,7 +96,7 @@ class MikroTikRepository(
     private val credentialChangeJournalDao: CredentialChangeJournalDao? = null,
     private val batchCredentialStaleDao: BatchCredentialStaleDao? = null
 ) {
-    private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val repositoryScope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
 
     companion object {
         /** How long the TLS fingerprint dialog waits before rejecting. */
@@ -508,7 +509,7 @@ class MikroTikRepository(
     /** Delivers a UI callback on Main only if its session is still current
      *  when the callback actually runs. */
     private fun deliverIfCurrent(generation: Long?, block: () -> Unit) {
-        repositoryScope.launch(Dispatchers.Main) {
+        repositoryScope.launch(AppDispatchers.main) {
             if (sessionGuard.isActive(generation)) block()
         }
     }
@@ -668,20 +669,20 @@ class MikroTikRepository(
         onError: (String) -> Unit
     ): Boolean {
         if (batchInFlight.get()) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("دفعة كروت جارية حالياً؛ انتظر انتهاءها أو ألغها قبل إعادة الاتصال")
             }
             return false
         }
         if (testInFlight.get()) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("اختبار اتصال جارٍ حالياً؛ انتظر انتهاءه ثم أعد المحاولة")
             }
             return false
         }
         val generation = sessionGuard.tryBeginConnect()
         if (generation == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("محاولة اتصال جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
             }
             return false
@@ -697,7 +698,7 @@ class MikroTikRepository(
                 outcome = OperationTelemetry.Outcome.FAILURE,
                 errorClass = OperationTelemetry.ErrorClass.VALIDATION
             )
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 if (sessionGuard.isLatestGeneration(generation)) {
                     onError("عنوان الراوتر لا يمكن أن يكون فارغاً")
                 }
@@ -711,19 +712,19 @@ class MikroTikRepository(
                     is NativeConnectResult.Success -> deliverIfCurrent(generation) { onSuccess() }
                     is NativeConnectResult.AuthError ->
                         if (sessionGuard.finishConnect(generation)) {
-                            repositoryScope.launch(Dispatchers.Main) {
+                            repositoryScope.launch(AppDispatchers.main) {
                                 if (sessionGuard.isLatestGeneration(generation)) onError(result.message)
                             }
                         }
                     is NativeConnectResult.Unsupported ->
                         if (sessionGuard.finishConnect(generation)) {
-                            repositoryScope.launch(Dispatchers.Main) {
+                            repositoryScope.launch(AppDispatchers.main) {
                                 if (sessionGuard.isLatestGeneration(generation)) onError(result.message)
                             }
                         }
                     is NativeConnectResult.Failure ->
                         if (sessionGuard.finishConnect(generation)) {
-                            repositoryScope.launch(Dispatchers.Main) {
+                            repositoryScope.launch(AppDispatchers.main) {
                                 if (sessionGuard.isLatestGeneration(generation)) {
                                     onError(result.message.ifBlank { "تعذر الاتصال بالراوتر" })
                                 }
@@ -956,20 +957,20 @@ class MikroTikRepository(
         // running card batch: extra logins racing the pool only confuse
         // the result (and a test login is not a batch session).
         if (batchInFlight.get()) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onResult(false, "دفعة كروت جارية حالياً؛ انتظر انتهاءها أو ألغها قبل اختبار الاتصال")
             }
             return
         }
         if (sessionGuard.hasConnectInFlight() || !testInFlight.compareAndSet(false, true)) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onResult(false, "محاولة اتصال أو اختبار جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
             }
             return
         }
         val attempt = testAttempt.incrementAndGet()
         fun deliver(ok: Boolean, message: String) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 // A cancelled/superseded test must not pop a result dialog.
                 if (testAttempt.get() == attempt) onResult(ok, message)
             }
@@ -1571,7 +1572,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -1712,7 +1713,7 @@ class MikroTikRepository(
                 messageAr = "غير متصل بالراوتر؛ لم تبدأ المزامنة",
             )
             _operationsSyncState.value = failed
-            repositoryScope.launch(Dispatchers.Main) { onComplete(failed) }
+            repositoryScope.launch(AppDispatchers.main) { onComplete(failed) }
             return
         }
         if (batchInFlight.get() || credentialInFlight.get()) {
@@ -1723,11 +1724,11 @@ class MikroTikRepository(
                 messageAr = "عملية كروت جارية حالياً؛ انتظر انتهاءها قبل المزامنة",
             )
             _operationsSyncState.value = failed
-            repositoryScope.launch(Dispatchers.Main) { onComplete(failed) }
+            repositoryScope.launch(AppDispatchers.main) { onComplete(failed) }
             return
         }
         if (!operationsSyncInFlight.compareAndSet(false, true)) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onComplete(_operationsSyncState.value)
             }
             return
@@ -1743,7 +1744,7 @@ class MikroTikRepository(
                 messageAr = "هوية الراوتر غير صالحة؛ لم تبدأ المزامنة",
             )
             _operationsSyncState.value = failed
-            repositoryScope.launch(Dispatchers.Main) { onComplete(failed) }
+            repositoryScope.launch(AppDispatchers.main) { onComplete(failed) }
             return
         }
         val startedAt = System.currentTimeMillis()
@@ -2040,7 +2041,7 @@ class MikroTikRepository(
         val session = captureSession()
         val connection = _currentConnection.value
         if (session == null || connection == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, api) = session
@@ -2203,7 +2204,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -2706,7 +2707,7 @@ class MikroTikRepository(
     fun addHotspotUser(user: HotspotUser, onSuccess: () -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -2742,7 +2743,7 @@ class MikroTikRepository(
     fun deleteHotspotUser(id: String, name: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -2768,7 +2769,7 @@ class MikroTikRepository(
     fun removeActiveHotspotUser(id: String, username: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -2797,12 +2798,12 @@ class MikroTikRepository(
             profile.name, profile.sharedUsers,
             profile.rateLimit, profile.keepaliveTimeout,
         )?.let { error ->
-            repositoryScope.launch(Dispatchers.Main) { onError(error) }
+            repositoryScope.launch(AppDispatchers.main) { onError(error) }
             return
         }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -2871,12 +2872,12 @@ class MikroTikRepository(
             profile.name, profile.sharedUsers,
             profile.rateLimit, profile.keepaliveTimeout,
         )?.let { error ->
-            repositoryScope.launch(Dispatchers.Main) { onError(error) }
+            repositoryScope.launch(AppDispatchers.main) { onError(error) }
             return
         }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -2956,14 +2957,14 @@ class MikroTikRepository(
         if (com.example.domain.cards.HotspotProfilePolicy
                 .isDefaultProfile(name)
         ) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("الباقة «$name» افتراضية في RouterOS ولا يمكن حذفها")
             }
             return
         }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -3031,7 +3032,7 @@ class MikroTikRepository(
     ) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -3301,7 +3302,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -3366,7 +3367,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -3452,7 +3453,7 @@ class MikroTikRepository(
     ) {
         com.example.domain.cards.BatchCredentialChange
             .validateBulkUsernames(usernames)?.let { error ->
-                repositoryScope.launch(Dispatchers.Main) { onError(error) }
+                repositoryScope.launch(AppDispatchers.main) { onError(error) }
                 return
             }
         launchCredentialChange(
@@ -3490,7 +3491,7 @@ class MikroTikRepository(
     ) {
         com.example.domain.cards.BatchCredentialChange
             .validatePasswordChanges(changes)?.let { error ->
-                repositoryScope.launch(Dispatchers.Main) { onError(error) }
+                repositoryScope.launch(AppDispatchers.main) { onError(error) }
                 return
             }
         launchCredentialChange(
@@ -3521,7 +3522,7 @@ class MikroTikRepository(
     ) {
         com.example.domain.cards.BatchCredentialChange
             .validateRenames(renames)?.let { error ->
-                repositoryScope.launch(Dispatchers.Main) { onError(error) }
+                repositoryScope.launch(AppDispatchers.main) { onError(error) }
                 return
             }
         launchCredentialChange(
@@ -3566,7 +3567,7 @@ class MikroTikRepository(
         onError: (String) -> Unit,
     ) {
         fun deliverError(message: String) {
-            repositoryScope.launch(Dispatchers.Main) { onError(message) }
+            repositoryScope.launch(AppDispatchers.main) { onError(message) }
         }
         if (batchInFlight.get()) {
             deliverError(
@@ -3627,7 +3628,7 @@ class MikroTikRepository(
     ) {
         val change = com.example.domain.cards.BatchCredentialChange
         fun deliverError(message: String) {
-            repositoryScope.launch(Dispatchers.Main) { onError(message) }
+            repositoryScope.launch(AppDispatchers.main) { onError(message) }
         }
         val dao = credentialJournalDao
         if (dao == null) {
@@ -4091,7 +4092,7 @@ class MikroTikRepository(
             // The result must reach the user even if the session changed
             // (it is feedback about the old operation, clearly labelled);
             // no router state is published into the new session above.
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 if (complete) onSuccess(applied.size)
                 else onError(headline + summary + recordNote + journalNote)
             }
@@ -4124,7 +4125,7 @@ class MikroTikRepository(
             else -> error("runBulkUmOperation called with $kind")
         }
         fun deliverError(message: String) {
-            repositoryScope.launch(Dispatchers.Main) { onError(message) }
+            repositoryScope.launch(AppDispatchers.main) { onError(message) }
         }
         val dao = credentialJournalDao
         if (dao == null) {
@@ -4357,7 +4358,7 @@ class MikroTikRepository(
                 " تحذير: تعذر تحديث سجل العملية محلياً أثناء التنفيذ؛ " +
                     "تحقق من الكروت على الراوتر قبل أي محاولة جديدة."
             } else ""
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 if (complete) onSuccess(applied.size)
                 else onError(headline + summary + recordNote + journalNote)
             }
@@ -4567,7 +4568,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -4595,7 +4596,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -4670,7 +4671,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -4768,7 +4769,7 @@ class MikroTikRepository(
     fun deleteUserManagerProfile(profileName: String, onSuccess: () -> Unit, onError: (String) -> Unit)  {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -4888,7 +4889,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -5039,7 +5040,7 @@ class MikroTikRepository(
     ) {
         val dao = batchJournalDao
         if (dao == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("سجل الدفعات غير متاح في هذه الجلسة", emptyList())
             }
             return
@@ -5047,13 +5048,13 @@ class MikroTikRepository(
         repositoryScope.launch {
             val journal = runCatching { dao.byId(batchId) }.getOrNull()
             if (journal == null) {
-                launch(Dispatchers.Main) {
+                launch(AppDispatchers.main) {
                     onError("لم يُعثر على سجل الدفعة $batchId", emptyList())
                 }
                 return@launch
             }
             if (journal.state != "IN_PROGRESS") {
-                launch(Dispatchers.Main) {
+                launch(AppDispatchers.main) {
                     onError("الدفعة $batchId منتهية أصلاً (${journal.state})", emptyList())
                 }
                 return@launch
@@ -5066,7 +5067,7 @@ class MikroTikRepository(
                 !journal.batchId.startsWith("VOUCHER-UM-")
             val mode = runCatching { CardBatchMode.valueOf(journal.mode) }.getOrNull()
             if (legacyVoucher || mode == null) {
-                launch(Dispatchers.Main) {
+                launch(AppDispatchers.main) {
                     onError(
                         "سجل الدفعة $batchId من إصدار سابق لا يحدد نوع الكروت (هوتسبوت أم " +
                             "User Manager)؛ صالِح كروته يدوياً من قائمة الكروت ثم أخفِ السجل",
@@ -5079,7 +5080,7 @@ class MikroTikRepository(
                 ParallelCard(it.username, it.password, it.profile)
             }
             if (cards.isEmpty()) {
-                launch(Dispatchers.Main) {
+                launch(AppDispatchers.main) {
                     onError("سجل الدفعة $batchId لا يحوي كروتاً قابلة للاستئناف", emptyList())
                 }
                 return@launch
@@ -5192,7 +5193,7 @@ class MikroTikRepository(
         onError: (String, List<UserManagerUser>) -> Unit
     ) {
         fun deliverError(message: String) {
-            repositoryScope.launch(Dispatchers.Main) { onError(message, emptyList()) }
+            repositoryScope.launch(AppDispatchers.main) { onError(message, emptyList()) }
         }
         // Pre-write validation: a card with no profile would be created and
         // orphaned unlinked, and a duplicated username would print twice
@@ -5716,7 +5717,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -5761,7 +5762,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -5836,7 +5837,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -5868,7 +5869,7 @@ class MikroTikRepository(
     fun fetchUserManagerSessions(onSuccess: (List<UserManagerSession>) -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(umRequiresNativeApiMessage()) }
+            repositoryScope.launch(AppDispatchers.main) { onError(umRequiresNativeApiMessage()) }
             return
         }
         val (generation, api) = session
@@ -5917,7 +5918,7 @@ class MikroTikRepository(
     fun disconnectUserManagerUser(username: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(umRequiresNativeApiMessage()) }
+            repositoryScope.launch(AppDispatchers.main) { onError(umRequiresNativeApiMessage()) }
             return
         }
         val (generation, api) = session
@@ -5979,7 +5980,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -6012,7 +6013,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -6069,12 +6070,12 @@ class MikroTikRepository(
             else -> null
         }
         if (validationError != null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(validationError) }
+            repositoryScope.launch(AppDispatchers.main) { onError(validationError) }
             return
         }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -6130,12 +6131,12 @@ class MikroTikRepository(
                 null
             }
         if (nameError != null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(nameError) }
+            repositoryScope.launch(AppDispatchers.main) { onError(nameError) }
             return
         }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -6221,7 +6222,7 @@ class MikroTikRepository(
     ) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -6272,7 +6273,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -6317,7 +6318,7 @@ class MikroTikRepository(
     fun rebootRouter(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("تعذر الاتصال بالراوتر عبر API؛ أعد الاتصال ثم حاول مجددًا")
             }
             return
@@ -6331,7 +6332,7 @@ class MikroTikRepository(
                 disconnect(generation)
                 // The command completed; report it even though the session
                 // it ran on has now been torn down.
-                repositoryScope.launch(Dispatchers.Main) {
+                repositoryScope.launch(AppDispatchers.main) {
                     onSuccess("تم إرسال أمر إعادة تشغيل الراوتر بنجاح!")
                 }
             } else {
@@ -6344,7 +6345,7 @@ class MikroTikRepository(
     fun shutdownRouter(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("تعذر الاتصال بالراوتر عبر API؛ أعد الاتصال ثم حاول مجددًا")
             }
             return
@@ -6356,7 +6357,7 @@ class MikroTikRepository(
             if (ok) {
                 insertActivityLog("إيقاف تشغيل", "تم إرسال أمر إيقاف تشغيل الراوتر", host)
                 disconnect(generation)
-                repositoryScope.launch(Dispatchers.Main) {
+                repositoryScope.launch(AppDispatchers.main) {
                     onSuccess("تم إرسال أمر إيقاف تشغيل الراوتر بنجاح!")
                 }
             } else {
@@ -6371,7 +6372,7 @@ class MikroTikRepository(
         val conn = _currentConnection.value
         if (session == null || conn == null) {
             val message = if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر"
-            repositoryScope.launch(Dispatchers.Main) { onComplete(message) }
+            repositoryScope.launch(AppDispatchers.main) { onComplete(message) }
             return
         }
         val (generation, api) = session
@@ -6389,7 +6390,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -6421,7 +6422,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -6480,7 +6481,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -6598,7 +6599,7 @@ class MikroTikRepository(
     fun fetchRouterBackups(onSuccess: (List<RouterBackupFile>) -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -6634,7 +6635,7 @@ class MikroTikRepository(
     ) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -6661,7 +6662,7 @@ class MikroTikRepository(
     fun deleteRouterBackup(fileName: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -6693,7 +6694,7 @@ class MikroTikRepository(
     fun restoreRouterBackup(fileName: String, onSuccess: (String) -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -6710,7 +6711,7 @@ class MikroTikRepository(
                 api.executeStrict("/system/backup/load", mapOf("name" to fileName))
                 insertActivityLog("استعادة نسخة احتياطية", "تم إرسال أمر استعادة النسخة الاحتياطية '$fileName' — الراوتر سيعيد تشغيل نفسه بالإعدادات المستعادة", host)
                 disconnect(generation)
-                repositoryScope.launch(Dispatchers.Main) { onSuccess("تم إرسال أمر الاستعادة بنجاح — الراوتر سيعيد تشغيل نفسه الآن بالإعدادات المستعادة") }
+                repositoryScope.launch(AppDispatchers.main) { onSuccess("تم إرسال أمر الاستعادة بنجاح — الراوتر سيعيد تشغيل نفسه الآن بالإعدادات المستعادة") }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -6718,7 +6719,7 @@ class MikroTikRepository(
                 if (msg.contains("reset") || msg.contains("econnreset") || msg.contains("closed") || msg.contains("broken pipe")) {
                     insertActivityLog("استعادة نسخة احتياطية", "أُرسل أمر الاستعادة وانقطع الاتصال (الراوتر يعيد التشغيل بالإعدادات المستعادة)", host)
                     disconnect(generation)
-                    repositoryScope.launch(Dispatchers.Main) { onSuccess("تم إرسال أمر الاستعادة — انقطع الاتصال بالراوتر (دليل على بدء إعادة التشغيل بالإعدادات المستعادة)") }
+                    repositoryScope.launch(AppDispatchers.main) { onSuccess("تم إرسال أمر الاستعادة — انقطع الاتصال بالراوتر (دليل على بدء إعادة التشغيل بالإعدادات المستعادة)") }
                 } else {
                     insertActivityLog("استعادة نسخة احتياطية", "فشل إرسال أمر الاستعادة: ${e.message}", host)
                     deliverIfCurrent(generation) { onError(e.message ?: "فشل استعادة النسخة الاحتياطية على الراوتر") }
@@ -6745,7 +6746,7 @@ class MikroTikRepository(
             val host = connection?.host ?: ""
             try {
                 if (connection == null) {
-                    launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+                    launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
                     return@launch
                 }
                 val routerKey = RouterIdentity.of(connection)
@@ -6767,9 +6768,9 @@ class MikroTikRepository(
                     expiredCardArchiveDao.upsertAll(entries)
                 }
                 insertActivityLog("صيانة الكروت", "تم ترحيل ${expired.size} كرت منتهي إلى الحسابات المالية محليًا", host)
-                launch(Dispatchers.Main) { onSuccess(expired.size) }
+                launch(AppDispatchers.main) { onSuccess(expired.size) }
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError(e.message ?: "فشل الترحيل المحلي للحسابات المالية") }
+                launch(AppDispatchers.main) { onError(e.message ?: "فشل الترحيل المحلي للحسابات المالية") }
             }
         }
     }
@@ -6793,7 +6794,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر", emptyList()) }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر", emptyList()) }
             return
         }
         val (generation, capturedApi) = session
@@ -6956,13 +6957,13 @@ class MikroTikRepository(
         val confirmed = confirmedUsernames.map { it.trim() }
             .filter { it.isNotEmpty() }.distinct()
         if (confirmed.isEmpty()) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("لم تُحدد أي كروت للإصلاح")
             }
             return
         }
         if (confirmed.size > CardRepairPolicy.MAX_CARDS_PER_RUN) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(
                     "الحد الأقصى لإصلاح دفعة واحدة هو " +
                         "${CardRepairPolicy.MAX_CARDS_PER_RUN} كرت؛ قسّم التحديد ثم أعد المحاولة",
@@ -6972,7 +6973,7 @@ class MikroTikRepository(
         }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -7088,7 +7089,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7188,7 +7189,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7283,7 +7284,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7326,7 +7327,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7361,7 +7362,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7421,7 +7422,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7452,7 +7453,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7483,7 +7484,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7527,7 +7528,7 @@ class MikroTikRepository(
     fun toggleInterface(interfaceName: String, enable: Boolean, onSuccess: () -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -7549,7 +7550,7 @@ class MikroTikRepository(
     fun resetInterfaceCounters(interfaceName: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -7595,14 +7596,14 @@ class MikroTikRepository(
             plan.removeSchedulerNames.all { it in knownSchedulers } &&
             plan.scripts.all { namePattern.matches(it.name) }
         if (!valid) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("خطة إشعارات Telegram غير صالحة؛ لم يُكتب شيء على الراوتر")
             }
             return
         }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7740,7 +7741,7 @@ class MikroTikRepository(
     fun executePing(target: String, count: Int = 4, onResult: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onResult("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onResult("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7777,7 +7778,7 @@ class MikroTikRepository(
     fun executeTraceroute(target: String, onResult: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onResult("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onResult("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7836,12 +7837,12 @@ class MikroTikRepository(
         com.example.domain.tools.RouterToolsLogic
             .netwatchError(cleanHost, intervalSeconds, timeoutSeconds, cleanComment)
             ?.let { error ->
-                repositoryScope.launch(Dispatchers.Main) { onError(error) }
+                repositoryScope.launch(AppDispatchers.main) { onError(error) }
                 return
             }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7921,14 +7922,14 @@ class MikroTikRepository(
         action: (MikroTikNativeApi, Map<String, String>) -> String
     ) {
         if (!com.example.domain.tools.RouterToolsLogic.isRouterOsId(id) || host.isBlank()) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("معرف قيد Netwatch غير صالح؛ حدّث القائمة وحاول من جديد")
             }
             return
         }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -7963,14 +7964,14 @@ class MikroTikRepository(
         onError: (String) -> Unit
     ) {
         if (!com.example.domain.tools.RouterToolsLogic.isRouterOsId(id)) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError("معرف قيد IP Binding غير صالح؛ حدّث القائمة وحاول من جديد")
             }
             return
         }
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -8015,7 +8016,7 @@ class MikroTikRepository(
     ) {
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) {
+            repositoryScope.launch(AppDispatchers.main) {
                 onError(if (_isConnected.value) requiresNativeApiMessage() else "غير متصل بالراوتر")
             }
             return
@@ -8134,7 +8135,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -8200,7 +8201,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -8227,7 +8228,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -8255,7 +8256,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -8282,14 +8283,14 @@ class MikroTikRepository(
         // refuse here too, not only in the dialog, so no caller can
         // upload an unprotected full configuration by omission.
         com.example.domain.cloud.CloudBackupPolicy.uploadError(name, password)?.let { error ->
-            repositoryScope.launch(Dispatchers.Main) { onError(error) }
+            repositoryScope.launch(AppDispatchers.main) { onError(error) }
             return
         }
         // Capture the session at acceptance time: a queued operation must
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
@@ -8325,7 +8326,7 @@ class MikroTikRepository(
         // never run on, or publish into, a later login's router.
         val session = captureSession()
         if (session == null) {
-            repositoryScope.launch(Dispatchers.Main) { onError("غير متصل بالراوتر") }
+            repositoryScope.launch(AppDispatchers.main) { onError("غير متصل بالراوتر") }
             return
         }
         val (generation, capturedApi) = session
