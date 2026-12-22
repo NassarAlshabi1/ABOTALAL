@@ -111,6 +111,10 @@ enum class VoucherMode {
     USER_MANAGER
 }
 
+/** Enum state survives rotation/process death by name, never by ordinal. */
+private inline fun <reified T : Enum<T>> enumSaver(): Saver<T, String> =
+    Saver(save = { it.name }, restore = { name -> enumValues<T>().firstOrNull { it.name == name } })
+
 enum class CardDesignTheme {
     CLASSIC_BLUE,
     ROYAL_GOLD,
@@ -204,8 +208,8 @@ fun VoucherPrinterScreen(
     val batchHistory by viewModel.batchHistory.collectAsState()
 
     // 2. Settings States
-    var selectedMode by remember { mutableStateOf(initialMode) }
-    var selectedProfile by remember { mutableStateOf("") }
+    var selectedMode by rememberSaveable(stateSaver = enumSaver()) { mutableStateOf(initialMode) }
+    var selectedProfile by rememberSaveable { mutableStateOf("") }
 
     // Batch submission state. While a snapshot exists (syncing, sending, or
     // sent and awaiting print) every generation/design control is locked;
@@ -247,46 +251,46 @@ fun VoucherPrinterScreen(
     // Numbering & Length parameters. Defaults are strong and random
     // (audit G01/G02): sequential naming is an explicit opt-in that
     // requires a risk confirmation before creation.
-    var generationTypeSeq by remember { mutableStateOf(false) } // true = sequential numbers, false = random
-    var usernameLength by remember { mutableStateOf(CredentialStrength.VOUCHER_DEFAULT_USERNAME_LENGTH) }
-    var usernameKind by remember {
+    var generationTypeSeq by rememberSaveable { mutableStateOf(false) } // true = sequential numbers, false = random
+    var usernameLength by rememberSaveable { mutableStateOf(CredentialStrength.VOUCHER_DEFAULT_USERNAME_LENGTH) }
+    var usernameKind by rememberSaveable(stateSaver = enumSaver()) {
         mutableStateOf(CardCreationOptions.CharSetKind.READABLE_UPPER_DIGITS)
     }
-    var prefixText by remember { mutableStateOf("A") }
-    var suffixText by remember { mutableStateOf("") }
-    var excludedCharInput by remember { mutableStateOf("") }
-    var qtyToGenerate by remember { mutableStateOf(10) }
-    var pageCountInput by remember { mutableStateOf("") }
-    var startSeqNum by remember { mutableStateOf(1001) }
-    var sequenceStartInput by remember { mutableStateOf("1001") }
-    var sequenceEndInput by remember { mutableStateOf("") }
+    var prefixText by rememberSaveable { mutableStateOf("A") }
+    var suffixText by rememberSaveable { mutableStateOf("") }
+    var excludedCharInput by rememberSaveable { mutableStateOf("") }
+    var qtyToGenerate by rememberSaveable { mutableStateOf(10) }
+    var pageCountInput by rememberSaveable { mutableStateOf("") }
+    var startSeqNum by rememberSaveable { mutableStateOf(1001) }
+    var sequenceStartInput by rememberSaveable { mutableStateOf("1001") }
+    var sequenceEndInput by rememberSaveable { mutableStateOf("") }
     // Password patterns: same as username / random (length + charset) /
     // one fixed password for the batch (explicitly weak, always confirms).
-    var passwordPattern by remember {
+    var passwordPattern by rememberSaveable(stateSaver = enumSaver()) {
         mutableStateOf(CardCreationOptions.PasswordPattern.SAME_AS_USERNAME)
     }
-    var passwordLength by remember { mutableStateOf(6) }
-    var passwordKind by remember {
+    var passwordLength by rememberSaveable { mutableStateOf(6) }
+    var passwordKind by rememberSaveable(stateSaver = enumSaver()) {
         mutableStateOf(CardCreationOptions.CharSetKind.READABLE_UPPER_DIGITS)
     }
     var fixedPasswordInput by remember { mutableStateOf("") }
 
     // Searchable package/router options + add dialogs.
-    var optionsSearchQuery by remember { mutableStateOf("") }
+    var optionsSearchQuery by rememberSaveable { mutableStateOf("") }
     var pendingRouterSwitch by remember { mutableStateOf<RouterConnection?>(null) }
     var showAddRouterDialog by remember { mutableStateOf(false) }
-    var newRouterNameInput by remember { mutableStateOf("") }
-    var newRouterHostInput by remember { mutableStateOf("") }
-    var newRouterPortInput by remember { mutableStateOf("8729") }
-    var newRouterUserInput by remember { mutableStateOf("") }
+    var newRouterNameInput by rememberSaveable { mutableStateOf("") }
+    var newRouterHostInput by rememberSaveable { mutableStateOf("") }
+    var newRouterPortInput by rememberSaveable { mutableStateOf("8729") }
+    var newRouterUserInput by rememberSaveable { mutableStateOf("") }
     var newRouterPasswordInput by remember { mutableStateOf("") }
-    var newRouterUseSsl by remember { mutableStateOf(true) }
-    var newRouterRememberPassword by remember { mutableStateOf(true) }
+    var newRouterUseSsl by rememberSaveable { mutableStateOf(true) }
+    var newRouterRememberPassword by rememberSaveable { mutableStateOf(true) }
     var showAddProfileDialog by remember { mutableStateOf(false) }
-    var newProfileNameInput by remember { mutableStateOf("") }
-    var newProfilePriceInput by remember { mutableStateOf("") }
-    var newProfileSharedInput by remember { mutableStateOf("1") }
-    var newProfileRateInput by remember { mutableStateOf("") }
+    var newProfileNameInput by rememberSaveable { mutableStateOf("") }
+    var newProfilePriceInput by rememberSaveable { mutableStateOf("") }
+    var newProfileSharedInput by rememberSaveable { mutableStateOf("1") }
+    var newProfileRateInput by rememberSaveable { mutableStateOf("") }
 
     // Point of sale: options persist in the shared template prefs (same
     // key the User Manager dialog reads), shown on the card on request.
@@ -301,8 +305,8 @@ fun VoucherPrinterScreen(
                 )
         )
     }
-    var selectedPos by remember { mutableStateOf(CardCreationOptions.NO_POS_LABEL) }
-    var showPosOnCard by remember { mutableStateOf(false) }
+    var selectedPos by rememberSaveable { mutableStateOf(CardCreationOptions.NO_POS_LABEL) }
+    var showPosOnCard by rememberSaveable { mutableStateOf(false) }
     var showAddPosDialog by remember { mutableStateOf(false) }
     var newPosInput by remember { mutableStateOf("") }
 
@@ -311,8 +315,8 @@ fun VoucherPrinterScreen(
         mutableStateOf(CardCreationOptions.BatchRegistration.NEW)
     }
     var existingBatchId by remember { mutableStateOf<String?>(null) }
-    var existingBatchLabel by remember { mutableStateOf("") }
-    var batchNoteInput by remember { mutableStateOf("") }
+    var existingBatchLabel by rememberSaveable { mutableStateOf("") }
+    var batchNoteInput by rememberSaveable { mutableStateOf("") }
     var batchTablePage by remember { mutableIntStateOf(1) }
     var selectedBatchId by remember { mutableStateOf<String?>(null) }
 
@@ -327,15 +331,15 @@ fun VoucherPrinterScreen(
     val bindMacOnFirstLogin = false
 
     // 3. Design Canvas Customizations
-    var designTheme by remember { mutableStateOf(CardDesignTheme.CLASSIC_BLUE) }
+    var designTheme by rememberSaveable(stateSaver = enumSaver()) { mutableStateOf(CardDesignTheme.CLASSIC_BLUE) }
     var customImageBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     // HTML stage: renderer choice (HTML default, Canvas fallback), the
     // persisted background image and its overlay shade. All three survive
     // closing the app via VoucherBackgroundStore preferences/filesDir.
     val backgroundStore = remember { VoucherBackgroundStore(context) }
-    var voucherRenderer by remember { mutableStateOf(backgroundStore.renderer()) }
-    var bgOverlay by remember { mutableStateOf(backgroundStore.overlayOpacity()) }
+    var voucherRenderer by rememberSaveable(stateSaver = enumSaver()) { mutableStateOf(backgroundStore.renderer()) }
+    var bgOverlay by rememberSaveable { mutableStateOf(backgroundStore.overlayOpacity()) }
     var bgState by remember { mutableStateOf(VoucherBackgroundStore.State.NONE) }
     var bgDataUri by remember { mutableStateOf<String?>(null) }
     var importingBg by remember { mutableStateOf(false) }
@@ -346,22 +350,22 @@ fun VoucherPrinterScreen(
     var exportJob by remember { mutableStateOf<Job?>(null) }
 
     // Coordinates percentages (0.0f to 1.0f) representing placement on visual voucher
-    var usernameX by remember { mutableStateOf(0.5f) }
-    var usernameY by remember { mutableStateOf(0.35f) }
-    var passwordX by remember { mutableStateOf(0.5f) }
-    var passwordY by remember { mutableStateOf(0.55f) }
-    var detailsX by remember { mutableStateOf(0.5f) }
-    var detailsY by remember { mutableStateOf(0.80f) }
+    var usernameX by rememberSaveable { mutableStateOf(0.5f) }
+    var usernameY by rememberSaveable { mutableStateOf(0.35f) }
+    var passwordX by rememberSaveable { mutableStateOf(0.5f) }
+    var passwordY by rememberSaveable { mutableStateOf(0.55f) }
+    var detailsX by rememberSaveable { mutableStateOf(0.5f) }
+    var detailsY by rememberSaveable { mutableStateOf(0.80f) }
 
     // Sizes & Colors
-    var usernameFontSize by remember { mutableStateOf(14) }
-    var passwordFontSize by remember { mutableStateOf(12) }
-    var detailsFontSize by remember { mutableStateOf(10) }
+    var usernameFontSize by rememberSaveable { mutableStateOf(14) }
+    var passwordFontSize by rememberSaveable { mutableStateOf(12) }
+    var detailsFontSize by rememberSaveable { mutableStateOf(10) }
     var textDesignColor by remember { mutableStateOf(Color(0xFFFFFFFF)) }
 
     // 4. Print Sheets Configuration
-    var columnsCount by remember { mutableStateOf(3) }
-    var limitPerPage by remember { mutableStateOf(12) }
+    var columnsCount by rememberSaveable { mutableStateOf(3) }
+    var limitPerPage by rememberSaveable { mutableStateOf(12) }
 
     // One style snapshot for preview + print: both render through
     // VoucherPrintRenderer with this exact data, so they cannot diverge.

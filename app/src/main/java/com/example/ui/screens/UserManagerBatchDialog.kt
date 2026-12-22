@@ -310,7 +310,7 @@ fun UserManagerBatchFullDialog(
     var templateSearchQuery by remember { mutableStateOf("") }
 
     // Import Batch State
-    var importRawText by remember { mutableStateOf("") }
+    var importRawText by rememberSaveable { mutableStateOf("") }
     // Excel/CSV file import through the existing CardImport engine.
     var importFileResult by remember { mutableStateOf<CardImport.Result?>(null) }
     var importFileIdentity by remember { mutableStateOf("") }
