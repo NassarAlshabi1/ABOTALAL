@@ -1353,7 +1353,7 @@ fun UserManagerBatchFullDialog(
                         border = BorderStroke(1.dp, colors.borderStrong),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .height(48.dp)
                             .clickable(enabled = !controlsLocked) { expanded = true }
                     ) {
                         Row(
@@ -1417,7 +1417,7 @@ fun UserManagerBatchFullDialog(
                         color = Color.White,
                         border = BorderStroke(1.dp, colors.primary),
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clickable(enabled = !controlsLocked) { onAdd() }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1614,7 +1614,7 @@ fun UserManagerBatchFullDialog(
                                             shape = RoundedCornerShape(10.dp),
                                             color = colors.border,
                                             modifier = Modifier
-                                                .size(36.dp)
+                                                .size(48.dp)
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .clickable(enabled = !controlsLocked) { onDismiss() }
                                         ) {
@@ -2047,7 +2047,7 @@ fun UserManagerBatchFullDialog(
                                                     border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .height(46.dp)
+                                                        .height(48.dp)
                                                         .clickable(enabled = !controlsLocked) { profileDropdownExpanded = true }
                                                 ) {
                                                     Row(
@@ -2117,7 +2117,7 @@ fun UserManagerBatchFullDialog(
                                                 color = Color.White,
                                                 border = BorderStroke(1.dp, colors.primary),
                                                 modifier = Modifier
-                                                    .size(44.dp)
+                                                    .size(48.dp)
                                                     .clickable(enabled = !controlsLocked) { showAddProfileDialog = true }
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
@@ -2146,7 +2146,7 @@ fun UserManagerBatchFullDialog(
                                             border = BorderStroke(1.dp, colors.border),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(46.dp)
+                                                .height(48.dp)
                                                 .clickable(enabled = !controlsLocked) { showLinkTemplateDialog = true }
                                         ) {
                                             Row(
@@ -2232,7 +2232,7 @@ fun UserManagerBatchFullDialog(
                                                     border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .height(46.dp)
+                                                        .height(48.dp)
                                                         .clickable(enabled = !controlsLocked) { posDropdownExpanded = true }
                                                 ) {
                                                     Row(
@@ -2281,7 +2281,7 @@ fun UserManagerBatchFullDialog(
                                                 color = Color.White,
                                                 border = BorderStroke(1.dp, colors.primary),
                                                 modifier = Modifier
-                                                    .size(44.dp)
+                                                    .size(48.dp)
                                                     .clickable(enabled = !controlsLocked) { showAddPosDialog = true }
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
@@ -2376,7 +2376,7 @@ fun UserManagerBatchFullDialog(
                                                     border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .height(46.dp)
+                                                        .height(48.dp)
                                                         .clickable(enabled = !controlsLocked) { cardTypeDropdownExpanded = true }
                                                 ) {
                                                     Row(
@@ -2605,7 +2605,7 @@ fun UserManagerBatchFullDialog(
                                                         border = BorderStroke(1.dp, colors.borderStrong),
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .height(46.dp)
+                                                            .height(48.dp)
                                                             .clickable(enabled = !controlsLocked) { namePatternDropdownExpanded = true }
                                                     ) {
                                                         Row(
@@ -3582,7 +3582,7 @@ fun UserManagerBatchFullDialog(
                                                             IconButton(
                                                                 onClick = { pendingDeleteBatch = batch },
                                                                 enabled = !controlsLocked,
-                                                                modifier = Modifier.size(28.dp)
+                                                                modifier = Modifier.size(48.dp)
                                                             ) {
                                                                 Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف", tint = colors.error, modifier = Modifier.size(16.dp))
                                                             }
@@ -3685,7 +3685,7 @@ fun UserManagerBatchFullDialog(
                                                     IconButton(
                                                         onClick = { pendingDeleteBatch = batch },
                                                         enabled = !controlsLocked,
-                                                        modifier = Modifier.size(28.dp)
+                                                        modifier = Modifier.size(48.dp)
                                                     ) {
                                                         Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف دفعة قديمة", tint = colors.error, modifier = Modifier.size(16.dp))
                                                     }

@@ -548,7 +548,7 @@ fun LoginScreen(
                                 )
                                 IconButton(
                                     onClick = { viewModel.clearConnectionError() },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
@@ -971,7 +971,7 @@ fun LoginScreen(
                                                     },
                                                     modifier = Modifier
                                                         .weight(1f)
-                                                        .height(46.dp),
+                                                        .height(48.dp),
                                                     shape = RoundedCornerShape(12.dp),
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = if (l2tpStatus.isConnected || l2tpStatus.isBusy)
@@ -998,7 +998,7 @@ fun LoginScreen(
                                                     onClick = { saveL2tpSettings() },
                                                     modifier = Modifier
                                                         .width(92.dp)
-                                                        .height(46.dp),
+                                                        .height(48.dp),
                                                     shape = RoundedCornerShape(12.dp)
                                                 ) {
                                                     Icon(
@@ -1629,7 +1629,7 @@ fun LoginScreen(
                                         IconButton(
                                             onClick = { deleteConfirmRouter = conn },
                                             enabled = !isConnecting && !isTestingConnection,
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.DeleteOutline,
@@ -1759,7 +1759,7 @@ fun LoginScreen(
                             onClick = { showBackupRestoreDialog = true },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp),
+                                .height(48.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Row(

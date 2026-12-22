@@ -677,25 +677,25 @@ fun MovePad(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(
                     onClick = { onMove(-step, 0f) },
-                    modifier = Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 ) {
                     Text("→", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 IconButton(
                     onClick = { onMove(step, 0f) },
-                    modifier = Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 ) {
                     Text("←", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 IconButton(
                     onClick = { onMove(0f, -step) },
-                    modifier = Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 ) {
                     Text("↑", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 IconButton(
                     onClick = { onMove(0f, step) },
-                    modifier = Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 ) {
                     Text("↓", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }

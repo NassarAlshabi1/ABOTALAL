@@ -865,7 +865,7 @@ fun CloudBackupItem(
                 )
             }
 
-            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = "حذف",

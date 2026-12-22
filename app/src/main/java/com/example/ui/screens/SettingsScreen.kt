@@ -105,7 +105,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 color = Color.White.copy(alpha = 0.2f),
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .clickable { onBack() }
                             ) {

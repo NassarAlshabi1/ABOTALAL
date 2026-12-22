@@ -270,7 +270,7 @@ fun LogScreen(
                                     shape = CircleShape,
                                     color = Color.White.copy(alpha = 0.15f),
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
                                         .clickable { onBack() }
                                 ) {
@@ -313,7 +313,7 @@ fun LogScreen(
                                 ) {
                                     IconButton(
                                         onClick = { showClearConfirm = true },
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.DeleteSweep,

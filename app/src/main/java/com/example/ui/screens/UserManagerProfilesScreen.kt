@@ -156,7 +156,7 @@ fun UserManagerProfilesDialog(
                             IconButton(
                                 onClick = onDismiss,
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(colors.surfaceSubtle)
                             ) {
@@ -196,7 +196,7 @@ fun UserManagerProfilesDialog(
                                     color = colors.primary,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(44.dp)
+                                        .height(48.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             isImporting = true
@@ -242,7 +242,7 @@ fun UserManagerProfilesDialog(
                                     color = colors.accent,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(44.dp)
+                                        .height(48.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             refreshProfiles()
@@ -278,7 +278,7 @@ fun UserManagerProfilesDialog(
                                     color = colors.success,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(44.dp)
+                                        .height(48.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { showAddDialog = true }
                                 ) {
@@ -424,7 +424,7 @@ fun UserManagerProfilesDialog(
                                                         if (isSelected) colors.primary else colors.borderStrong
                                                     ),
                                                     modifier = Modifier
-                                                        .size(34.dp)
+                                                        .size(48.dp)
                                                         .clip(RoundedCornerShape(8.dp))
                                                         .clickable { currentPage = pageNum }
                                                 ) {
@@ -675,7 +675,7 @@ fun ProfileDetailCard(
                     // Edit (Green Pencil)
                     IconButton(
                         onClick = onEdit,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Edit,
@@ -688,7 +688,7 @@ fun ProfileDetailCard(
                     // Delete (Red Trash)
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Delete,

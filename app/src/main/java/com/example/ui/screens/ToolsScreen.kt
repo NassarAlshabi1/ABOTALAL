@@ -166,7 +166,7 @@ fun ToolsScreen(
                                             shape = CircleShape,
                                             color = Color.White.copy(alpha = 0.2f),
                                             modifier = Modifier
-                                                .size(40.dp)
+                                                .size(48.dp)
                                                 .clip(CircleShape)
                                                 .clickable { onBack() }
                                         ) {

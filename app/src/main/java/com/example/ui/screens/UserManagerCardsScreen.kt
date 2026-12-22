@@ -382,7 +382,7 @@ fun UserManagerCardsScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     color = colors.cardBgAlt,
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(48.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable { onBack() }
                                 ) {
@@ -652,7 +652,7 @@ fun UserManagerCardsScreen(
                         shape = RoundedCornerShape(10.dp),
                         color = colors.primary,
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
                                 // Same password-export warning as the menu path.
@@ -1027,7 +1027,7 @@ fun UserManagerCardsScreen(
                             shape = RoundedCornerShape(8.dp),
                             color = colors.primary,
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
                                     scope.launch {
@@ -1063,7 +1063,7 @@ fun UserManagerCardsScreen(
                                 border = BorderStroke(1.dp, colors.borderStrong),
                                 color = Color.White,
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { overflowMenuExpanded = true }
                             ) {
@@ -1349,7 +1349,7 @@ fun UserManagerCardsScreen(
                                                                 userToDelete = user.username
                                                                 showDeleteConfirmDialog = true
                                                             },
-                                                            modifier = Modifier.size(26.dp)
+                                                            modifier = Modifier.size(48.dp)
                                                         ) {
                                                             Icon(
                                                                 imageVector = Icons.Filled.Delete,

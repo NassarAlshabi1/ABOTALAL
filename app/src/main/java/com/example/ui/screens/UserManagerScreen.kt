@@ -372,7 +372,7 @@ fun UserManagerScreen(
                                     shape = RoundedCornerShape(9.dp),
                                     color = colors.cardBgAlt,
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(48.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .clickable { onBack() }
                                 ) {
@@ -433,7 +433,7 @@ fun UserManagerScreen(
                                     shape = RoundedCornerShape(9.dp),
                                     color = colors.cardBgAlt,
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(48.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .clickable { showPowerDialog = true }
                                 ) {
@@ -452,7 +452,7 @@ fun UserManagerScreen(
                                     shape = RoundedCornerShape(9.dp),
                                     color = colors.cardBgAlt,
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(48.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .clickable { showExitDialog = true }
                                 ) {
@@ -471,7 +471,7 @@ fun UserManagerScreen(
                                     shape = RoundedCornerShape(9.dp),
                                     color = colors.cardBgAlt,
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(48.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .clickable { viewModel.toggleDarkMode() }
                                 ) {
@@ -490,7 +490,7 @@ fun UserManagerScreen(
                                     shape = RoundedCornerShape(9.dp),
                                     color = colors.cardBgAlt,
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(48.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .clickable {
                                             feedbackMessage = "تغيير لغة الواجهة غير متاح في هذا الإصدار؛ الواجهة بالعربية فقط حالياً."

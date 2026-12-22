@@ -88,7 +88,7 @@ fun InterfacesScreen(
                                     shape = CircleShape,
                                     color = Color.White.copy(alpha = 0.15f),
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
                                         .clickable { onBack() }
                                 ) {
