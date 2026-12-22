@@ -18,6 +18,6 @@
     <string name="stat_active_cards_title">الكروت النشطة</string>
     <string name="stat_remaining_cards_title">الكروت المتبقية</string>
     <string name="stat_remaining_cards_footer">كروت الهوتسبوت: %1$d</string>
-    <string name="printing_system_banner_title">معا نظام الطباعة NetCraft</string>
+    <string name="printing_system_banner_title">مع نظام الطباعة NetCraft</string>
     <string name="action_view">عرض</string>
 </resources>

@@ -6,8 +6,9 @@ import com.arcansecurity.vpn.l2tpipsec.core.util.VpnLogger
 import com.example.BuildConfig
 
 /**
- * Forwards the protocol stack's diagnostics to logcat. Debug traces are only compiled into debug
- * builds, so a release APK does not log packet-level detail from a live VPN.
+ * Forwards the protocol stack's diagnostics to logcat. [log] itself
+ * enforces [isEnabled]: DEBUG is dropped in release builds, INFO and
+ * above are kept. Callers do not need to pre-check.
  */
 object L2tpLogger : VpnLogger {
 
@@ -15,6 +16,7 @@ object L2tpLogger : VpnLogger {
     private const val MAX_TAG = 23
 
     override fun log(level: LogLevel, tag: String, message: String, error: Throwable?) {
+        if (!isEnabled(level)) return
         val logTag = (TAG_PREFIX + tag).take(MAX_TAG)
         when (level) {
             LogLevel.DEBUG -> Log.d(logTag, message, error)
