@@ -14,7 +14,7 @@ object CardFilter {
     enum class Field { USERNAME, PROFILE, SERIAL, STATUS }
     enum class Sort { USERNAME_ASC, USERNAME_DESC, PROFILE_THEN_USERNAME, EXPIRED_FIRST }
 
-    fun apply(
+    fun filter(
         users: List<UserManagerUser>,
         scope: Scope = Scope.ALL,
         profile: String? = null,

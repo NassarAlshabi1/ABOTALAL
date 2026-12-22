@@ -155,15 +155,15 @@ class CardManageParityTest {
         )
         assertEquals(
             listOf("c3"),
-            CardFilter.apply(users, scope = CardFilter.Scope.EXPIRED).map { it.username },
+            CardFilter.filter(users, scope = CardFilter.Scope.EXPIRED).map { it.username },
         )
         assertEquals(
             listOf("b2", "c3"),
-            CardFilter.apply(users, profile = "10d").map { it.username },
+            CardFilter.filter(users, profile = "10d").map { it.username },
         )
         assertEquals(
             listOf("c3", "a1", "b2"),
-            CardFilter.apply(users, sort = CardFilter.Sort.EXPIRED_FIRST).map { it.username },
+            CardFilter.filter(users, sort = CardFilter.Sort.EXPIRED_FIRST).map { it.username },
         )
         assertEquals(listOf("10d", "30d"), CardFilter.profilesOf(users))
     }

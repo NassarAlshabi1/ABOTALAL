@@ -52,6 +52,7 @@ import com.example.data.ai.AiDoctorDiagnostics
 import com.example.data.ai.AiFix
 import com.example.data.ai.AiFixGuard
 import com.example.data.ai.RouterDiagnosticRedactor
+import com.example.domain.cards.BatchCredentialChange
 import com.example.domain.cards.ExistingVoucherUser
 import com.example.domain.cards.ParallelBatchConfig
 import com.example.domain.cards.ParallelBatchPhase
@@ -3912,6 +3913,12 @@ class MikroTikRepository(
                     }
                 }
             }
+            // Bulk kinds are diverted to runBulkUmOperation above and
+            // never reach this credential-only reconcile.
+            CredentialChangeKind.DELETE,
+            CredentialChangeKind.ENABLE,
+            CredentialChangeKind.DISABLE ->
+                error("bulk kind $resolvedKind reached credential reconcile")
         }
 
         // 3) Write-ahead journal BEFORE the first router write. If it
@@ -3972,6 +3979,11 @@ class MikroTikRepository(
                             renameField to item.newName,
                         ),
                     )
+                    // Bulk kinds execute in runBulkUmOperation only.
+                    CredentialChangeKind.DELETE,
+                    CredentialChangeKind.ENABLE,
+                    CredentialChangeKind.DISABLE ->
+                        error("bulk kind $resolvedKind reached credential write")
                 }
                 items[index] = item.copy(status = com.example.domain.cards.BatchCredentialChange.ItemStatus.APPLIED, error = "")
             } catch (e: CancellationException) {
@@ -4106,9 +4118,9 @@ class MikroTikRepository(
     ) {
         val change = com.example.domain.cards.BatchCredentialChange
         val action = when (kind) {
-            CredentialChangeKind.DELETE -> change.BulkAction.DELETE
-            CredentialChangeKind.ENABLE -> change.BulkAction.ENABLE
-            CredentialChangeKind.DISABLE -> change.BulkAction.DISABLE
+            CredentialChangeKind.DELETE -> BatchCredentialChange.BulkAction.DELETE
+            CredentialChangeKind.ENABLE -> BatchCredentialChange.BulkAction.ENABLE
+            CredentialChangeKind.DISABLE -> BatchCredentialChange.BulkAction.DISABLE
             else -> error("runBulkUmOperation called with $kind")
         }
         fun deliverError(message: String) {
@@ -4146,8 +4158,8 @@ class MikroTikRepository(
                 operationId = journal.operationId,
                 kindLabelAr = kindLabelAr,
                 done = items.count {
-                    it.status == change.ItemStatus.APPLIED ||
-                        it.status == change.ItemStatus.FAILED
+                    it.status == BatchCredentialChange.ItemStatus.APPLIED ||
+                        it.status == BatchCredentialChange.ItemStatus.FAILED
                 },
                 total = items.size,
             )
@@ -4220,9 +4232,9 @@ class MikroTikRepository(
         var cancelled = false
         fun markRemainingNotAttempted(fromIndex: Int, reason: String) {
             for (i in fromIndex until items.size) {
-                if (items[i].status == change.ItemStatus.PENDING) {
+                if (items[i].status == BatchCredentialChange.ItemStatus.PENDING) {
                     items[i] = items[i].copy(
-                        status = change.ItemStatus.NOT_ATTEMPTED, error = reason,
+                        status = BatchCredentialChange.ItemStatus.NOT_ATTEMPTED, error = reason,
                     )
                 }
             }
@@ -4230,7 +4242,7 @@ class MikroTikRepository(
         var index = 0
         while (index < items.size) {
             val item = items[index]
-            if (item.status != change.ItemStatus.PENDING) {
+            if (item.status != BatchCredentialChange.ItemStatus.PENDING) {
                 index++
                 continue
             }
@@ -4247,23 +4259,23 @@ class MikroTikRepository(
             try {
                 val numbers = idsByName[item.oldName] ?: item.oldName
                 when (action) {
-                    change.BulkAction.DELETE ->
+                    BatchCredentialChange.BulkAction.DELETE ->
                         umWrite(api, "user/remove", mapOf("numbers" to numbers))
-                    change.BulkAction.ENABLE -> umWrite(
+                    BatchCredentialChange.BulkAction.ENABLE -> umWrite(
                         api, "user/set",
                         mapOf("numbers" to numbers, "disabled" to "no"),
                     )
-                    change.BulkAction.DISABLE -> umWrite(
+                    BatchCredentialChange.BulkAction.DISABLE -> umWrite(
                         api, "user/set",
                         mapOf("numbers" to numbers, "disabled" to "yes"),
                     )
                 }
                 items[index] = item.copy(
-                    status = change.ItemStatus.APPLIED, error = "",
+                    status = BatchCredentialChange.ItemStatus.APPLIED, error = "",
                 )
             } catch (e: CancellationException) {
                 items[index] = item.copy(
-                    status = change.ItemStatus.UNKNOWN,
+                    status = BatchCredentialChange.ItemStatus.UNKNOWN,
                     error = "انقطعت الجلسة أثناء الكتابة؛ قد تكون طُبّقت",
                 )
                 markRemainingNotAttempted(index + 1, "انقطعت الجلسة قبل المحاولة")
@@ -4276,7 +4288,7 @@ class MikroTikRepository(
                     status = status,
                     error = (e.message ?: "خطأ غير معروف").take(200),
                 )
-                if (status == change.ItemStatus.UNKNOWN) {
+                if (status == BatchCredentialChange.ItemStatus.UNKNOWN) {
                     // Ambiguous: RouterOS may have applied it. Stop and
                     // name the rest NOT_ATTEMPTED instead of pressing a
                     // weak router and under-counting reality.
@@ -4299,7 +4311,7 @@ class MikroTikRepository(
 
         // 5) Finalise even when cancelled/session-changed.
         withContext(NonCancellable) {
-            val applied = items.filter { it.status == change.ItemStatus.APPLIED }
+            val applied = items.filter { it.status == BatchCredentialChange.ItemStatus.APPLIED }
             val complete = applied.size == items.size
             val summary = change.resultSummaryAr(
                 kindLabelAr, items, journal.operationId,
@@ -4313,9 +4325,9 @@ class MikroTikRepository(
                 if (user.username !in appliedNames) {
                     user
                 } else when (action) {
-                    change.BulkAction.DELETE -> null
-                    change.BulkAction.ENABLE -> user.copy(active = true)
-                    change.BulkAction.DISABLE -> user.copy(active = false)
+                    BatchCredentialChange.BulkAction.DELETE -> null
+                    BatchCredentialChange.BulkAction.ENABLE -> user.copy(active = true)
+                    BatchCredentialChange.BulkAction.DISABLE -> user.copy(active = false)
                 }
             }
             if (sessionGuard.isActive(generation)) {
@@ -4370,10 +4382,10 @@ class MikroTikRepository(
             ?: return " تحذير: سجل الدفعات غير متاح لتحديثه بعد العملية؛" +
                 " تحقق من الكروت على الراوتر قبل إعادة طباعة أي دفعة."
         val appliedNames = items
-            .filter { it.status == change.ItemStatus.APPLIED }
+            .filter { it.status == BatchCredentialChange.ItemStatus.APPLIED }
             .map { it.oldName }.toSet()
         val unknownNames = items
-            .filter { it.status == change.ItemStatus.UNKNOWN }
+            .filter { it.status == BatchCredentialChange.ItemStatus.UNKNOWN }
             .map { it.oldName }.toSet()
         if (appliedNames.isEmpty() && unknownNames.isEmpty()) return ""
         // UM operations must never rewrite a Hotspot batch record that
@@ -4390,9 +4402,9 @@ class MikroTikRepository(
                     if (card.username !in appliedNames) {
                         card
                     } else when (action) {
-                        change.BulkAction.DELETE -> null
-                        change.BulkAction.ENABLE -> card.copy(active = true)
-                        change.BulkAction.DISABLE -> card.copy(active = false)
+                        BatchCredentialChange.BulkAction.DELETE -> null
+                        BatchCredentialChange.BulkAction.ENABLE -> card.copy(active = true)
+                        BatchCredentialChange.BulkAction.DISABLE -> card.copy(active = false)
                     }
                 }
                 batchDao.update(

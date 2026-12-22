@@ -284,34 +284,34 @@ class BatchCredentialChangeTest {
     @Test
     fun `bulk reconcile distinguishes absent already-state and pending`() {
         val change = BatchCredentialChange
-        fun item(name: String) = change.ItemOutcome(oldName = name)
+        fun item(name: String) = BatchCredentialChange.ItemOutcome(oldName = name)
         val fresh = mapOf("on" to false, "off" to true)
         // Fresh delete plan: absent is a named failure, present pending.
         val deleteFresh = change.reconcileBulkItems(
-            change.BulkAction.DELETE,
+            BatchCredentialChange.BulkAction.DELETE,
             listOf(item("on"), item("gone")), fresh, isResume = false,
         )
         assertEquals(
-            listOf(change.ItemStatus.PENDING, change.ItemStatus.FAILED),
+            listOf(BatchCredentialChange.ItemStatus.PENDING, BatchCredentialChange.ItemStatus.FAILED),
             deleteFresh.map { it.status },
         )
         // Resume delete: absent counts applied (lost reply landed).
         val deleteResume = change.reconcileBulkItems(
-            change.BulkAction.DELETE,
+            BatchCredentialChange.BulkAction.DELETE,
             listOf(item("gone")), fresh, isResume = true,
         )
-        assertEquals(change.ItemStatus.APPLIED, deleteResume.single().status)
+        assertEquals(BatchCredentialChange.ItemStatus.APPLIED, deleteResume.single().status)
         // Toggle already in target state: applied without a write.
         val disable = change.reconcileBulkItems(
-            change.BulkAction.DISABLE,
+            BatchCredentialChange.BulkAction.DISABLE,
             listOf(item("on"), item("off"), item("gone")), fresh,
             isResume = false,
         )
         assertEquals(
             listOf(
-                change.ItemStatus.PENDING,
-                change.ItemStatus.APPLIED,
-                change.ItemStatus.FAILED,
+                BatchCredentialChange.ItemStatus.PENDING,
+                BatchCredentialChange.ItemStatus.APPLIED,
+                BatchCredentialChange.ItemStatus.FAILED,
             ),
             disable.map { it.status },
         )

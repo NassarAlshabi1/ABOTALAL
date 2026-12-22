@@ -307,7 +307,7 @@ fun UserManagerCardsScreen(
         ?.takeIf { it.query == searchQuery.trim() && it.field == searchFieldType }
         ?.results ?: rawUsers
     val filteredUsers = remember(effectiveUsers, selectedScope, searchQuery, searchFieldType, profileFilter, sortMode) {
-        CardFilter.apply(
+        CardFilter.filter(
             users = effectiveUsers,
             scope = when (selectedScope) {
                 "الكروت المفعلة (النشطة)" -> CardFilter.Scope.ACTIVE
