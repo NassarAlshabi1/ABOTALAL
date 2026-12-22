@@ -192,7 +192,7 @@ fun CloudScreen(
                                     color = Color.White.copy(alpha = 0.2f)
                                 ) {
                                     Text(
-                                        text = cloudInfo.status,
+                                        text = cloudInfo.status.ifBlank { "الحالة غير معروفة" },
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -503,7 +503,7 @@ fun CloudScreen(
                         }
 
                         Text(
-                            text = "رفع نسخة احتياطية مشفرة من إعدادات الراوتر إلى سحابة مايكروتيك وحذفها. الاستعادة من النسخة السحابية غير متاحة داخل التطبيق حالياً.",
+                            text = com.example.domain.cloud.CloudBackupPolicy.HONEST_DESCRIPTION,
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontFamily = CairoFontFamily
@@ -671,7 +671,11 @@ fun CloudScreen(
     if (showUploadBackupDialog) {
         var backupName by remember { mutableStateOf("backup-${System.currentTimeMillis() / 1000}") }
         var backupPassword by remember { mutableStateOf("") }
+        var backupPasswordConfirm by remember { mutableStateOf("") }
         var isUploading by remember { mutableStateOf(false) }
+        val backupPolicy = com.example.domain.cloud.CloudBackupPolicy
+        val backupInputError = backupPolicy.nameError(backupName)
+            ?: backupPolicy.passwordError(backupPassword, backupPasswordConfirm)
 
         AlertDialog(
             onDismissRequest = { showUploadBackupDialog = false },
@@ -711,13 +715,41 @@ fun CloudScreen(
                     OutlinedTextField(
                         value = backupPassword,
                         onValueChange = { backupPassword = it },
-                        label = { Text("كلمة مرور التشفير (اختياري)") },
+                        label = { Text("كلمة مرور تشفير النسخة (إلزامية)") },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
                     )
+
+                    OutlinedTextField(
+                        value = backupPasswordConfirm,
+                        onValueChange = { backupPasswordConfirm = it },
+                        label = { Text("تأكيد كلمة مرور النسخة") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+
+                    Text(
+                        text = backupPolicy.PASSWORD_WARNING,
+                        fontFamily = CairoFontFamily,
+                        fontSize = 12.sp,
+                        color = Brand.warning
+                    )
+                    if (backupPassword.isNotEmpty() || backupPasswordConfirm.isNotEmpty()) {
+                        backupInputError?.let { error ->
+                            Text(
+                                text = error,
+                                fontFamily = CairoFontFamily,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -739,7 +771,7 @@ fun CloudScreen(
                         )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
-                    enabled = !isUploading
+                    enabled = !isUploading && backupInputError == null
                 ) {
                     if (isUploading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
@@ -815,6 +847,17 @@ fun CloudBackupItem(
                     text = "الحجم: ${backup.size} | الوقت: ${backup.time}",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontFamily = CairoFontFamily
+                )
+                Text(
+                    text = com.example.domain.cloud.CloudBackupPolicy.encryptionLabel(backup.encrypted),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = when (backup.encrypted) {
+                        true -> Brand.success
+                        false -> Brand.error
+                        null -> Brand.warning
+                    },
                     fontFamily = CairoFontFamily
                 )
             }

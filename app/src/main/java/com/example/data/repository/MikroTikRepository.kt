@@ -7966,6 +7966,13 @@ class MikroTikRepository(
     }
 
     fun uploadCloudBackup(name: String, password: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        // A cloud backup without a password is not password-encrypted:
+        // refuse here too, not only in the dialog, so no caller can
+        // upload an unprotected full configuration by omission.
+        com.example.domain.cloud.CloudBackupPolicy.uploadError(name, password)?.let { error ->
+            repositoryScope.launch(Dispatchers.Main) { onError(error) }
+            return
+        }
         // Capture the session at acceptance time: a queued operation must
         // never run on, or publish into, a later login's router.
         val session = captureSession()
@@ -7981,7 +7988,7 @@ class MikroTikRepository(
                 try {
                     val params = mutableMapOf("action" to "create-and-upload")
                     if (name.isNotBlank()) params["name"] = name.trim()
-                    if (password.isNotEmpty()) params["password"] = password // never trim a password
+                    params["password"] = password // required above; never trim a password
                     // v6 exposes exactly one cloud slot. Re-uploading without
                     // replace= fails once that slot is occupied, so reuse the
                     // existing slot explicitly instead of surfacing a false error.
