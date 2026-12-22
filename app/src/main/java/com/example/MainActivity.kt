@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import com.example.ui.components.AppFeedback
 import com.example.ui.components.AppFeedbackHost
 import com.example.domain.operations.HomeNavigationPolicy
 import com.example.domain.operations.NavigationDecision
+import com.example.domain.operations.ShellTab
 import kotlinx.coroutines.delay
 import com.example.ui.components.DeveloperWelcomeDialog
 import com.example.ui.screens.*
@@ -167,26 +169,30 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     val hotspotProfiles by viewModel.hotspotProfiles.collectAsStateWithLifecycle()
 
     var showSplash by rememberSaveable { mutableStateOf(true) }
-    // 0 = الرئيسية, 1 = الهوتسبوت, 2 = السجل, 3 = الشبكة, 4 = يوزر مانجر,
-    // 5 = التصاميم, 6 = الأدوات, 7 = الكلاود
-    var currentTab by rememberSaveable { mutableIntStateOf(0) }
+    // Typed destination, saved by name (never by ordinal).
+    var currentTab by rememberSaveable(
+        stateSaver = Saver<ShellTab, String>(
+            save = { it.name },
+            restore = { ShellTab.fromName(it) },
+        )
+    ) { mutableStateOf(viewModel.shellTab.value) }
     // Dashboard batch navigation: profile filter for the target screen.
     var pendingToolsView by remember { mutableStateOf<ToolsActiveView>(ToolsActiveView.MainList) }
     var pendingUmProfileFilter by remember { mutableStateOf<String?>(null) }
     var pendingHotspotProfileFilter by remember { mutableStateOf<String?>(null) }
     // Destination being opened; while non-null the shell shows the
     // navigation loading indicator and ignores further tab taps.
-    var pendingTab by remember { mutableStateOf<Int?>(null) }
+    var pendingTab by remember { mutableStateOf<ShellTab?>(null) }
 
     // Single guarded entry point for every shell navigation: unknown or
     // not-yet-enabled destinations and router-bound features while
     // disconnected are refused with a plain reason instead of silently
     // landing on the home screen.
-    fun navigateTo(tab: Int) {
+    fun navigateTo(tab: ShellTab) {
         if (pendingTab != null || tab == currentTab) return
         when (val decision = HomeNavigationPolicy.guard(tab, isConnected)) {
             is NavigationDecision.Blocked -> AppFeedback.info(decision.reasonAr)
-            is NavigationDecision.Allowed -> pendingTab = decision.destination.tab
+            is NavigationDecision.Allowed -> pendingTab = ShellTab.fromTab(decision.destination.tab)
         }
     }
     fun navigateFromDashboard(code: Int) {
@@ -195,8 +201,8 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
             HomeNavigationPolicy.resolveDashboardRequest(code, isConnected)) {
             is NavigationDecision.Blocked -> AppFeedback.info(decision.reasonAr)
             is NavigationDecision.Allowed ->
-                if (decision.destination.tab != currentTab) {
-                    pendingTab = decision.destination.tab
+                if (ShellTab.fromTab(decision.destination.tab) != currentTab) {
+                    pendingTab = ShellTab.fromTab(decision.destination.tab)
                 }
         }
     }
@@ -206,14 +212,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
         // switch. The delay is only the indicator's floor, not a load.
         delay(HomeNavigationPolicy.MIN_LOADING_VISIBLE_MS)
         currentTab = target
+        viewModel.setShellTab(target)
         pendingTab = null
     }
     // A restored tab that no longer exists must not render a blank shell.
     LaunchedEffect(currentTab, isConnected) {
-        if (isConnected && HomeNavigationPolicy.destination(currentTab) == null) {
-            AppFeedback.info("هذه الشاشة غير موجودة في هذا الإصدار؛ عُدت إلى الرئيسية.")
-            currentTab = 0
-        }
+        // ShellTab is exhaustive by construction; a restored unknown name
+        // already fell back to HOME in the saver.
     }
 
     // Dialogs for Header Actions
@@ -264,14 +269,14 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
             LoginScreen(
                 viewModel = viewModel,
                 onLoginSuccess = {
-                    currentTab = 0 // Navigate to Dashboard
+                    currentTab = ShellTab.HOME // Navigate to Dashboard
                 }
             )
         } else {
             // Back handler when logged in
             BackHandler {
-                if (currentTab != 0) {
-                    navigateTo(0)
+                if (currentTab != ShellTab.HOME) {
+                    navigateTo(ShellTab.HOME)
                 } else {
                     showExitAppDialog = true
                 }
@@ -285,7 +290,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
             Scaffold(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    if (currentTab == 0) {
+                    if (currentTab == ShellTab.HOME) {
                         // Top Header Bar for Home/Dashboard with luxurious teal/blue horizontal gradient
                         Surface(
                             modifier = Modifier
@@ -493,7 +498,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                     }
                 },
                 bottomBar = {
-                    if (currentTab == 0) {
+                    if (currentTab == ShellTab.HOME) {
                         // Custom Bottom Navigation Bar only shown on the Main Screen
                         Surface(
                             modifier = Modifier
@@ -520,9 +525,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
-                                            selected = currentTab == 0,
+                                            selected = currentTab == ShellTab.HOME,
                                             role = Role.Tab
-                                        ) { navigateTo(0) }
+                                        ) { navigateTo(ShellTab.HOME) }
                                         .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
                                 ) {
                                     Surface(
@@ -567,9 +572,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
-                                            selected = currentTab == 1,
+                                            selected = currentTab == ShellTab.HOTSPOT,
                                             role = Role.Tab
-                                        ) { navigateTo(1) }
+                                        ) { navigateTo(ShellTab.HOTSPOT) }
                                         .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
@@ -596,9 +601,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
-                                            selected = currentTab == 2,
+                                            selected = currentTab == ShellTab.LOG,
                                             role = Role.Tab
-                                        ) { navigateTo(2) }
+                                        ) { navigateTo(ShellTab.LOG) }
                                         .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
@@ -625,9 +630,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
-                                            selected = currentTab == 6,
+                                            selected = currentTab == ShellTab.TOOLS,
                                             role = Role.Tab
-                                        ) { navigateTo(6) }
+                                        ) { navigateTo(ShellTab.TOOLS) }
                                         .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
@@ -654,9 +659,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
-                                            selected = currentTab == 3,
+                                            selected = currentTab == ShellTab.NETWORK,
                                             role = Role.Tab
-                                        ) { navigateTo(3) }
+                                        ) { navigateTo(ShellTab.NETWORK) }
                                         .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
@@ -683,9 +688,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
-                                            selected = currentTab == 7,
+                                            selected = currentTab == ShellTab.CLOUD,
                                             role = Role.Tab
-                                        ) { navigateTo(7) }
+                                        ) { navigateTo(ShellTab.CLOUD) }
                                         .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
@@ -713,7 +718,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         .padding(innerPadding)
                 ) {
                     when (currentTab) {
-                        0 -> DashboardScreen(
+                        ShellTab.HOME -> DashboardScreen(
                             viewModel = viewModel,
                             navigateToTab = { tabIndex ->
                                 navigateFromDashboard(tabIndex)
@@ -721,71 +726,71 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                             onOpenBatch = { mode, profileName ->
                                 if (mode == "HOTSPOT") {
                                     pendingHotspotProfileFilter = profileName
-                                    navigateTo(1)
+                                    navigateTo(ShellTab.HOTSPOT)
                                 } else {
                                     pendingUmProfileFilter = profileName
-                                    navigateTo(4)
+                                    navigateTo(ShellTab.USER_MANAGER)
                                 }
                             }
                         )
-                        1 -> HotspotScreen(
+                        ShellTab.HOTSPOT -> HotspotScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(0) },
+                            onBack = { navigateTo(ShellTab.HOME) },
                             initialProfileFilter = pendingHotspotProfileFilter,
                             onProfileFilterConsumed = {
                                 pendingHotspotProfileFilter = null
                             }
                         )
-                        2 -> LogScreen(
+                        ShellTab.LOG -> LogScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(0) }
+                            onBack = { navigateTo(ShellTab.HOME) }
                         )
-                        3 -> InterfacesScreen(
+                        ShellTab.NETWORK -> InterfacesScreen(
                             viewModel = viewModel,
                             onRouterDisconnected = { viewModel.logout() },
-                            onBack = { navigateTo(0) }
+                            onBack = { navigateTo(ShellTab.HOME) }
                         )
-                        4 -> UserManagerScreen(
+                        ShellTab.USER_MANAGER -> UserManagerScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(0) },
+                            onBack = { navigateTo(ShellTab.HOME) },
                             initialCardProfileFilter = pendingUmProfileFilter,
                             onCardFilterConsumed = {
                                 pendingUmProfileFilter = null
                             }
                         )
-                        5 -> DesignsScreen(
+                        ShellTab.DESIGNS -> DesignsScreen(
                             availableUmPackages = userManagerProfiles.map { it.name },
                             availableHotspotProfiles = hotspotProfiles.map { it.name },
-                            onBack = { navigateTo(0) }
+                            onBack = { navigateTo(ShellTab.HOME) }
                         )
-                        6 -> ToolsScreen(
+                        ShellTab.TOOLS -> ToolsScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(0) },
+                            onBack = { navigateTo(ShellTab.HOME) },
                             initialSubView = pendingToolsView,
-                            onOpenSettings = { navigateTo(9) }
+                            onOpenSettings = { navigateTo(ShellTab.SETTINGS) }
                         )
-                        7 -> CloudScreen(
+                        ShellTab.CLOUD -> CloudScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(0) }
+                            onBack = { navigateTo(ShellTab.HOME) }
                         )
-                        8 -> OperationsCenterScreen(
+                        ShellTab.OPERATIONS -> OperationsCenterScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(0) }
+                            onBack = { navigateTo(ShellTab.HOME) }
                         )
-                        9 -> SettingsScreen(
+                        ShellTab.SETTINGS -> SettingsScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(0) },
+                            onBack = { navigateTo(ShellTab.HOME) },
                             onOpenTelegram = {
                                 pendingToolsView = ToolsActiveView.TelegramConfig
-                                navigateTo(6)
+                                navigateTo(ShellTab.TOOLS)
                             },
                             onOpenAiDoctor = {
                                 pendingToolsView = ToolsActiveView.AiDoctor
-                                navigateTo(6)
+                                navigateTo(ShellTab.TOOLS)
                             },
-                            onOpenCloud = { navigateTo(7) },
-                            onOpenDesigns = { navigateTo(5) },
-                            onOpenLog = { navigateTo(2) }
+                            onOpenCloud = { navigateTo(ShellTab.CLOUD) },
+                            onOpenDesigns = { navigateTo(ShellTab.DESIGNS) },
+                            onOpenLog = { navigateTo(ShellTab.LOG) }
                         )
                     }
                     // Navigation loading indicator: shown while a guarded
@@ -793,10 +798,10 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                     // going; taps are ignored until it lands (navigateTo).
                     pendingTab?.let { target ->
                         val label = HomeNavigationPolicy.transitionLabelAr(
-                            currentTab, target,
+                            currentTab.tab, target.tab,
                         )
                         if (label != null && HomeNavigationPolicy.isLoadingVisible(
-                                target, currentTab,
+                                target.tab, currentTab.tab,
                                 HomeNavigationPolicy.MIN_LOADING_VISIBLE_MS - 1,
                             )
                         ) {

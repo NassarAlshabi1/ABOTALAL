@@ -7,7 +7,10 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.BatchJournalEntity
@@ -15,6 +18,7 @@ import com.example.data.local.CardOutboxEntity
 import com.example.data.maintenance.LocalMaintenanceScheduler
 import com.example.data.outbox.CardOutboxScheduler
 import com.example.domain.operations.OperationsSyncState
+import com.example.domain.operations.ShellTab
 import com.example.domain.operations.RouterHealthSnapshot
 import com.example.domain.operations.SyncScope
 import com.example.domain.cards.CardOutboxPolicy
@@ -51,7 +55,20 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class MikroTikViewModel(application: Application) : AndroidViewModel(application) {
+class MikroTikViewModel(
+    application: Application,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+) : AndroidViewModel(application) {
+
+    /** Shell destination restored after process death (name, never ordinal). */
+    val shellTab: StateFlow<ShellTab> =
+        savedStateHandle.getStateFlow(KEY_SHELL_TAB, ShellTab.HOME.name)
+            .map { ShellTab.fromName(it) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, ShellTab.HOME)
+
+    fun setShellTab(tab: ShellTab) {
+        savedStateHandle[KEY_SHELL_TAB] = tab.name
+    }
     
     private val database = AppDatabase.getDatabase(application)
     private val routerDao = database.routerDao()
@@ -1433,13 +1450,17 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
 
     // Simple Factory pattern for ViewModel Initialization
     class Factory(private val application: Application) : ViewModelProvider.Factory {
-        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             if (modelClass.isAssignableFrom(MikroTikViewModel::class.java)) {
                 @Suppress("UNCHECKED_CAST")
-                return MikroTikViewModel(application) as T
+                return MikroTikViewModel(application, extras.createSavedStateHandle()) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class")
         }
+    }
+
+    companion object {
+        const val KEY_SHELL_TAB = "shell_tab"
     }
 }
 

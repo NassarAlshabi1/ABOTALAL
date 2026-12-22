@@ -165,6 +165,18 @@ object NeighborNetwatchPolicy {
 // Navigation guard + transition loading indicator
 // ---------------------------------------------------------------------
 
+/** Typed shell destinations; [tab] is the stable persisted index. */
+enum class ShellTab(val tab: Int) {
+    HOME(0), HOTSPOT(1), LOG(2), NETWORK(3), USER_MANAGER(4),
+    DESIGNS(5), TOOLS(6), CLOUD(7), OPERATIONS(8), SETTINGS(9);
+
+    companion object {
+        fun fromTab(tab: Int): ShellTab? = entries.firstOrNull { it.tab == tab }
+        fun fromName(name: String?): ShellTab =
+            entries.firstOrNull { it.name == name } ?: HOME
+    }
+}
+
 data class ShellDestination(
     val tab: Int,
     val labelAr: String,
@@ -199,6 +211,11 @@ object HomeNavigationPolicy {
 
     fun destination(tab: Int): ShellDestination? =
         destinations.firstOrNull { it.tab == tab }
+
+    fun destination(tab: ShellTab): ShellDestination = destination(tab.tab)!!
+
+    fun guard(tab: ShellTab, connected: Boolean): NavigationDecision =
+        guard(tab.tab, connected)
 
     /**
      * Honest access guard: an unknown tab, a not-yet-enabled feature, or a
