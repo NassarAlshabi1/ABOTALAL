@@ -1,6 +1,5 @@
 package com.example.ui.screens.ops
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,8 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -26,24 +29,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.i18n.MkStrings
+import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 
 /**
- * شاشة «الاعدادات والصيانة» — منقولة من استخراج MKCards v2.0.1
- * (المصدر: views.settings + views.settings_tabs + كتالوج i18n: settings_*, dashboard_backups_settings).
- * الأقسام: الإعدادات (الثيم)، النسخ الاحتياطية، الملاحظات، معلومات التطبيق.
- * تبديل الثيم مربوط فعلياً بـ MikroTikViewModel.toggleDarkMode() مع حفظ دائم.
+ * شاشة «الاعدادات والصيانة» — مربوطة فعلياً بـ MikroTikViewModel:
+ * - تبديل الثيم مع حفظ دائم
+ * - إنشاء نسخة احتياطية للراوتر وعرض عدد النسخ المتوفرة
+ * - معلومات الإصدار الفعلية من BuildConfig
  */
-
 @Composable
 fun SettingsScreen(
     viewModel: MikroTikViewModel,
     onBack: () -> Unit
 ) {
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
-    var feedback by remember { mutableStateOf<String?>(null) }
+    val conn by viewModel.currentConnection.collectAsStateWithLifecycle()
+    var isBackingUp by remember { mutableStateOf(false) }
+    var isLoadingBackups by remember { mutableStateOf(false) }
+    var backupsCountText by remember { mutableStateOf<String?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -53,8 +60,7 @@ fun SettingsScreen(
                 .padding(horizontal = 14.dp)
         ) {
             OpsScreenHeader(title = MkStrings.navSettingsMaintenance, onBack = onBack)
-            OpsPreviewBanner()
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
             // الإعدادات
             OpsSectionCard(title = MkStrings.settingsTabSettings) {
@@ -82,54 +88,75 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(14.dp))
 
-            // النسخ الاحتياطية
+            // النسخ الاحتياطية للراوتر
             OpsSectionCard(
                 title = MkStrings.settingsTabBackups,
                 subtitle = MkStrings.dashboardBackupsSettings
             ) {
-                Text(
-                    text = "ستُربط هذه القائمة بوحدات النسخ الاحتياطي المستخرجة: local_backup، portal_backup، ledger_backup_summary.",
-                    fontFamily = CairoFontFamily,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                OpsInfoRow("الراوتر المتصل", conn?.host ?: "غير متصل")
+                backupsCountText?.let {
+                    OpsInfoRow("النسخ على الراوتر", it)
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    enabled = !isBackingUp,
+                    onClick = {
+                        isBackingUp = true
+                        viewModel.createRouterBackup(
+                            onSuccess = { name ->
+                                isBackingUp = false
+                                AppFeedback.success("تم إنشاء النسخة الاحتياطية: $name")
+                            },
+                            onError = { err ->
+                                isBackingUp = false
+                                AppFeedback.error(err)
+                            }
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isBackingUp) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("إنشاء نسخة احتياطية الآن", fontFamily = CairoFontFamily)
+                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
-                    onClick = { feedback = "قائمة النسخ الاحتياطية — الربط لم يكتمل بعد" },
+                    enabled = !isLoadingBackups,
+                    onClick = {
+                        isLoadingBackups = true
+                        viewModel.fetchRouterBackups(
+                            onSuccess = { list ->
+                                isLoadingBackups = false
+                                backupsCountText = "${list.size} ملف"
+                                AppFeedback.info("عدد النسخ الاحتياطية: ${list.size}")
+                            },
+                            onError = { err ->
+                                isLoadingBackups = false
+                                AppFeedback.error(err)
+                            }
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(MkStrings.dashboardManageRouters, fontFamily = CairoFontFamily)
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-
-            // الملاحظات
-            OpsSectionCard(title = MkStrings.settingsTabFeedback) {
-                OutlinedButton(
-                    onClick = { feedback = "نموذج الملاحظات — الربط لم يكتمل بعد" },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("إرسال ملاحظة", fontFamily = CairoFontFamily)
+                    if (isLoadingBackups) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("عرض عدد النسخ الاحتياطية", fontFamily = CairoFontFamily)
                 }
             }
             Spacer(Modifier.height(14.dp))
 
             // معلومات التطبيق
-            OpsSectionCard(title = MkStrings.appTitle) {
-                OpsInfoRow("الإصدار", "2.0.1")
-                OpsInfoRow("رقم البناء", "26111103")
-                OpsInfoRow("المصدر", "استخراج MKCards v2.0.1")
+            OpsSectionCard(title = "معلومات التطبيق") {
+                OpsInfoRow("التطبيق", "NetCraft")
+                OpsInfoRow("الإصدار", BuildConfig.VERSION_NAME)
+                OpsInfoRow("رقم البناء", BuildConfig.VERSION_CODE.toString())
+                OpsInfoRow("التوافق", "MKCards workflows")
             }
 
-            feedback?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = it,
-                    fontFamily = CairoFontFamily,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
             Spacer(Modifier.height(24.dp))
         }
     }

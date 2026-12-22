@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -12,8 +13,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.*
@@ -59,6 +62,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             val application = context.applicationContext as Application
+            var crashReport by remember { mutableStateOf(NetCraftApp.readLastCrashReport(application)) }
             val viewModel: MikroTikViewModel = viewModel(
                 factory = MikroTikViewModel.Factory(application)
             )
@@ -86,6 +90,47 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
+                    )
+                }
+
+                crashReport?.let { report ->
+                    AlertDialog(
+                        onDismissRequest = { crashReport = null },
+                        title = {
+                            Text(
+                                "تقرير آخر انهيار للتطبيق",
+                                fontFamily = CairoFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 320.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                Text(report, fontSize = 11.sp)
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                runCatching {
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "NetCraft last_crash.txt")
+                                        putExtra(Intent.EXTRA_TEXT, report)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "مشاركة تقرير الانهيار"))
+                                }
+                            }) { Text("مشاركة", fontFamily = CairoFontFamily) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                NetCraftApp.clearLastCrashReport(application)
+                                crashReport = null
+                            }) { Text("حذف وإغلاق", fontFamily = CairoFontFamily) }
+                        }
                     )
                 }
             }
@@ -571,8 +616,14 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                             viewModel = viewModel,
                             onBack = { currentTab = 0 }
                         )
-                        8 -> ActivesScreen(onBack = { currentTab = 0 })
-                        9 -> AccountingScreen(onBack = { currentTab = 0 })
+                        8 -> ActivesScreen(
+                            viewModel = viewModel,
+                            onBack = { currentTab = 0 }
+                        )
+                        9 -> AccountingScreen(
+                            viewModel = viewModel,
+                            onBack = { currentTab = 0 }
+                        )
                         10 -> ExpensesScreen(onBack = { currentTab = 0 })
                         11 -> ProfileScreen(
                             viewModel = viewModel,
