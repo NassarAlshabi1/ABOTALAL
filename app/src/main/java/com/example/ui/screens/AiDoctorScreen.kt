@@ -215,11 +215,11 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         }
     }
 
-    val background = if (darkMode) colors.textPrimary else colors.surfaceSubtle
-    val card = if (darkMode) Color(0xFF1E293B) else Color.White
-    val textColor = if (darkMode) colors.surfaceSubtle else colors.textPrimary
-    val subdued = if (darkMode) colors.borderStrong else colors.textMuted
-    val border = if (darkMode) Color(0xFF334155) else colors.border
+    val background = colors.screenBg
+    val card = colors.cardBg
+    val textColor = colors.textPrimary
+    val subdued = colors.textMuted
+    val border = colors.border
     val successColor = colors.success
     val errorColor = colors.error
     val warningColor = colors.warning
@@ -645,7 +645,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         }
 
                         if (!settingsReady) {
-                            Surface(color = if (darkMode) Color(0xFF3B2F1A) else Color(0xFFFFF7E6), shape = RoundedCornerShape(14.dp)) {
+                            Surface(color = colors.warningContainer, shape = RoundedCornerShape(14.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -714,7 +714,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         diagnosis?.let { result ->
                             DoctorSectionCard(title = "التشخيص والاقتراحات", icon = Icons.Filled.HealthAndSafety, card = card, textColor = textColor) {
                                 Text("توصيات مولدة من مزود AI وليست أوامر مؤكدة. لا يُطبق أي إصلاح تلقائيًا؛ تختار أنت ما تريد ثم تؤكد، مع نسخة احتياطية إلزامية. حاجز التوافق ليس مدققًا كاملًا، لذا راجع كل أمر.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = warningColor)
-                                Surface(color = if (darkMode) colors.textPrimary else colors.surfaceSubtle, shape = RoundedCornerShape(10.dp)) {
+                                Surface(color = colors.cardBgAlt, shape = RoundedCornerShape(10.dp)) {
                                     SelectionContainer {
                                         Text(result, modifier = Modifier.fillMaxWidth().padding(12.dp), fontFamily = CairoFontFamily, fontSize = 12.sp, color = textColor, textAlign = TextAlign.Start)
                                     }
@@ -731,7 +731,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                     } else {
                                         suggestedFixes.forEachIndexed { index, fix ->
                                             val checked = index in selectedFixes
-                                            Surface(color = if (darkMode) colors.textPrimary else colors.surfaceSubtle, shape = RoundedCornerShape(12.dp)) {
+                                            Surface(color = colors.cardBgAlt, shape = RoundedCornerShape(12.dp)) {
                                                 Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Checkbox(
@@ -799,7 +799,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                     ) { Text("مسح السجل", fontFamily = CairoFontFamily, fontSize = 12.sp) }
                                 }
                                 history.forEach { entry ->
-                                    Surface(color = if (darkMode) colors.textPrimary else colors.surfaceSubtle, shape = RoundedCornerShape(12.dp)) {
+                                    Surface(color = colors.cardBgAlt, shape = RoundedCornerShape(12.dp)) {
                                         Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(
                                                 "${historyDateText(entry)} — ${entry.providerLabel} / ${entry.modelName}",
@@ -1078,7 +1078,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             }
                         }
 
-                        Surface(color = if (darkMode) colors.textPrimary else colors.surfaceSubtle, shape = RoundedCornerShape(14.dp)) {
+                        Surface(color = colors.cardBgAlt, shape = RoundedCornerShape(14.dp)) {
                             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("الخصوصية والتوافق", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = textColor)
                                 Text("تُحفظ API Key والترويسات الحساسة مشفّرة عبر Android Keystore. يدعم التحليل واجهات chat-completions المتوافقة مع OpenAI؛ لا يعني إدخال URL وحده أن الموصل موجود أو متوافق.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)

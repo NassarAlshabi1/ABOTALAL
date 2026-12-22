@@ -115,6 +115,7 @@ fun UserManagerBatchFullDialog(
     onDeleteBatch: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = netCraftColors()
     val context = LocalContext.current
     val designsViewModel: DesignsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
         factory = DesignsViewModel.Factory(context)
@@ -1315,7 +1316,6 @@ fun UserManagerBatchFullDialog(
         addDescription: String = "",
         showSearch: Boolean = true,
     ) {
-        val colors = netCraftColors()
         var expanded by remember { mutableStateOf(false) }
         var query by remember { mutableStateOf("") }
         val filtered = CardCreationOptions.filterByQuery(options, query)
@@ -1440,7 +1440,6 @@ fun UserManagerBatchFullDialog(
     // the recent-batches table.
     @Composable
     fun RegistrationSection() {
-        val colors = netCraftColors()
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),

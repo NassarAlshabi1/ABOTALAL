@@ -1771,7 +1771,6 @@ fun UserManagerCard(
     onClick: () -> Unit
 ) {
     val colors = netCraftColors()
-    val colors = netCraftColors()
     Surface(
         shape = RoundedCornerShape(16.dp),
         shadowElevation = 2.dp,
