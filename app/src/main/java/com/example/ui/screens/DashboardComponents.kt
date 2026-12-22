@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -46,15 +45,14 @@ import com.example.domain.operations.DashboardPager
 import com.example.domain.operations.DashboardSnapshot
 import com.example.domain.operations.NeighborNetwatchEligibility
 import com.example.domain.operations.NeighborNetwatchPolicy
+import com.example.domain.operations.TemperatureLevel
 import com.example.domain.operations.itemNumber
 import com.example.R
 import com.example.ui.components.LiveLineChart
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.CairoFontFamily
-import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.netCraftColors
 import com.example.ui.viewmodel.MikroTikViewModel
-import com.example.ui.theme.Brand
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -68,10 +66,11 @@ fun RouterDetailPill(
     hasProgressBar: Boolean = false,
     progressFraction: Float = 0f
 ) {
+    val colors = netCraftColors()
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = Color.Black.copy(alpha = 0.22f)
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(Radii.md),
+        color = colors.textOnPrimary.copy(alpha = 0.14f),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -83,27 +82,30 @@ fun RouterDetailPill(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color(0xFF99F6E4),
+                        tint = colors.textOnPrimary.copy(alpha = 0.88f),
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = label,
                         fontFamily = CairoFontFamily,
-                        color = Color(0xFFCCFBF1),
+                        color = colors.textOnPrimary.copy(alpha = 0.88f),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Text(
                     text = value,
                     fontFamily = CairoFontFamily,
-                    color = Color.White,
+                    color = colors.textOnPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -118,13 +120,13 @@ fun RouterDetailPill(
                         .fillMaxWidth()
                         .height(3.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.25f))
+                        .background(colors.textOnPrimary.copy(alpha = 0.30f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(fraction = progressFraction.coerceIn(0f, 1f))
                             .fillMaxHeight()
-                            .background(Color(0xFF38BDF8))
+                            .background(colors.textOnPrimary)
                     )
                 }
             }
@@ -144,10 +146,10 @@ fun StatCardItem(
     onClick: () -> Unit
 ) {
     val colors = netCraftColors()
-    val dark = LocalIsDarkTheme.current
 
     Surface(
         modifier = modifier
+            .heightIn(min = 48.dp)
             .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radii.md))
             .clip(RoundedCornerShape(Radii.md))
             .clickable { onClick() },
@@ -171,11 +173,14 @@ fun StatCardItem(
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (dark) iconTint.copy(alpha = 0.2f) else iconBackground,
+                    color = iconBackground,
                     modifier = Modifier.size(24.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -194,7 +199,9 @@ fun StatCardItem(
                 fontFamily = CairoFontFamily,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = colors.textPrimary
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
             Text(
@@ -221,23 +228,21 @@ fun ServiceCard(
     onClick: () -> Unit
 ) {
     val colors = netCraftColors()
-    val dark = LocalIsDarkTheme.current
-    val actualBg = if (dark) colors.cardBg else backgroundColor
-    val titleColor = colors.textPrimary
+    val titleColor = contentColor
 
     Surface(
         modifier = modifier
-            .height(78.dp)
+            .heightIn(min = 78.dp)
             .shadow(elevation = if (hasBorder) 1.dp else 2.dp, shape = RoundedCornerShape(Radii.md))
             .clip(RoundedCornerShape(Radii.md))
             .clickable { onClick() },
         shape = RoundedCornerShape(Radii.md),
-        color = actualBg,
-        border = colors.cardBorderStroke ?: if (hasBorder) {
-            CardDefaults.outlinedCardBorder().copy(
-                brush = Brush.horizontalGradient(listOf(Brand.border, Brand.surfaceSubtle))
-            )
-        } else null
+        color = backgroundColor,
+        border = if (hasBorder || colors.cardBorderStroke != null) {
+            BorderStroke(1.dp, colors.cardBorder)
+        } else {
+            null
+        }
     ) {
         Column(
             modifier = Modifier
@@ -287,19 +292,17 @@ fun WideServiceCard(
     onClick: () -> Unit
 ) {
     val colors = netCraftColors()
-    val dark = LocalIsDarkTheme.current
-    val actualBg = if (dark) colors.cardBg else backgroundColor
-    val titleColor = colors.textPrimary
+    val titleColor = contentColor
 
     Surface(
         modifier = modifier
-            .height(68.dp)
+            .heightIn(min = 68.dp)
             .shadow(elevation = 2.dp, shape = RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
-        color = actualBg,
-        border = colors.cardBorderStroke
+        color = backgroundColor,
+        border = BorderStroke(1.dp, colors.cardBorder)
     ) {
         Row(
             modifier = Modifier
@@ -330,7 +333,9 @@ fun WideServiceCard(
                 fontFamily = CairoFontFamily,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = titleColor
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -429,6 +434,51 @@ internal fun LiveMetricCard(
 
 internal const val DASHBOARD_UNAVAILABLE = "غير متاح"
 
+/**
+ * Whether the dashboard alert surface should exist at all. Alerts are
+ * conditional only: an abnormal temperature reading, pending work, a
+ * confirmed-expired card, or a sync conflict. A normal/unknown
+ * temperature with nothing pending shows no banner (the manual
+ * temperature read stays available outside the alert surface).
+ */
+internal fun dashboardHasAlerts(
+    pendingOperations: Int,
+    expiredCards: Int?,
+    conflicts: Int,
+    temperatureLevel: TemperatureLevel,
+): Boolean =
+    pendingOperations > 0 ||
+        (expiredCards ?: 0) > 0 ||
+        conflicts > 0 ||
+        temperatureLevel == TemperatureLevel.WATCH ||
+        temperatureLevel == TemperatureLevel.NEEDS_COOLING ||
+        temperatureLevel == TemperatureLevel.STALE
+
+/** Clear section heading used across the redesigned dashboard. */
+@Composable
+internal fun DashboardSectionTitle(title: String, subtitle: String) {
+    val colors = netCraftColors()
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            fontFamily = CairoFontFamily,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = subtitle,
+            fontFamily = CairoFontFamily,
+            fontSize = 12.sp,
+            color = colors.textSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 internal fun dashboardCountText(value: Int?): String =
     value?.let { String.format(Locale.US, "%,d", it) } ?: DASHBOARD_UNAVAILABLE
 
@@ -476,8 +526,8 @@ internal fun DashboardStatsStrip(
                 modifier = Modifier.weight(1f),
                 title = "المبيعات المحصّلة",
                 icon = Icons.Filled.PointOfSale,
-                iconTint = Brand.accent,
-                iconBackground = Brand.infoContainer,
+                iconTint = colors.onInfoContainer,
+                iconBackground = colors.infoContainer,
                 value = dashboardMoneyText(snapshot.salesCollectedMinor)
                     .let { if (it == DASHBOARD_UNAVAILABLE) it else "$it ريال" },
                 footer = if (snapshot.salesCollectedMinor == null) {
@@ -491,8 +541,8 @@ internal fun DashboardStatsStrip(
                 modifier = Modifier.weight(1f),
                 title = "الكروت",
                 icon = Icons.Filled.CreditCard,
-                iconTint = Brand.warning,
-                iconBackground = Brand.warningContainer,
+                iconTint = colors.onWarningContainer,
+                iconBackground = colors.warningContainer,
                 value = dashboardCountText(snapshot.totalCards),
                 footer = "يوزر مانجر ${dashboardCountText(snapshot.umCards)}" +
                     " • هوتسبوت ${dashboardCountText(snapshot.hotspotCards)}",
@@ -507,8 +557,8 @@ internal fun DashboardStatsStrip(
                 modifier = Modifier.weight(1f),
                 title = "الكروت المتبقية",
                 icon = Icons.AutoMirrored.Filled.Article,
-                iconTint = Brand.success,
-                iconBackground = Brand.successContainer,
+                iconTint = colors.onSuccessContainer,
+                iconBackground = colors.successContainer,
                 value = dashboardCountText(snapshot.remainingCards),
                 footer = "صالحة للاستخدام الآن",
                 onClick = onRemainingClick,
@@ -517,8 +567,8 @@ internal fun DashboardStatsStrip(
                 modifier = Modifier.weight(1f),
                 title = "المتصلون الآن",
                 icon = Icons.Filled.Group,
-                iconTint = Brand.accent,
-                iconBackground = Brand.infoContainer,
+                iconTint = colors.onInfoContainer,
+                iconBackground = colors.infoContainer,
                 value = dashboardCountText(snapshot.activeSessions),
                 footer = "جلسات هوتسبوت نشطة",
                 onClick = onActiveClick,
@@ -548,9 +598,9 @@ internal fun DashboardStatsStrip(
                             .clip(CircleShape)
                             .background(
                                 if (snapshot.status == DashboardConnectionStatus.CONNECTED) {
-                                    Brand.success
+                                    colors.success
                                 } else {
-                                    Brand.error
+                                    colors.error
                                 },
                             ),
                     )
@@ -710,7 +760,7 @@ internal fun RouterNeighborsPanel(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Brand.accent,
+                                color = colors.accent,
                                 modifier = Modifier.padding(end = Spacing.sm),
                             )
                             Column(modifier = Modifier.weight(1f)) {
@@ -735,7 +785,7 @@ internal fun RouterNeighborsPanel(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (iface.running) Brand.success else Brand.error,
+                                color = if (iface.running) colors.success else colors.error,
                             )
                         }
                     }
@@ -812,7 +862,7 @@ internal fun RouterNeighborsPanel(
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Brand.accent,
+                                    color = colors.accent,
                                     modifier = Modifier.padding(end = Spacing.sm),
                                 )
                                 Text(
@@ -1118,6 +1168,7 @@ internal fun RecentBatchesPanel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .background(colors.surfaceSubtle, RoundedCornerShape(Radii.sm))
                             .clickable { onOpenBatch(batch.mode, batch.profileName) }
                             .padding(horizontal = 10.dp, vertical = Spacing.sm),
@@ -1222,7 +1273,7 @@ internal fun RecentActivitiesPanel(
                         Icon(
                             imageVector = Icons.Filled.History,
                             contentDescription = null,
-                            tint = Brand.accent,
+                            tint = colors.accent,
                             modifier = Modifier.size(18.dp),
                         )
                         Column(modifier = Modifier.weight(1f)) {

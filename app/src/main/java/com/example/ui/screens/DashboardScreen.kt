@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,7 +46,6 @@ import com.example.R
 import com.example.ui.components.LiveLineChart
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.CairoFontFamily
-import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.netCraftColors
 import com.example.domain.operations.DashboardActivityFact
 import com.example.domain.operations.DashboardBatchFact
@@ -67,7 +65,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import com.example.ui.viewmodel.MikroTikViewModel
-import com.example.ui.theme.Brand
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -272,160 +269,260 @@ fun DashboardScreen(
         contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. شريط السحب للتحديث
+        // 1. بطاقة المحفظة والراوتر: هوية الراوتر وحالته ومالياته
+        // الحقيقية من اللقطة وكبسولات حالته، في سطح واحد متدرج من الثيم.
+        // الغائب يبقى «غير متاح»؛ لا قيمة مخترعة ولا قراءة إضافية.
         item {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { doRefresh() },
-                shape = RoundedCornerShape(20.dp),
-                color = cardBg,
-                border = CardDefaults.outlinedCardBorder().copy(
-                    brush = Brush.horizontalGradient(listOf(cardBorderColor, cardBorderColor))
-                ),
-                shadowElevation = 1.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp, horizontal = Spacing.lg),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = "تحديث",
-                        tint = Brand.accent,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .then(if (isRefreshing) Modifier.rotate(refreshRotation) else Modifier)
-                    )
-                    Spacer(modifier = Modifier.width(Spacing.sm))
-                    Text(
-                        text = when {
-                            isRefreshing -> "جارٍ تحديث البيانات…"
-                            refreshResultMessage != null -> refreshResultMessage!!
-                            else -> "اضغط لتحديث البيانات"
-                        },
-                        fontFamily = CairoFontFamily,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (refreshResultMessage?.startsWith("تعذر") == true && !isRefreshing) MaterialTheme.colorScheme.error else textPrimary
-                    )
-                }
-            }
-        }
-
-        // 2. بطاقة معلومات الراوتر (Dark Teal Router Info Card - مطابقة تماماً للشاشة)
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(elevation = 8.dp, shape = RoundedCornerShape(22.dp)),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0A5860))
+                    .shadow(elevation = 3.dp, shape = RoundedCornerShape(Radii.xl)),
+                shape = RoundedCornerShape(Radii.xl),
+                color = appColors.primarySolid,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Brand.primary,
-                                    Color(0xFF0A4E53),
-                                    Color(0xFF07383C)
-                                )
-                            )
-                        )
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .background(Brush.linearGradient(appColors.headerGradient))
+                        .padding(Spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
-                    // السطر العلوي للبطاقة: عنوان الـ IP وزر التحديث
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                     ) {
-                        // اليمين: أيقونة الراوتر + الـ IP
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        Surface(
+                            shape = CircleShape,
+                            color = appColors.textOnPrimary.copy(alpha = 0.16f),
+                            modifier = Modifier.size(48.dp),
                         ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Router,
+                                    contentDescription = null,
+                                    tint = appColors.textOnPrimary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = conn?.name?.ifBlank { null }
+                                    ?: conn?.host?.ifBlank { null }
+                                    ?: DASHBOARD_UNAVAILABLE,
+                                fontFamily = CairoFontFamily,
+                                color = appColors.textOnPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = conn?.let { "${it.host}:${it.port}" }
+                                    ?: DASHBOARD_UNAVAILABLE,
+                                fontFamily = CairoFontFamily,
+                                color = appColors.textOnPrimary.copy(alpha = 0.88f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color.White.copy(alpha = 0.15f),
-                                modifier = Modifier.size(32.dp)
+                                shape = RoundedCornerShape(Radii.pill),
+                                color = appColors.textOnPrimary.copy(alpha = 0.16f),
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Router,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
+                                Row(
+                                    modifier = Modifier.padding(
+                                        horizontal = Spacing.sm,
+                                        vertical = Spacing.xs,
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isConnected) appColors.successContainer
+                                                else appColors.errorContainer,
+                                            ),
+                                    )
+                                    Text(
+                                        text = if (isConnected) "متصل بالراوتر"
+                                        else "غير متصل بالراوتر",
+                                        fontFamily = CairoFontFamily,
+                                        color = appColors.textOnPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
-                            Text(
-                                text = conn?.host?.ifEmpty { "-" } ?: "-",
-                                fontFamily = CairoFontFamily,
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
-
-                        // اليسار: زر التحديث الدائري
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.15f),
+                            color = appColors.textOnPrimary.copy(alpha = 0.16f),
                             modifier = Modifier
                                 .size(48.dp)
-                                .clickable { doRefresh() }
+                                .clip(CircleShape)
+                                .clickable { doRefresh() },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "تحديث الراوتر",
-                                    tint = Color.White,
+                                    contentDescription = "تحديث بيانات الراوتر",
+                                    tint = appColors.textOnPrimary,
                                     modifier = Modifier
-                                        .size(18.dp)
-                                        .then(if (isRefreshing) Modifier.rotate(refreshRotation) else Modifier)
+                                        .size(22.dp)
+                                        .then(
+                                            if (isRefreshing) {
+                                                Modifier.rotate(refreshRotation)
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                         }
                     }
 
-                    // شبكة تفاصيل الراوتر (3 صفوف × عمودين كبسولية)
-                    // الصف 1: مدة التشغيل | اصدار الراوتر
+                    if (isRefreshing || refreshResultMessage != null) {
+                        Text(
+                            text = if (isRefreshing) {
+                                "جارٍ تحديث البيانات…"
+                            } else {
+                                refreshResultMessage.orEmpty()
+                            },
+                            fontFamily = CairoFontFamily,
+                            color = appColors.textOnPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(Radii.md),
+                            color = appColors.textOnPrimary.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(Radii.md))
+                                .clickable { showFinancialReportDialog = true },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "المحصّل من الموزعين",
+                                    fontFamily = CairoFontFamily,
+                                    color = appColors.textOnPrimary.copy(alpha = 0.88f),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = dashboardMoneyText(snapshot.salesCollectedMinor)
+                                        .let {
+                                            if (it == DASHBOARD_UNAVAILABLE) it
+                                            else "$it ريال"
+                                        },
+                                    fontFamily = CairoFontFamily,
+                                    color = appColors.textOnPrimary,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(Radii.md),
+                            color = appColors.textOnPrimary.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(Radii.md))
+                                .clickable { showFinancialReportDialog = true },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "قيمة الكروت الحالية",
+                                    fontFamily = CairoFontFamily,
+                                    color = appColors.textOnPrimary.copy(alpha = 0.88f),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = dashboardWholeAmountText(
+                                        snapshot.cardsAccountValue,
+                                    ).let {
+                                        if (it == DASHBOARD_UNAVAILABLE) it
+                                        else "$it ريال"
+                                    },
+                                    fontFamily = CairoFontFamily,
+                                    color = appColors.textOnPrimary,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (snapshot.unpricedCards > 0) {
+                                    Text(
+                                        text = "${snapshot.unpricedCards} كرت بلا سعر باقة معروف",
+                                        fontFamily = CairoFontFamily,
+                                        color = appColors.textOnPrimary.copy(alpha = 0.88f),
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
                             icon = Icons.Outlined.Schedule,
                             label = "مدة التشغيل",
-                            value = stats?.uptime?.ifEmpty { "-" } ?: "-"
+                            value = stats?.uptime?.ifEmpty { "-" } ?: "-",
                         )
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
                             icon = Icons.Outlined.Settings,
-                            label = "اصدار الراوتر",
-                            value = stats?.version?.ifEmpty { "-" } ?: "-"
+                            label = "إصدار الراوتر",
+                            value = stats?.version?.ifEmpty { "-" } ?: "-",
                         )
                     }
-
-                    // الصف 2: المعالج | الحرارة
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
                             icon = Icons.Outlined.Memory,
                             label = "المعالج",
-                            value = stats?.let { "${it.cpuUsage}%" } ?: "—"
+                            value = snapshot.cpuPercent?.let { "$it%" }
+                                ?: DASHBOARD_UNAVAILABLE,
                         )
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
@@ -433,14 +530,12 @@ fun DashboardScreen(
                             label = "الحرارة",
                             value = temperature.celsius?.let {
                                 RouterTemperaturePolicy.formatCelsius(it)
-                            } ?: "غير مقروءة"
+                            } ?: "غير مقروءة",
                         )
                     }
-
-                    // الصف 3: الذاكرة | المستخدمون النشطون
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
@@ -452,198 +547,164 @@ fun DashboardScreen(
                                 if (total != null && free != null && total > 0L) {
                                     val usedMb = ((total - free).coerceAtLeast(0L)) / 1048576f
                                     "%.1f / %.1f MB".format(usedMb, total / 1048576f)
-                                } else "—"
+                                } else {
+                                    DASHBOARD_UNAVAILABLE
+                                }
                             },
                             hasProgressBar = snapshot.memoryUsedPercent != null,
-                            progressFraction = (snapshot.memoryUsedPercent ?: 0) / 100f
+                            progressFraction = (snapshot.memoryUsedPercent ?: 0) / 100f,
                         )
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
                             icon = Icons.Outlined.Group,
                             label = "المستخدمون النشطون",
-                            value = dashboardCountText(snapshot.activeSessions)
+                            value = dashboardCountText(snapshot.activeSessions),
                         )
                     }
                 }
             }
         }
 
-        // 2.4 تنبيه حرارة الراوتر: عتباتنا المحافظة الموثقة في
-        // RouterTemperaturePolicy (متابعة 65°م، يحتاج تبريداً 75°م).
+        // 2. شريط الإحصاءات الحالي كما هو، من اللقطة المحسوبة مسبقاً.
         item {
-            val (bannerBg, bannerFg) = when (temperature.level) {
-                TemperatureLevel.NEEDS_COOLING ->
-                    Brand.errorContainer to Brand.onErrorContainer
-                TemperatureLevel.WATCH, TemperatureLevel.STALE ->
-                    Brand.warningContainer to Brand.onWarningContainer
-                else -> Brand.infoContainer to Brand.onInfoContainer
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                DashboardSectionTitle(
+                    title = "نظرة عامة",
+                    subtitle = "المبيعات والكروت والمتصلون وحالة آخر تحديث",
+                )
+                DashboardStatsStrip(
+                    snapshot = snapshot,
+                    onSalesClick = { showFinancialReportDialog = true },
+                    onCardsClick = { navigateToTab(2) },
+                    onRemainingClick = { navigateToTab(2) },
+                    onActiveClick = { showActiveUsersDialog = true },
+                )
             }
+        }
+
+        // 3. إجراءات سريعة أربعة بألوان دلالية تعمل فاتحاً وداكناً.
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                DashboardSectionTitle(
+                    title = "إجراءات سريعة",
+                    subtitle = "أكثر ما تحتاجه كل يوم، بضغطة واحدة",
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    ServiceCard(
+                        modifier = Modifier.weight(1f),
+                        title = "إنشاء كروت",
+                        icon = Icons.Filled.AddCircle,
+                        backgroundColor = appColors.primaryContainer,
+                        contentColor = appColors.onPrimaryContainer,
+                        onClick = { navigateToTab(2) },
+                    )
+                    ServiceCard(
+                        modifier = Modifier.weight(1f),
+                        title = "استيراد كروت",
+                        icon = Icons.Filled.UploadFile,
+                        backgroundColor = appColors.successContainer,
+                        contentColor = appColors.onSuccessContainer,
+                        onClick = { navigateToTab(2) },
+                    )
+                    ServiceCard(
+                        modifier = Modifier.weight(1f),
+                        title = "طباعة وتصاميم",
+                        icon = Icons.Filled.Print,
+                        backgroundColor = appColors.warningContainer,
+                        contentColor = appColors.onWarningContainer,
+                        onClick = { navigateToTab(5) },
+                    )
+                    ServiceCard(
+                        modifier = Modifier.weight(1f),
+                        title = "صيانة ونسخ",
+                        icon = Icons.Filled.Build,
+                        backgroundColor = appColors.infoContainer,
+                        contentColor = appColors.onInfoContainer,
+                        onClick = { navigateToTab(8) },
+                    )
+                }
+            }
+        }
+
+        // 4. التشغيل والمزامنة. التنبيهات لا تظهر إلا عند وجود سبب حقيقي
+        // (حرارة غير طبيعية/معلق/منتهٍ/تعارض)، وقراءة الحرارة اليدوية
+        // متاحة دائماً سواء ظهر التنبيه أم لا.
+        item {
+            val temperatureAbnormal = temperature.level == TemperatureLevel.WATCH ||
+                temperature.level == TemperatureLevel.NEEDS_COOLING ||
+                temperature.level == TemperatureLevel.STALE
+            val hasAlerts = dashboardHasAlerts(
+                pendingOperations = snapshot.pendingOperations,
+                expiredCards = snapshot.expiredCards,
+                conflicts = snapshot.conflicts,
+                temperatureLevel = temperature.level,
+            )
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = bannerBg,
-                border = BorderStroke(1.dp, bannerFg.copy(alpha = 0.35f)),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    ) {
-                        Icon(
-                            Icons.Outlined.DeviceThermostat,
-                            contentDescription = null,
-                            tint = bannerFg,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Text(
-                            text = if (temperature.needsCooling) {
-                                "الراوتر يحتاج تبريداً"
-                            } else {
-                                "حرارة الراوتر"
-                            },
-                            fontFamily = CairoFontFamily,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = bannerFg,
-                        )
-                    }
-                    Text(
-                        text = temperature.messageAr,
-                        fontFamily = CairoFontFamily,
-                        fontSize = 13.sp,
-                        color = bannerFg,
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            if (!temperatureLoading && isConnected) {
-                                temperatureLoading = true
-                                viewModel.fetchRouterHealth(
-                                    onSuccess = { temperatureLoading = false },
-                                    onError = { error ->
-                                        temperatureLoading = false
-                                        refreshResultMessage = error
-                                    },
-                                )
-                            }
-                        },
-                        enabled = !temperatureLoading && isConnected,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(
-                            if (temperatureLoading) "جارٍ قراءة الحرارة…"
-                            else "قراءة الحرارة الآن (يدوياً)",
-                            fontFamily = CairoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2.5 بطاقة المراقبة الحية: مخططات المعالج والذاكرة (تحديث كل 3 ثوانٍ)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                LiveMetricCard(
-                    title = stringResource(R.string.cpu_live_chart_title),
-                    currentLabel = snapshot.cpuPercent?.let {
-                        stringResource(R.string.cpu_current_value, it)
-                    } ?: DASHBOARD_UNAVAILABLE,
-                    values = cpuHistory,
-                    lineColor = appColors.chartLinePrimary,
-                    fillColor = appColors.chartLinePrimary,
-                    gridColor = appColors.chartGrid,
-                    labelColor = textSecondary,
-                )
-                LiveMetricCard(
-                    title = stringResource(R.string.memory_live_chart_title),
-                    currentLabel = snapshot.memoryUsedPercent?.let {
-                        stringResource(R.string.memory_current_value, it)
-                    } ?: DASHBOARD_UNAVAILABLE,
-                    values = memHistory,
-                    lineColor = appColors.chartLineSecondary,
-                    fillColor = appColors.chartLineSecondary,
-                    gridColor = appColors.chartGrid,
-                    labelColor = textSecondary,
-                )
-            }
-        }
-
-        // 3. شريط إحصاءات: مبيعات وكروت ومتبقي ومتصلون وحالة وآخر تحديث،
-        // كلها من اللقطة المحسوبة مسبقاً؛ الغائب يظهر «غير متاح» لا صفراً.
-        item {
-            DashboardStatsStrip(
-                snapshot = snapshot,
-                onSalesClick = { showFinancialReportDialog = true },
-                onCardsClick = { navigateToTab(2) },
-                onRemainingClick = { navigateToTab(2) },
-                onActiveClick = { showActiveUsersDialog = true },
-            )
-        }
-
-        // 3.5 لوحة التشغيل: مزامنة وصيانة وإجراءات سريعة وتنبيهات
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radii.lg))
-                    .clip(RoundedCornerShape(Radii.lg)),
                 shape = RoundedCornerShape(Radii.lg),
                 color = cardBg,
-                border = BorderStroke(1.dp, cardBorderColor)
+                border = BorderStroke(1.dp, cardBorderColor),
+                shadowElevation = 1.dp,
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(Spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "لوحة التشغيل والمزامنة",
+                                text = "التشغيل والمزامنة",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = textPrimary
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                "آخر مزامنة ناجحة: " +
+                                text = "آخر مزامنة ناجحة: " +
                                     dashboardTimestampText(snapshot.lastSyncAtEpochMs),
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
-                                color = textSecondary
+                                color = textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Surface(
                             shape = RoundedCornerShape(Radii.sm),
-                            color = Brand.primary,
+                            color = appColors.primarySolid,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(Radii.sm))
-                                .clickable { navigateToTab(8) }
+                                .clickable { navigateToTab(8) },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = Spacing.md, vertical = 10.dp),
+                                modifier = Modifier.padding(
+                                    horizontal = Spacing.md,
+                                    vertical = 10.dp,
+                                ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Icon(
                                     Icons.Filled.Sync,
                                     contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = appColors.textOnPrimary,
+                                    modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    "المزامنة والصيانة",
+                                    text = "المزامنة والصيانة",
                                     fontFamily = CairoFontFamily,
-                                    color = Color.White,
+                                    color = appColors.textOnPrimary,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -653,90 +714,175 @@ fun DashboardScreen(
                             modifier = Modifier.weight(1f),
                             title = "الدفعات",
                             icon = Icons.Filled.Layers,
-                            iconTint = Brand.accent,
-                            iconBackground = Brand.infoContainer,
+                            iconTint = appColors.onInfoContainer,
+                            iconBackground = appColors.infoContainer,
                             value = dashboardCountText(snapshot.batches),
                             footer = "سجل محلي لهذا الراوتر",
-                            onClick = { navigateToTab(2) }
+                            onClick = { navigateToTab(2) },
                         )
                         StatCardItem(
                             modifier = Modifier.weight(1f),
                             title = "الموزعون",
                             icon = Icons.Filled.People,
-                            iconTint = Brand.success,
-                            iconBackground = Brand.successContainer,
+                            iconTint = appColors.onSuccessContainer,
+                            iconBackground = appColors.successContainer,
                             value = dashboardCountText(snapshot.distributors),
                             footer = "دفتر محلي",
-                            onClick = { navigateToTab(2) }
+                            onClick = { navigateToTab(2) },
                         )
                         StatCardItem(
                             modifier = Modifier.weight(1f),
                             title = "الباقات",
                             icon = Icons.Filled.Category,
-                            iconTint = Brand.warning,
-                            iconBackground = Brand.warningContainer,
+                            iconTint = appColors.onWarningContainer,
+                            iconBackground = appColors.warningContainer,
                             value = dashboardCountText(snapshot.profiles),
                             footer = "UM + Hotspot",
-                            onClick = { navigateToTab(8) }
+                            onClick = { navigateToTab(8) },
                         )
                     }
-                    if (snapshot.pendingOperations > 0 ||
-                        (snapshot.expiredCards ?: 0) > 0 || snapshot.conflicts > 0
-                    ) {
+
+                    if (hasAlerts) {
+                        val alertBg = if (temperature.needsCooling ||
+                            snapshot.conflicts > 0
+                        ) {
+                            appColors.errorContainer
+                        } else {
+                            appColors.warningContainer
+                        }
+                        val alertFg = if (temperature.needsCooling ||
+                            snapshot.conflicts > 0
+                        ) {
+                            appColors.onErrorContainer
+                        } else {
+                            appColors.onWarningContainer
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(Radii.md),
+                            color = alertBg,
+                            border = BorderStroke(1.dp, alertFg.copy(alpha = 0.35f)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Warning,
+                                        contentDescription = null,
+                                        tint = alertFg,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = "يحتاج انتباهك",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = alertFg,
+                                    )
+                                }
+                                if (snapshot.pendingOperations > 0 ||
+                                    (snapshot.expiredCards ?: 0) > 0 ||
+                                    snapshot.conflicts > 0
+                                ) {
+                                    Text(
+                                        text = "${snapshot.pendingOperations} عملية معلقة • " +
+                                            "${dashboardCountText(snapshot.expiredCards)} كرت منتهٍ مؤكد • " +
+                                            "${snapshot.conflicts} تعارض للمراجعة",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = alertFg,
+                                    )
+                                }
+                                if (temperatureAbnormal) {
+                                    Text(
+                                        text = temperature.messageAr,
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 13.sp,
+                                        color = alertFg,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (!temperatureLoading && isConnected) {
+                                            temperatureLoading = true
+                                            viewModel.fetchRouterHealth(
+                                                onSuccess = { temperatureLoading = false },
+                                                onError = { error ->
+                                                    temperatureLoading = false
+                                                    refreshResultMessage = error
+                                                },
+                                            )
+                                        }
+                                    },
+                                    enabled = !temperatureLoading && isConnected,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        text = if (temperatureLoading) {
+                                            "جارٍ قراءة الحرارة…"
+                                        } else {
+                                            "قراءة الحرارة الآن (يدوياً)"
+                                        },
+                                        fontFamily = CairoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         ) {
                             Icon(
-                                Icons.Filled.Warning,
+                                Icons.Outlined.DeviceThermostat,
                                 contentDescription = null,
-                                tint = Brand.warning,
-                                modifier = Modifier.size(20.dp)
+                                tint = appColors.primary,
+                                modifier = Modifier.size(20.dp),
                             )
                             Text(
-                                "${snapshot.pendingOperations} عملية معلقة • " +
-                                    "${dashboardCountText(snapshot.expiredCards)} كرت منتهٍ مؤكد • " +
-                                    "${snapshot.conflicts} تعارض للمراجعة",
+                                text = temperature.messageAr,
                                 fontFamily = CairoFontFamily,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textPrimary
+                                fontSize = 12.sp,
+                                color = textSecondary,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            OutlinedButton(
+                                onClick = {
+                                    if (!temperatureLoading && isConnected) {
+                                        temperatureLoading = true
+                                        viewModel.fetchRouterHealth(
+                                            onSuccess = { temperatureLoading = false },
+                                            onError = { error ->
+                                                temperatureLoading = false
+                                                refreshResultMessage = error
+                                            },
+                                        )
+                                    }
+                                },
+                                enabled = !temperatureLoading && isConnected,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = if (temperatureLoading) {
+                                        "جارٍ القراءة…"
+                                    } else {
+                                        "قراءة الحرارة"
+                                    },
+                                    fontFamily = CairoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ServiceCard(
-                            modifier = Modifier.weight(1f),
-                            title = "إنشاء كروت",
-                            icon = Icons.Filled.AddCircle,
-                            backgroundColor = Brand.infoContainer,
-                            contentColor = Brand.accent,
-                            onClick = { navigateToTab(2) }
-                        )
-                        ServiceCard(
-                            modifier = Modifier.weight(1f),
-                            title = "استيراد كروت",
-                            icon = Icons.Filled.UploadFile,
-                            backgroundColor = Brand.successContainer,
-                            contentColor = Brand.success,
-                            onClick = { navigateToTab(2) }
-                        )
-                        ServiceCard(
-                            modifier = Modifier.weight(1f),
-                            title = "طباعة وتصاميم",
-                            icon = Icons.Filled.Print,
-                            backgroundColor = Brand.warningContainer,
-                            contentColor = Brand.warning,
-                            onClick = { navigateToTab(5) }
-                        )
-                        ServiceCard(
-                            modifier = Modifier.weight(1f),
-                            title = "صيانة ونسخ",
-                            icon = Icons.Filled.Build,
-                            backgroundColor = Brand.primaryContainer,
-                            contentColor = Brand.primary,
-                            onClick = { navigateToTab(8) }
-                        )
                     }
                 }
             }
@@ -750,16 +896,12 @@ fun DashboardScreen(
             )
         }
 
-        // 3.58 فحص كرت قراءة فقط (UM + Hotspot)
+        // 3.7 الأنشطة الحديثة من اللقطة (الأحدث أولاً، بلا فرز أثناء العرض)
         item {
-            CardCheckPanel(
-                onCheck = { name, onResult, onError ->
-                    viewModel.checkCard(
-                        username = name,
-                        onSuccess = { onResult(it.summaryAr()) },
-                        onError = onError,
-                    )
-                },
+            RecentActivitiesPanel(
+                activities = snapshot.recentActivities,
+                totalActivities = snapshot.totalActivities,
+                onOpenAll = { showRecentActivitiesDialog = true },
             )
         }
 
@@ -801,14 +943,52 @@ fun DashboardScreen(
             )
         }
 
-        // 3.7 الأنشطة الحديثة من اللقطة (الأحدث أولاً، بلا فرز أثناء العرض)
+        // 3.58 فحص كرت قراءة فقط (UM + Hotspot)
         item {
-            RecentActivitiesPanel(
-                activities = snapshot.recentActivities,
-                totalActivities = snapshot.totalActivities,
-                onOpenAll = { showRecentActivitiesDialog = true },
+            CardCheckPanel(
+                onCheck = { name, onResult, onError ->
+                    viewModel.checkCard(
+                        username = name,
+                        onSuccess = { onResult(it.summaryAr()) },
+                        onError = onError,
+                    )
+                },
             )
         }
+
+        // المراقبة الحية أخيراً: مخططات المعالج والذاكرة من العيّنات الحالية
+        // نفسها (لا استطلاع إضافي أُضيف هنا).
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                DashboardSectionTitle(
+                    title = "المراقبة الحية",
+                    subtitle = "المعالج والذاكرة كما تُقرأ حالياً من الراوتر",
+                )
+                LiveMetricCard(
+                    title = stringResource(R.string.cpu_live_chart_title),
+                    currentLabel = snapshot.cpuPercent?.let {
+                        stringResource(R.string.cpu_current_value, it)
+                    } ?: DASHBOARD_UNAVAILABLE,
+                    values = cpuHistory,
+                    lineColor = appColors.chartLinePrimary,
+                    fillColor = appColors.chartLinePrimary,
+                    gridColor = appColors.chartGrid,
+                    labelColor = textSecondary,
+                )
+                LiveMetricCard(
+                    title = stringResource(R.string.memory_live_chart_title),
+                    currentLabel = snapshot.memoryUsedPercent?.let {
+                        stringResource(R.string.memory_current_value, it)
+                    } ?: DASHBOARD_UNAVAILABLE,
+                    values = memHistory,
+                    lineColor = appColors.chartLineSecondary,
+                    fillColor = appColors.chartLineSecondary,
+                    gridColor = appColors.chartGrid,
+                    labelColor = textSecondary,
+                )
+            }
+        }
+
 
         // 4. شريط نظام الطباعة NetCraft
         item {
@@ -861,8 +1041,11 @@ fun DashboardScreen(
                     // اليسار: زر عرض بني برتقالي
                     Surface(
                         shape = RoundedCornerShape(Radii.sm),
-                        color = Brand.warning, // Brown/Deep Amber
-                        modifier = Modifier.clickable { showPrintingSystemDialog = true }
+                        color = appColors.warningSolid,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(Radii.sm))
+                            .clickable { showPrintingSystemDialog = true }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = Spacing.md, vertical = 6.dp),
@@ -872,13 +1055,13 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                                 contentDescription = stringResource(R.string.action_view),
-                                tint = Color.White,
+                                tint = appColors.textOnPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = stringResource(R.string.action_view),
                                 fontFamily = CairoFontFamily,
-                                color = Color.White,
+                                color = appColors.textOnPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -890,13 +1073,9 @@ fun DashboardScreen(
 
         // 5. عنوان قسم الخدمات
         item {
-            Text(
-                text = "الخدمات",
-                fontFamily = CairoFontFamily,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = textPrimary,
-                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = 2.dp)
+            DashboardSectionTitle(
+                title = "الخدمات",
+                subtitle = "أنظمة الكروت والحسابات والنسخ والدعم",
             )
         }
 
@@ -912,8 +1091,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "نظام يوزر مانجر",
                     icon = Icons.Filled.People,
-                    backgroundColor = Color(0xFFBAE6FD),
-                    contentColor = Brand.accent,
+                    backgroundColor = appColors.infoContainer,
+                    contentColor = appColors.onInfoContainer,
                     onClick = { navigateToTab(2) }
                 )
 
@@ -922,8 +1101,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "نظام الهوتسبوت",
                     icon = Icons.Filled.Wifi,
-                    backgroundColor = Color(0xFF99F6E4),
-                    contentColor = Color(0xFF0D9488),
+                    backgroundColor = appColors.primaryContainer,
+                    contentColor = appColors.onPrimaryContainer,
                     onClick = { navigateToTab(1) }
                 )
 
@@ -941,8 +1120,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "تصاميم الكروت",
                     icon = Icons.Filled.Palette,
-                    backgroundColor = Color.White,
-                    contentColor = Brand.success,
+                    backgroundColor = appColors.accentContainer,
+                    contentColor = appColors.onAccentContainer,
                     hasBorder = true,
                     onClick = { navigateToTab(5) }
                 )
@@ -952,8 +1131,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "الاكتف والهوتسبوت",
                     icon = Icons.Filled.WifiTethering,
-                    backgroundColor = Color.White,
-                    contentColor = Color(0xFFEA580C),
+                    backgroundColor = appColors.warningContainer,
+                    contentColor = appColors.onWarningContainer,
                     hasBorder = true,
                     onClick = { showActiveUsersDialog = true }
                 )
@@ -963,8 +1142,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "الحسابات المالية",
                     icon = Icons.Filled.AccountBalanceWallet,
-                    backgroundColor = Color.White,
-                    contentColor = Brand.warning,
+                    backgroundColor = appColors.successContainer,
+                    contentColor = appColors.onSuccessContainer,
                     hasBorder = true,
                     onClick = { showFinancialReportDialog = true }
                 )
@@ -982,8 +1161,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "الملف الشخصي",
                     icon = Icons.Filled.Person,
-                    backgroundColor = Color.White,
-                    contentColor = Color(0xFF0EA5E9),
+                    backgroundColor = appColors.infoContainer,
+                    contentColor = appColors.onInfoContainer,
                     hasBorder = true,
                     onClick = { showProfileDialog = true }
                 )
@@ -993,8 +1172,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "النسخ الاحتياطية",
                     icon = Icons.Filled.Save,
-                    backgroundColor = Brand.warningContainer,
-                    contentColor = Brand.warning,
+                    backgroundColor = appColors.warningContainer,
+                    contentColor = appColors.onWarningContainer,
                     onClick = { showBackupDialog = true }
                 )
 
@@ -1003,8 +1182,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "الأنشطة الحديثة",
                     icon = Icons.Filled.History,
-                    backgroundColor = Color(0xFFCCFBF1),
-                    contentColor = Color(0xFF0D9488),
+                    backgroundColor = appColors.accentContainer,
+                    contentColor = appColors.onAccentContainer,
                     onClick = { showRecentActivitiesDialog = true }
                 )
             }
@@ -1015,8 +1194,8 @@ fun DashboardScreen(
                 modifier = Modifier.fillMaxWidth(),
                 title = "مركز الإعدادات",
                 icon = Icons.Filled.Settings,
-                backgroundColor = Brand.infoContainer,
-                contentColor = Brand.primary,
+                backgroundColor = appColors.primaryContainer,
+                contentColor = appColors.onPrimaryContainer,
                 onClick = { navigateToTab(9) }
             )
         }
@@ -1032,8 +1211,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "الإرشاد والمساعدة",
                     icon = Icons.Filled.HeadsetMic,
-                    backgroundColor = Color(0xFFD1FAE5),
-                    contentColor = Brand.success,
+                    backgroundColor = appColors.successContainer,
+                    contentColor = appColors.onSuccessContainer,
                     onClick = { showSupportDialog = true }
                 )
 
@@ -1042,8 +1221,8 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     title = "حول التطبيق",
                     icon = Icons.Filled.Info,
-                    backgroundColor = Brand.infoContainer,
-                    contentColor = Brand.accent,
+                    backgroundColor = appColors.infoContainer,
+                    contentColor = appColors.onInfoContainer,
                     onClick = { showAboutDialog = true }
                 )
             }
@@ -1073,23 +1252,23 @@ fun DashboardScreen(
                     )
                     Surface(
                         shape = RoundedCornerShape(Radii.xs),
-                        color = Brand.primary
+                        color = appColors.primarySolid
                     ) {
                         Text(
                             text = "جديد",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = appColors.textOnPrimary,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
 
-                TextButton(onClick = { navigateToTab(6) }) {
+                TextButton(onClick = { navigateToTab(6) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(
                         text = "فتح قسم الأدوات (38+)",
                         fontFamily = CairoFontFamily,
-                        color = Brand.accent,
+                        color = appColors.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1097,7 +1276,7 @@ fun DashboardScreen(
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = Brand.accent,
+                        tint = appColors.accent,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1118,13 +1297,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Brand.primaryDark,
-                                    Brand.primary,
-                                    Brand.accent
-                                )
-                            )
+Brush.horizontalGradient(appColors.headerGradient)
                         )
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1136,14 +1309,14 @@ fun DashboardScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.2f),
+                            color = appColors.textOnPrimary.copy(alpha = 0.2f),
                             modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Filled.SettingsEthernet,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = appColors.textOnPrimary,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -1154,13 +1327,13 @@ fun DashboardScreen(
                                 fontFamily = CairoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = Color.White
+                                color = appColors.textOnPrimary
                             )
                             Text(
                                 text = "مراقبة استهلاك وحجم بيانات كل منفذ والتحكم الفوري",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 11.sp,
-                                color = Color(0xFFBAE6FD)
+                                color = appColors.textOnPrimary.copy(alpha = 0.88f)
                             )
                         }
                     }
@@ -1168,7 +1341,7 @@ fun DashboardScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "دخول",
-                        tint = Color.White,
+                        tint = appColors.textOnPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1192,7 +1365,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showPrintingSystemDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1210,7 +1383,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showCardsDesignDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -1228,7 +1401,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showActiveUsersDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1258,13 +1431,13 @@ fun DashboardScreen(
                         fontFamily = CairoFontFamily,
                     )
                     Text("عدد كروت User Manager: ${dashboardCountText(snapshot.umCards)}", fontFamily = CairoFontFamily)
-                    Text("قيمة الكروت تقديرية حسب أسعار الباقات، والمحصّل من دفتر الموزعين المحلي فقط.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.Gray)
+                    Text("قيمة الكروت تقديرية حسب أسعار الباقات، والمحصّل من دفتر الموزعين المحلي فقط.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = textSecondary)
                 }
             },
             confirmButton = {
                 Button(
                     onClick = { showFinancialReportDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1287,7 +1460,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showProfileDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1334,7 +1507,7 @@ fun DashboardScreen(
                             "وكذلك نسخ MikroTik Cloud إن فعّلتها.",
                         fontFamily = CairoFontFamily,
                         fontSize = 11.sp,
-                        color = Brand.warning
+                        color = appColors.warning
                     )
 
                     Button(
@@ -1354,10 +1527,10 @@ fun DashboardScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isCreating,
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                        colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                     ) {
                         if (isCreating) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = appColors.textOnPrimary, strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -1386,7 +1559,7 @@ fun DashboardScreen(
                             listError ?: "",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Brand.error
+                            color = appColors.error
                         )
                         backups.isEmpty() -> Text(
                             "لا توجد نسخ احتياطية محفوظة على الراوتر حالياً.",
@@ -1422,10 +1595,10 @@ fun DashboardScreen(
                                         )
                                     }
                                     IconButton(onClick = { pendingRestoreFile = file.name }) {
-                                        Icon(Icons.Filled.Restore, contentDescription = "استعادة", tint = Color(0xFF0891B2))
+                                        Icon(Icons.Filled.Restore, contentDescription = "استعادة", tint = appColors.primary)
                                     }
                                     IconButton(onClick = { pendingDeleteFile = file.name }) {
-                                        Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = Brand.error)
+                                        Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = appColors.error)
                                     }
                                 }
                             }
@@ -1445,7 +1618,7 @@ fun DashboardScreen(
         pendingRestoreFile?.let { fileName ->
             AlertDialog(
                 onDismissRequest = { pendingRestoreFile = null },
-                title = { Text("تأكيد الاستعادة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = Brand.error) },
+                title = { Text("تأكيد الاستعادة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = appColors.error) },
                 text = {
                     Text(
                         "استعادة '$fileName' ستستبدل كل إعدادات الراوتر الحالية بالإعدادات المحفوظة في هذه النسخة، وسيُعيد الراوتر تشغيل نفسه فورًا. هل أنت متأكد؟",
@@ -1463,7 +1636,7 @@ fun DashboardScreen(
                                 onError = { err -> feedbackMessage = err }
                             )
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
+                        colors = ButtonDefaults.buttonColors(containerColor = appColors.errorSolid, contentColor = appColors.textOnPrimary)
                     ) {
                         Text("نعم، استعادة الآن", fontFamily = CairoFontFamily)
                     }
@@ -1494,7 +1667,7 @@ fun DashboardScreen(
                                 onError = { err -> feedbackMessage = err }
                             )
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
+                        colors = ButtonDefaults.buttonColors(containerColor = appColors.errorSolid, contentColor = appColors.textOnPrimary)
                     ) {
                         Text("حذف", fontFamily = CairoFontFamily)
                     }
@@ -1518,7 +1691,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { feedbackMessage = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1553,7 +1726,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showRecentActivitiesDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -1605,7 +1778,7 @@ fun DashboardScreen(
                                 .weight(1f)
                                 .heightIn(min = 48.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Brand.primary,
+                                containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary,
                             ),
                         ) {
                             Icon(
@@ -1648,7 +1821,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showSupportDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary),
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
@@ -1690,7 +1863,7 @@ fun DashboardScreen(
             confirmButton = {
                 Button(
                     onClick = { showAboutDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary),
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
