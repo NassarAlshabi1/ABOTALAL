@@ -900,6 +900,17 @@ fun DashboardScreen(
             }
         }
 
+        item {
+            WideServiceCard(
+                modifier = Modifier.fillMaxWidth(),
+                title = "مركز الإعدادات",
+                icon = Icons.Filled.Settings,
+                backgroundColor = Brand.infoContainer,
+                contentColor = Brand.primary,
+                onClick = { navigateToTab(9) }
+            )
+        }
+
         // الصف الرابع من الخدمات: الإرشاد والمساعدة | حول التطبيق (عنصران عريضان)
         item {
             Row(

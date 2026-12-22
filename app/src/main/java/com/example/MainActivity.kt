@@ -106,6 +106,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     // 5 = التصاميم, 6 = الأدوات, 7 = الكلاود
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
     // Dashboard batch navigation: profile filter for the target screen.
+    var pendingToolsView by remember { mutableStateOf<ToolsActiveView>(ToolsActiveView.MainList) }
     var pendingUmProfileFilter by remember { mutableStateOf<String?>(null) }
     var pendingHotspotProfileFilter by remember { mutableStateOf<String?>(null) }
 
@@ -618,6 +619,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     6 -> 6 // ToolsScreen
                                     7 -> 7 // CloudScreen
                                     8 -> 8 // OperationsCenterScreen
+                                    9 -> 9 // SettingsScreen
                                     else -> 0
                                 }
                             },
@@ -663,7 +665,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         )
                         6 -> ToolsScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 }
+                            onBack = { currentTab = 0 },
+                            initialSubView = pendingToolsView,
+                            onOpenSettings = { currentTab = 9 }
                         )
                         7 -> CloudScreen(
                             viewModel = viewModel,
@@ -672,6 +676,21 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         8 -> OperationsCenterScreen(
                             viewModel = viewModel,
                             onBack = { currentTab = 0 }
+                        )
+                        9 -> SettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { currentTab = 0 },
+                            onOpenTelegram = {
+                                pendingToolsView = ToolsActiveView.TelegramConfig
+                                currentTab = 6
+                            },
+                            onOpenAiDoctor = {
+                                pendingToolsView = ToolsActiveView.AiDoctor
+                                currentTab = 6
+                            },
+                            onOpenCloud = { currentTab = 7 },
+                            onOpenDesigns = { currentTab = 5 },
+                            onOpenLog = { currentTab = 2 }
                         )
                     }
                 }

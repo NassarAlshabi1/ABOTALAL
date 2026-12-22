@@ -64,10 +64,12 @@ data class ToolGridItem(
 @Composable
 fun ToolsScreen(
     viewModel: MikroTikViewModel,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    initialSubView: ToolsActiveView = ToolsActiveView.MainList,
+    onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    var activeSubView by remember { mutableStateOf<ToolsActiveView>(ToolsActiveView.MainList) }
+    var activeSubView by remember(initialSubView) { mutableStateOf(initialSubView) }
 
     var showRebootDialog by remember { mutableStateOf(false) }
     var isOperating by remember { mutableStateOf(false) }
@@ -438,6 +440,39 @@ fun ToolsScreen(
                                         }
 
                                     }
+                                }
+                            }
+                        }
+
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                elevation = CardDefaults.cardElevation(3.dp),
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenSettings() }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Brand.primary.copy(alpha = 0.12f),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Filled.Settings, contentDescription = null, tint = Brand.primary, modifier = Modifier.size(24.dp))
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("مركز الإعدادات", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text(
+                                            "المظهر وجلسات الكروت والخدمات المرتبطة وحول/الدعم في مكان واحد",
+                                            fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.Gray
+                                        )
+                                    }
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "فتح", tint = Brand.textMuted)
                                 }
                             }
                         }
