@@ -4098,7 +4098,15 @@ fun UserManagerBatchFullDialog(
                     )
                     OutlinedTextField(
                         value = newProfilePriceInput,
-                        onValueChange = { newProfilePriceInput = it },
+                        onValueChange = { raw ->
+                            newProfilePriceInput = CardCreationOptions.normalizeDigits(raw)
+                                .filter { it.isDigit() }.take(12)
+                        },
+                        isError = newProfilePriceInput.isNotBlank() &&
+                            CardCreationOptions.parseNonNegativeInt(newProfilePriceInput) == null,
+                        supportingText = if (newProfilePriceInput.isNotBlank() &&
+                            CardCreationOptions.parseNonNegativeInt(newProfilePriceInput) == null
+                        ) ({ Text("سعر غير صالح") }) else null,
                     enabled = !controlsLocked,
                         label = { Text("السعر (د.ع)", fontFamily = CairoFontFamily) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

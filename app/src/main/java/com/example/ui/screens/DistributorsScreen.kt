@@ -1245,6 +1245,7 @@ private fun CorrectEntryDialog(
                         label = { Text("عدد الكروت الصحيح") },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                         isError = cardsValue == null,
+                        supportingText = if (cardsValue == null) ({ Text("أدخل عدداً صحيحاً غير سالب") }) else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                 }

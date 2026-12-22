@@ -738,7 +738,7 @@ private fun BotConnectionTab(
     onInstallScriptOnRouter: () -> Unit,
     onAddNewBot: () -> Unit
 ) {
-    var tokenVisible by remember { mutableStateOf(false) }
+    var tokenVisible by remember(selectedBotIndex) { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()

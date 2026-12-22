@@ -753,7 +753,6 @@ fun LoginScreen(
                                                     },
                                                     modifier = Modifier.weight(1f),
                                                     shape = RoundedCornerShape(12.dp),
-                                                    singleLine = true
                                                 )
                                             }
 
@@ -827,7 +826,6 @@ fun LoginScreen(
                                                     },
                                                     modifier = Modifier.weight(1f),
                                                     shape = RoundedCornerShape(12.dp),
-                                                    singleLine = true
                                                 )
                                             }
                                             Text(
@@ -864,7 +862,6 @@ fun LoginScreen(
                                                     },
                                                     modifier = Modifier.weight(1f),
                                                     shape = RoundedCornerShape(12.dp),
-                                                    singleLine = true
                                                 )
                                                 OutlinedTextField(
                                                     value = l2tpPort,
@@ -909,7 +906,6 @@ fun LoginScreen(
                                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                                 modifier = Modifier.fillMaxWidth(),
                                                 shape = RoundedCornerShape(12.dp),
-                                                singleLine = true
                                             )
 
                                             Spacer(modifier = Modifier.height(8.dp))
@@ -932,7 +928,6 @@ fun LoginScreen(
                                                     },
                                                     modifier = Modifier.weight(1f),
                                                     shape = RoundedCornerShape(12.dp),
-                                                    singleLine = true
                                                 )
                                                 OutlinedTextField(
                                                     value = l2tpPassword,
@@ -953,7 +948,6 @@ fun LoginScreen(
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                                     modifier = Modifier.weight(1f),
                                                     shape = RoundedCornerShape(12.dp),
-                                                    singleLine = true
                                                 )
                                             }
 
@@ -1063,7 +1057,6 @@ fun LoginScreen(
                                                     },
                                                     modifier = Modifier.weight(1f),
                                                     shape = RoundedCornerShape(12.dp),
-                                                    singleLine = true
                                                 )
                                                 OutlinedTextField(
                                                     value = vpnPort,
@@ -1172,7 +1165,6 @@ fun LoginScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
-                                    singleLine = true
                                 )
 
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -1186,7 +1178,7 @@ fun LoginScreen(
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Lock,
-                                            contentDescription = "Password",
+                                            contentDescription = null,
                                             tint = Brand.primary
                                         )
                                     },
@@ -1194,7 +1186,7 @@ fun LoginScreen(
                                         IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                             Icon(
                                                 imageVector = if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                                contentDescription = "Toggle password"
+                                                contentDescription = if (passwordVisible) "إخفاء كلمة المرور" else "إظهار كلمة المرور"
                                             )
                                         }
                                     },
@@ -1202,7 +1194,6 @@ fun LoginScreen(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
-                                    singleLine = true
                                 )
 
                                 Spacer(modifier = Modifier.height(16.dp))

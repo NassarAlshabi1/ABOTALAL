@@ -852,6 +852,8 @@ fun ProfileEditDialog(
                         }
                     },
                     label = { Text("اسم الباقة (مثال: 500RY)", fontFamily = CairoFontFamily) },
+                    isError = name.isBlank(),
+                    supportingText = if (name.isBlank()) ({ Text("اسم الباقة مطلوب") }) else null,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     singleLine = true
@@ -864,9 +866,14 @@ fun ProfileEditDialog(
                 ) {
                     OutlinedTextField(
                         value = price,
-                        onValueChange = { price = it },
+                        onValueChange = { raw ->
+                            price = com.example.domain.cards.CardCreationOptions.normalizeDigits(raw)
+                                .filter { it.isDigit() || it == '.' }.take(12)
+                        },
                         label = { Text("السعر (د.ع / ريال)", fontFamily = CairoFontFamily) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = price.isNotBlank() && price.toDoubleOrNull() == null,
+                        supportingText = if (price.isNotBlank() && price.toDoubleOrNull() == null) ({ Text("سعر غير صالح") }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp),
                         singleLine = true
@@ -938,6 +945,7 @@ fun ProfileEditDialog(
         },
         confirmButton = {
             Button(
+                enabled = name.isNotBlank() && (price.isBlank() || price.toDoubleOrNull() != null),
                 onClick = {
                     if (name.isNotBlank()) {
                         val prof = UserManagerProfile(
