@@ -130,7 +130,8 @@ object RouterOsTls {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(pinKey(host, port), CONFIRMED_PREFIX + fingerprint)
-            .apply()
+            // commit(): a confirmed pin must survive an immediate kill.
+            .commit()
     }
 
     fun clearPin(context: Context, host: String, port: Int) {
@@ -263,7 +264,7 @@ object RouterOsTls {
                     if (!confirmer.confirm(request)) throw TlsTrustRejected(request)
                     prefs.edit()
                         .putString(pinKey(host, port), CONFIRMED_PREFIX + actual)
-                        .apply()
+                        .commit()
                 }
             }
         }

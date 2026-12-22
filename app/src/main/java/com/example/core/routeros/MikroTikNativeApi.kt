@@ -181,8 +181,6 @@ class MikroTikNativeApi(
                     // Publish before the blocking connect/handshake so abort()
                     // can close this exact socket immediately, mid-handshake.
                     socket = ssl
-                    ssl.tcpNoDelay = true
-                    ssl.keepAlive = true
                     ssl.soTimeout = commandTimeoutMs
                     ssl.connect(InetSocketAddress(host, port), connectTimeoutMs)
                     try {

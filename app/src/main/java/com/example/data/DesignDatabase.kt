@@ -8,11 +8,12 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import android.content.Context
+import org.json.JSONObject
 
 @Database(
     entities = [Design::class],
     version = 2,
-    exportSchema = false
+    exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class DesignDatabase : RoomDatabase() {
@@ -29,8 +30,10 @@ abstract class DesignDatabase : RoomDatabase() {
          */
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Default value is a fully encoded ElementStyle so the new
-                // column reads back as the editor's default element.
+                // Default value is a legacy-CSV ElementStyle (readable by
+                // Converters.toElementStyle) whose Base64 text field
+                // '2KfZhNio2KfZgtip' decodes to the Arabic label "الباقة",
+                // so the new column reads back as the editor's default.
                 db.execSQL(
                     "ALTER TABLE `designs` ADD COLUMN `profile` TEXT NOT NULL DEFAULT " +
                         "'false,4.0,14.0,8.0,#000000,true,false,2KfZhNio2KfZgtip'"
@@ -56,25 +59,55 @@ abstract class DesignDatabase : RoomDatabase() {
 }
 
 class Converters {
+    /**
+     * ElementStyle is stored as JSON. The old CSV form silently corrupted
+     * any field containing a comma; legacy CSV rows are still read below
+     * (text was Base64, so commas only appear in the raw-fallback case,
+     * where rejoining the tail restores the original text).
+     */
     @TypeConverter
-    fun fromElementStyle(style: ElementStyle): String {
-        val safeText = try {
-            android.util.Base64.encodeToString(style.text.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-        } catch (_: Exception) {
-            style.text
-        }
-        return "${style.show},${style.x},${style.y},${style.fontSize},${style.color},${style.bold},${style.italic},$safeText"
-    }
-    
+    fun fromElementStyle(style: ElementStyle): String = JSONObject()
+        .put("show", style.show)
+        .put("x", style.x.toDouble())
+        .put("y", style.y.toDouble())
+        .put("fontSize", style.fontSize.toDouble())
+        .put("color", style.color)
+        .put("bold", style.bold)
+        .put("italic", style.italic)
+        .put("text", style.text)
+        .toString()
+
     @TypeConverter
     fun toElementStyle(data: String): ElementStyle {
+        val trimmed = data.trim()
+        if (trimmed.startsWith("{")) {
+            return try {
+                val o = JSONObject(trimmed)
+                ElementStyle(
+                    show = o.optBoolean("show", false),
+                    x = o.optDouble("x", 4.0).toFloat(),
+                    y = o.optDouble("y", 6.0).toFloat(),
+                    fontSize = o.optDouble("fontSize", 10.0).toFloat(),
+                    color = o.optString("color", "#000000"),
+                    bold = o.optBoolean("bold", true),
+                    italic = o.optBoolean("italic", false),
+                    text = o.optString("text", ""),
+                )
+            } catch (_: Exception) {
+                ElementStyle()
+            }
+        }
         return try {
             val parts = data.split(",")
             val rawText = if (parts.size > 7) {
+                val joined = parts.drop(7).joinToString(",")
                 try {
-                    String(android.util.Base64.decode(parts[7], android.util.Base64.NO_WRAP), Charsets.UTF_8)
+                    String(
+                        android.util.Base64.decode(joined, android.util.Base64.NO_WRAP),
+                        Charsets.UTF_8,
+                    )
                 } catch (_: Exception) {
-                    parts[7]
+                    joined
                 }
             } else ""
             ElementStyle(
@@ -85,13 +118,13 @@ class Converters {
                 color = parts.getOrNull(4) ?: "#000000",
                 bold = parts.getOrNull(5)?.toBoolean() ?: true,
                 italic = parts.getOrNull(6)?.toBoolean() ?: false,
-                text = rawText
+                text = rawText,
             )
         } catch (_: Exception) {
             ElementStyle()
         }
     }
-    
+
     @TypeConverter
     fun fromCharset(charset: CardsCharset): String = charset.name
     

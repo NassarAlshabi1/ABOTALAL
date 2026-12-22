@@ -15,11 +15,9 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 
-# org.json (used for router REST parsing)
--keep class org.json.** { *; }
-
-# App data models (parsed via org.json / Room)
--keep class com.example.data.model.** { *; }
+# org.json is a platform API and models are parsed manually with it;
+# no reflection-based (de)serialization exists, so no blanket keeps.
+# Persisted enum constant names are kept by the enum rules below.
 
 # Compose compiler artifacts
 -dontwarn kotlin.**
