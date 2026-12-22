@@ -40,3 +40,35 @@ jobs:
             echo "### Lint report generated (artifact upload disabled: storage quota full)" >> "$GITHUB_STEP_SUMMARY"
             grep -oE "[0-9]+ errors?|[0-9]+ warnings?" app/build/reports/lint-results-debug.html | head -5 >> "$GITHUB_STEP_SUMMARY" || true
           fi
+
+  # Manual only: generate Room schema baselines + dependency lockfiles on a
+  # real Gradle runner and upload them for committing as-is. Never runs on
+  # push, never publishes anything.
+  generate-baselines:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+      - name: Generate Room schemas and lockfiles
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:compileDebugKotlin --stacktrace
+          ./gradlew :app:dependencies :l2tp-core:dependencies --write-locks --stacktrace
+          git status --short
+      - name: Upload generated baselines
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-baselines
+          path: |
+            app/schemas/**/*.json
+            gradle.lockfile
+            app/gradle.lockfile
+            l2tp-core/gradle.lockfile
+          if-no-files-found: error

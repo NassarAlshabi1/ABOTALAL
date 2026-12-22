@@ -10,13 +10,16 @@ table/column/index shape of each migration by hand.
 Do **not** hand-write a schema JSON here — an invented baseline that does
 not match Room's generated identity hash is worse than none.
 
-To establish the baseline, on a machine/CI with the Android SDK:
+To establish the baseline, run the manual **CI → generate-baselines** job
+(workflow_dispatch only; it compiles, writes lockfiles, and uploads
+`generated-baselines` artifact), download it, and commit the files as-is.
+Or on a machine with the Android SDK:
 
 1. Compile once, e.g. `./gradlew :app:compileDebugKotlin` (the Room
-   compiler writes `com.example.data.local.AppDatabase/14.json` here).
+   compiler writes `com.example.data.local.AppDatabase/16.json` here).
 2. Commit the generated JSON as-is.
 3. Add a `MigrationTestHelper` test that creates a v12 database from the
-   baseline history and migrates to 14, alongside the existing direct
+   baseline history and migrates to 16, alongside the existing direct
    migration tests.
 
 Repeat for every future version bump: generate, commit, extend the helper
