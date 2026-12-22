@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -52,7 +53,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.MaintenanceStateEntity
+import com.example.domain.operations.BackupStoragePolicy
+import com.example.domain.operations.CardRepairPolicy
 import com.example.domain.operations.MaintenanceGate
+import com.example.domain.operations.MaintenanceStepPresentation
 import com.example.domain.operations.MaintenanceReport
 import com.example.domain.operations.MaintenanceStepId
 import com.example.domain.operations.MaintenanceStepState
@@ -94,14 +98,14 @@ private val WIZARD_STEPS = listOf(
     WizardStepUi(
         MaintenanceStepId.DISABLE_HOTSPOT,
         "إيقاف خوادم Hotspot مؤقتاً",
-        "يعطّل خوادم Hotspot العاملة الآن حتى لا تتغير الجلسات أثناء الحذف والتنظيف، ويحفظ قائمتها لاستعادتها لاحقاً.",
-        "سيتوقف Hotspot مؤقتاً وينقطع المستخدمون المتصلون به حتى خطوة إعادة التفعيل. نفّذ خارج أوقات الذروة.",
+        "يعطّل خوادم Hotspot العاملة فقط بعد إثبات أن اتصال الإدارة الحالي لا يعتمد عليها، ويتحقق بعد التعطيل. عند غموض الأدلة يُرفض التعطيل دون أي كتابة، ويحفظ قائمة الخوادم لاستعادتها لاحقاً.",
+        "سيتوقف Hotspot مؤقتاً وينقطع المستخدمون المتصلون به حتى خطوة إعادة التفعيل. إن كان اتصال الإدارة عبر Hotspot أو تعذّر إثبات استقلاله ستُرفض الخطوة حمايةً لاتصالك. نفّذ خارج أوقات الذروة.",
         "إيقاف مؤقت",
     ),
     WizardStepUi(
         MaintenanceStepId.BACKUP_UM,
         "حفظ نسخة من قاعدة User Manager",
-        "يخزّن نسخة احتياطية من قاعدة User Manager على الراوتر نفسه قبل أي حذف، ويعرض اسم الملف المحفوظ في التقرير.",
+        "يفحص مساحة تخزين الراوتر أولاً، ثم يخزّن نسخة احتياطية من قاعدة User Manager على الراوتر نفسه قبل أي حذف، ويعرض اسم الملف المحفوظ في التقرير.",
         "ستُحفظ نسخة احتياطية من قاعدة User Manager على الراوتر. لا حذف قبل نجاح هذه الخطوة.",
         "حفظ النسخة",
     ),
@@ -174,6 +178,11 @@ fun UserManagerMaintenanceWizardScreen(
     var disabledHotspotIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var pendingConfirmIndex by remember { mutableStateOf<Int?>(null) }
     var restoredFromDisk by remember { mutableStateOf(false) }
+    var pendingStorageSkip by remember { mutableStateOf<String?>(null) }
+    var repairSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var repairBusy by remember { mutableStateOf(false) }
+    var repairMessage by remember { mutableStateOf<String?>(null) }
+    var pendingRepairConfirm by remember { mutableStateOf(false) }
     var restoreChecked by remember { mutableStateOf(false) }
 
     // Restore persisted progress so leaving/killing the app after pausing
@@ -227,16 +236,16 @@ fun UserManagerMaintenanceWizardScreen(
     fun gateFor(index: Int): MaintenanceGate = MaintenanceWizardPolicy.gate(
         step = WIZARD_STEPS[index].id,
         states = statuses.toList(),
-        busy = runningIndex != -1,
+        busy = runningIndex != -1 || repairBusy,
         connected = connected,
         expiredConfirmedCount = expiredCount,
         disabledHotspotCount = disabledHotspotIds.size,
     )
 
-    fun run(index: Int, action: (onDone: (Boolean, String?) -> Unit) -> Unit) {
+    fun run(index: Int, action: (onDone: (Boolean?, String?) -> Unit) -> Unit) {
         // Busy + gate re-checked at execution time, not only at tap time:
         // connection or counts may have changed while the dialog was open.
-        if (runningIndex != -1) return
+        if (runningIndex != -1 || repairBusy) return
         val gate = gateFor(index)
         if (gate is MaintenanceGate.Blocked) {
             messages[index] = gate.reasonAr
@@ -247,13 +256,18 @@ fun UserManagerMaintenanceWizardScreen(
         messages[index] = null
         action { success, message ->
             runningIndex = -1
-            statuses[index] =
-                if (success) MaintenanceStepState.DONE else MaintenanceStepState.FAILED
+            statuses[index] = when (success) {
+                true -> MaintenanceStepState.DONE
+                false -> MaintenanceStepState.FAILED
+                // Blocked before any write (storage gate): back to pending
+                // while the operator decides on the confirmed skip dialog.
+                null -> MaintenanceStepState.PENDING
+            }
             messages[index] = message
         }
     }
 
-    fun executeStep(index: Int) {
+    fun executeStep(index: Int, skipStorageCheck: Boolean = false) {
         when (WIZARD_STEPS[index].id) {
             MaintenanceStepId.ARCHIVE_LOCAL -> run(index) { done ->
                 viewModel.archiveExpiredCardsLocally(
@@ -274,17 +288,33 @@ fun UserManagerMaintenanceWizardScreen(
                     onError = { err, ids ->
                         disabledHotspotIds = ids
                         counts[index] = ids.size
-                        done(false, SafeFailure.messageAr(err))
+                        done(
+                            false,
+                            if (err.contains("رُفض")) err.take(240)
+                            else SafeFailure.messageAr(err),
+                        )
                     },
                 )
             }
             MaintenanceStepId.BACKUP_UM -> run(index) { done ->
-                viewModel.backupUserManagerDatabase(
+                viewModel.repository.backupUserManagerDatabase(
                     onSuccess = { name ->
                         backupName = name
                         done(true, "حُفظت النسخة على الراوتر: ${SafeFailure.safeBackupName(name)}")
                     },
-                    onError = { done(false, SafeFailure.messageAr(it)) },
+                    onError = { raw ->
+                        if (BackupStoragePolicy.isStorageBlock(raw)) {
+                            // No backup was attempted yet: offer the confirmed
+                            // skip of the storage check, step stays pending.
+                            pendingStorageSkip = raw
+                                .removePrefix(BackupStoragePolicy.STORAGE_BLOCK_PREFIX)
+                                .trim().take(240)
+                            done(null, "توقف قبل النسخ لفحص التخزين؛ بانتظار قرارك")
+                        } else {
+                            done(false, SafeFailure.messageAr(raw))
+                        }
+                    },
+                    skipStorageCheck = skipStorageCheck,
                 )
             }
             MaintenanceStepId.DELETE_EXPIRED -> run(index) { done ->
@@ -445,6 +475,144 @@ fun UserManagerMaintenanceWizardScreen(
         )
     }
 
+
+    // Confirmed skip of the pre-backup storage check. Skipping the check
+    // never skips the backup itself: deletion still requires a saved copy.
+    pendingStorageSkip?.let { storageReason ->
+        AlertDialog(
+            onDismissRequest = { if (runningIndex == -1) pendingStorageSkip = null },
+            icon = {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.warning)
+            },
+            title = {
+                Text(
+                    "فحص التخزين قبل النسخ",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    storageReason + "\n\nلم تُحفظ أي نسخة بعد. يمكنك إلغاء الخطوة " +
+                        "وتحرير مساحة، أو تأكيد تخطي فحص التخزين ومحاولة النسخ رغم ذلك؛ " +
+                        "إن رفض الراوتر لامتلاء المساحة ستفشل الخطوة ولن يُحذف شيء.",
+                    fontFamily = CairoFontFamily,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingStorageSkip = null
+                        executeStep(
+                            MaintenanceStepId.BACKUP_UM.ordinal,
+                            skipStorageCheck = true,
+                        )
+                    },
+                    enabled = runningIndex == -1 && !repairBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                ) {
+                    Text(
+                        "تخطي الفحص والمحاولة",
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingStorageSkip = null },
+                    enabled = runningIndex == -1,
+                    modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                ) {
+                    Text("إلغاء الخطوة", fontFamily = CairoFontFamily)
+                }
+            },
+        )
+    }
+
+    // Confirmation for repairing specifically named cards. The exact list is
+    // shown; execution re-reads the router and repairs only cards still
+    // disabled with a valid profile.
+    if (pendingRepairConfirm) {
+        val confirmedNames = repairSelected.sorted()
+        AlertDialog(
+            onDismissRequest = { if (!repairBusy) pendingRepairConfirm = false },
+            icon = {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.warning)
+            },
+            title = {
+                Text(
+                    "تأكيد إصلاح كروت محددة",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    CardRepairPolicy.confirmationSummaryAr(confirmedNames) +
+                        "\n\nالاتصال: " +
+                        if (connected) {
+                            "${connection?.name ?: ""} ${connection?.host ?: ""}:${connection?.port ?: ""}"
+                        } else {
+                            "غير متصل"
+                        },
+                    fontFamily = CairoFontFamily,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingRepairConfirm = false
+                        if (!repairBusy && runningIndex == -1 && connected) {
+                            repairBusy = true
+                            repairMessage = null
+                            viewModel.repository.repairSelectedCards(
+                                confirmedNames,
+                                onSuccess = { repaired, skipped ->
+                                    repairBusy = false
+                                    repairSelected = emptySet()
+                                    repairMessage =
+                                        "تم إصلاح $repaired كرت محدد والتحقق من تفعيله" +
+                                            if (skipped > 0) "؛ تُخطي $skipped لعدم قابليته الآن" else ""
+                                },
+                                onError = { raw ->
+                                    repairBusy = false
+                                    repairMessage = if (raw.contains("أُصلح")) {
+                                        raw.take(240)
+                                    } else {
+                                        SafeFailure.messageAr(raw)
+                                    }
+                                },
+                            )
+                        }
+                    },
+                    enabled = !repairBusy && runningIndex == -1 && connected &&
+                        confirmedNames.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                ) {
+                    Text(
+                        "إصلاح الكروت المحددة",
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingRepairConfirm = false },
+                    enabled = !repairBusy,
+                    modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                ) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            },
+        )
+    }
+
     val report = MaintenanceReport(
         archivedLocally = counts[MaintenanceStepId.ARCHIVE_LOCAL.ordinal],
         hotspotDisabled = counts[MaintenanceStepId.DISABLE_HOTSPOT.ordinal],
@@ -474,6 +642,7 @@ fun UserManagerMaintenanceWizardScreen(
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
+                        enabled = runningIndex == -1 && !repairBusy,
                         modifier = Modifier.size(Spacing.touchTarget),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
@@ -540,8 +709,7 @@ fun UserManagerMaintenanceWizardScreen(
                         )
                         LinearProgressIndicator(
                             progress = {
-                                statuses.count { it == MaintenanceStepState.DONE }
-                                    .toFloat() / WIZARD_STEPS.size
+                                MaintenanceStepPresentation.progressFraction(statuses.toList())
                             },
                             modifier = Modifier.fillMaxWidth(),
                             color = Brand.primary,
@@ -706,12 +874,7 @@ fun UserManagerMaintenanceWizardScreen(
                             }
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
-                                text = when (status) {
-                                    MaintenanceStepState.PENDING -> "بانتظار التنفيذ"
-                                    MaintenanceStepState.RUNNING -> "جارٍ التنفيذ…"
-                                    MaintenanceStepState.DONE -> "منجزة"
-                                    MaintenanceStepState.FAILED -> "فاشلة"
-                                },
+                                text = MaintenanceStepPresentation.stateLabelAr(status),
                                 fontFamily = CairoFontFamily,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -721,6 +884,12 @@ fun UserManagerMaintenanceWizardScreen(
                                     MaintenanceStepState.RUNNING -> Brand.primary
                                     else -> colors.textSecondary
                                 },
+                            )
+                        }
+                        if (status == MaintenanceStepState.RUNNING) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = accent,
                             )
                         }
                         messages[index]?.let { message ->
@@ -747,6 +916,167 @@ fun UserManagerMaintenanceWizardScreen(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 11.sp,
                                 color = colors.warning,
+                            )
+                        }
+                    }
+                }
+            }
+
+
+            item {
+                // Repair of specifically selected cards: disabled cards whose
+                // profile is still valid. Selection is by exact username and
+                // execution needs the confirmation dialog above.
+                val repairable = userManagerUsers
+                    .filter { !it.active && !it.profileExpired && it.username.isNotBlank() }
+                    .sortedBy { it.username }
+                val shownRepairable = repairable.take(CardRepairPolicy.MAX_CARDS_PER_RUN)
+                val repairControlsEnabled = MaintenanceStepPresentation.controlsEnabled(
+                    anyRunning = runningIndex != -1 || repairBusy,
+                    connected = connected,
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.cardBg,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        Text(
+                            "إصلاح كروت محددة",
+                            fontFamily = CairoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = colors.textPrimary,
+                        )
+                        Text(
+                            "كروت معطلة وباقتها ما زالت صالحة من آخر قراءة: ${repairable.size}. " +
+                                "حدّد كروتاً بالاسم ثم أكّد؛ يُعاد قراءتها من الراوتر قبل أي كتابة، " +
+                                "والمنتهية الباقة لا تُصلح بإعادة التفعيل. " +
+                                "الحد الأقصى ${CardRepairPolicy.MAX_CARDS_PER_RUN} كرت في المرة.",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 11.sp,
+                            color = colors.textSecondary,
+                        )
+                        if (repairable.isEmpty()) {
+                            Text(
+                                "لا كروت معطلة قابلة للإصلاح حالياً.",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 12.sp,
+                                color = colors.textSecondary,
+                            )
+                        }
+                        shownRepairable.forEach { card ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = card.username in repairSelected,
+                                    onCheckedChange = { checked ->
+                                        repairSelected = if (checked) {
+                                            if (repairSelected.size >=
+                                                CardRepairPolicy.MAX_CARDS_PER_RUN
+                                            ) {
+                                                repairSelected
+                                            } else {
+                                                repairSelected + card.username
+                                            }
+                                        } else {
+                                            repairSelected - card.username
+                                        }
+                                    },
+                                    enabled = repairControlsEnabled,
+                                    modifier = Modifier.size(Spacing.touchTarget),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        card.username,
+                                        fontFamily = CairoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = colors.textPrimary,
+                                    )
+                                    Text(
+                                        "الباقة: ${card.profile.ifBlank { "—" }} • معطّل",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 11.sp,
+                                        color = colors.textSecondary,
+                                    )
+                                }
+                            }
+                        }
+                        if (repairable.size > shownRepairable.size) {
+                            Text(
+                                "تُعرض أول ${shownRepairable.size} كرت فقط؛ أصلحها ثم عد للباقي.",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 11.sp,
+                                color = colors.warning,
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                onClick = { pendingRepairConfirm = true },
+                                enabled = repairControlsEnabled && repairSelected.isNotEmpty(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Brand.primary,
+                                    contentColor = Color.White,
+                                ),
+                                contentPadding = PaddingValues(
+                                    horizontal = 16.dp, vertical = 8.dp,
+                                ),
+                                modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                            ) {
+                                if (repairBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White,
+                                    )
+                                } else {
+                                    Text(
+                                        "مراجعة وتأكيد الإصلاح (${repairSelected.size})",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = when {
+                                    repairBusy -> MaintenanceStepPresentation
+                                        .stateLabelAr(MaintenanceStepState.RUNNING)
+                                    repairMessage?.startsWith("تم") == true ->
+                                        MaintenanceStepPresentation
+                                            .stateLabelAr(MaintenanceStepState.DONE)
+                                    repairMessage != null ->
+                                        MaintenanceStepPresentation
+                                            .stateLabelAr(MaintenanceStepState.FAILED)
+                                    else -> MaintenanceStepPresentation
+                                        .stateLabelAr(MaintenanceStepState.PENDING)
+                                },
+                                fontFamily = CairoFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textSecondary,
+                            )
+                        }
+                        if (repairBusy) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Brand.primary,
+                            )
+                        }
+                        repairMessage?.let { message ->
+                            Text(
+                                message,
+                                fontFamily = CairoFontFamily,
+                                fontSize = 11.sp,
+                                color = if (message.startsWith("تم")) {
+                                    colors.success
+                                } else {
+                                    colors.error
+                                },
                             )
                         }
                     }

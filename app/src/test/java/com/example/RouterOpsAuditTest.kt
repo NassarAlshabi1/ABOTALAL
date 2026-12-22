@@ -135,9 +135,16 @@ class RouterOpsAuditTest {
         try {
             server.handler = { words ->
                 val cmd = words.firstOrNull() ?: ""
-                if (cmd.contains("database/save"))
-                    listOf(listOf("!trap", "=message=not enough permissions"))
-                else listOf(listOf("!done"))
+                when {
+                    cmd.contains("database/save") ->
+                        listOf(listOf("!trap", "=message=not enough permissions"))
+                    cmd == "/system/resource/print" -> listOf(
+                        listOf("!re", "=version=6.49.21",
+                            "=free-hdd-space=8388608", "=total-hdd-space=16777216"),
+                        listOf("!done")
+                    )
+                    else -> listOf(listOf("!done"))
+                }
             }
             val repo = connectRepoToMockRouter(server)
             var file: String? = null

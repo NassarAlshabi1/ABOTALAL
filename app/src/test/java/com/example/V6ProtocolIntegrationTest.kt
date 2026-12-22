@@ -441,8 +441,19 @@ class V6ProtocolIntegrationTest {
                 when {
                     command == "/system/resource/print" -> listOf(listOf("!re", "=version=6.49.21"), listOf("!done"))
                     command == "/ip/hotspot/print" -> listOf(
-                        listOf("!re", "=.id=*hs1", "=disabled=false"),
-                        listOf("!re", "=.id=*hs2", "=disabled=false"),
+                        listOf("!re", "=.id=*hs1", "=name=hs1", "=interface=wlan1", "=disabled=false"),
+                        listOf("!re", "=.id=*hs2", "=name=hs2", "=interface=wlan1", "=disabled=false"),
+                        listOf("!done")
+                    )
+                    // Management source proven outside the Hotspot subnet.
+                    command == "/ip/firewall/connection/print" -> listOf(
+                        listOf("!re", "=protocol=tcp", "=tcp-state=established",
+                            "=src-address=192.168.88.50:51000",
+                            "=dst-address=127.0.0.1:${server.port}"),
+                        listOf("!done")
+                    )
+                    command == "/ip/address/print" -> listOf(
+                        listOf("!re", "=address=10.5.50.1/24", "=interface=wlan1", "=disabled=false"),
                         listOf("!done")
                     )
                     command == "/ip/hotspot/set" && words.contains("=numbers=*hs2") && words.contains("=disabled=yes") ->

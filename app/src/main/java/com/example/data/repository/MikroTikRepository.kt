@@ -60,6 +60,13 @@ import com.example.domain.cards.ParallelCard
 import com.example.domain.cards.ParallelCardStatus
 import com.example.domain.cards.ParallelVoucherEngine
 import com.example.domain.cards.CardOutboxState
+import com.example.domain.operations.BackupStoragePolicy
+import com.example.domain.operations.CardRepairCandidate
+import com.example.domain.operations.CardRepairPolicy
+import com.example.domain.operations.HotspotDisablePlan
+import com.example.domain.operations.HotspotDisablePlanner
+import com.example.domain.operations.HotspotServerRow
+import com.example.domain.operations.InterfaceAddressRow
 import com.example.domain.operations.LocalBatchCard
 import com.example.domain.operations.LocalMaintenanceResult
 import com.example.domain.operations.LocalMaintenanceSchedule
@@ -5772,7 +5779,47 @@ class MikroTikRepository(
         }
     }
 
-    fun backupUserManagerDatabase(onSuccess: (String) -> Unit, onError: (String) -> Unit = {})  {
+    /**
+     * Storage gate run before any router-side backup is written. Reads the
+     * free/total flash figures and the largest existing same-kind backup
+     * (two proplist-bounded sequential reads, safe on a weak v6 box) and
+     * throws a recognisable storage-block error when space is low or simply
+     * unreadable. [skipStorageCheck] is set only after the operator confirms
+     * skipping the check in its dialog; the backup itself is still attempted
+     * and a router refusal still fails honestly.
+     */
+    private fun requireStorageForBackup(
+        api: MikroTikNativeApi,
+        backupSuffix: String,
+        skipStorageCheck: Boolean,
+    ) {
+        if (skipStorageCheck) return
+        val resource = api.executeStrict(
+            "/system/resource/print",
+            ".proplist=free-hdd-space,total-hdd-space",
+        ).firstOrNull()
+        val largestExisting = api.executeStrict("/file/print", ".proplist=name,size")
+            .filter { (it["name"] ?: "").endsWith(backupSuffix, ignoreCase = true) }
+            .mapNotNull { it["size"]?.trim()?.toLongOrNull() }
+            .maxOrNull()
+        val assessment = BackupStoragePolicy.assess(
+            freeBytes = resource?.get("free-hdd-space")?.trim()?.toLongOrNull(),
+            totalBytes = resource?.get("total-hdd-space")?.trim()?.toLongOrNull(),
+            largestExistingBackupBytes = largestExisting,
+        )
+        if (!assessment.mayProceedWithoutConfirmation) {
+            throw IOException(
+                BackupStoragePolicy.STORAGE_BLOCK_PREFIX + " " + assessment.reasonAr +
+                    ". حرّر مساحة على الراوتر، أو أكّد تخطي فحص التخزين والمحاولة رغم ذلك.",
+            )
+        }
+    }
+
+    fun backupUserManagerDatabase(
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit = {},
+        skipStorageCheck: Boolean = false,
+    )  {
         // Capture the session at acceptance time: a queued operation must
         // never run on, or publish into, a later login's router.
         val session = captureSession()
@@ -5790,6 +5837,7 @@ class MikroTikRepository(
                 return@launchSessionBound
             }
             try {
+                requireStorageForBackup(api, ".umb", skipStorageCheck)
                 umWrite(api, "database/save", mapOf("name" to filename.removeSuffix(".umb")))
                 insertActivityLog("نسخ احتياطي", "تم إنشاء نسخة احتياطية لقاعدة بيانات اليوزر مانجر باسم $filename", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onSuccess(filename) }
@@ -6565,8 +6613,13 @@ class MikroTikRepository(
         }
     }
 
-    /** Creates a new local system backup on the router via /system/backup/save. */
-    fun createRouterBackup(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
+    /** Creates a new local system backup on the router via /system/backup/save,
+     *  after the same storage gate as the User Manager backup. */
+    fun createRouterBackup(
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit,
+        skipStorageCheck: Boolean = false,
+    ) {
         val session = captureSession()
         if (session == null) {
             repositoryScope.launch(Dispatchers.Main) {
@@ -6579,6 +6632,7 @@ class MikroTikRepository(
         repositoryScope.launch {
             val name = "netcraft-${System.currentTimeMillis() / 1000}"
             try {
+                requireStorageForBackup(api, ".backup", skipStorageCheck)
                 api.executeStrict("/system/backup/save", mapOf("name" to name))
                 insertActivityLog("نسخ احتياطي", "تم إنشاء نسخة احتياطية جديدة لإعدادات الراوتر: $name.backup", host)
                 deliverIfCurrent(generation) { onSuccess("$name.backup") }
@@ -6708,12 +6762,17 @@ class MikroTikRepository(
         }
     }
 
-    /** Step 2 — disables every hotspot server on the router (/ip/hotspot/set
-     *  disabled=yes) and returns the .ids that were actually flipped (i.e. were
-     *  enabled beforehand), so step 8 can restore exactly those and nothing
-     *  else. NOTE: this disables ALL hotspot servers — it cannot reliably tell
-     *  which one (if any) the admin's own connection depends on, so there is
-     *  no selective "keep my own session's hotspot up" behavior here. */
+    /** Step 2 — disables the enabled Hotspot servers only under a proven
+     *  safe plan ([HotspotDisablePlanner]): connection tracking must identify
+     *  exactly one management source address, that address must hold no live
+     *  Hotspot session, must not arrive on a Hotspot interface per ARP, and
+     *  must lie outside every subnet of the interfaces being disabled. Any
+     *  ambiguity refuses the step with no writes at all, so maintenance can
+     *  never cut the admin link it is running over. After disabling, the
+     *  servers are re-read and must all read back disabled while the API
+     *  still answers; a failed verification rolls back every attempted
+     *  disable and reports any server left disabled. Returns the .ids that
+     *  were actually flipped so step 8 restores exactly those. */
     fun disableHotspotForMaintenance(
         onSuccess: (List<String>) -> Unit,
         onError: (String, List<String>) -> Unit
@@ -6738,16 +6797,116 @@ class MikroTikRepository(
             }
             val attemptedIds = mutableListOf<String>()
             try {
-                val servers = api.executeStrict("/ip/hotspot/print")
-                val toDisable = servers.filter { !isDisabledValue(it["disabled"]) }
-                toDisable.forEach { srv ->
-                    val id = srv[".id"] ?: throw java.io.IOException("خادم Hotspot بلا معرّف؛ أُوقف التعطيل لتجنب حالة غير معروفة")
-                    // Add before the write: a timeout may occur after RouterOS applied it.
-                    attemptedIds.add(id)
-                    api.executeStrict("/ip/hotspot/set", mapOf("numbers" to id, "disabled" to "yes"))
+                fun hotspotRows(): List<HotspotServerRow> = api.executeStrict(
+                    "/ip/hotspot/print", ".proplist=.id,name,interface,disabled",
+                ).map { row ->
+                    HotspotServerRow(
+                        id = row[".id"],
+                        name = row["name"],
+                        interfaceName = row["interface"],
+                        disabled = isDisabledValue(row["disabled"]),
+                    )
                 }
-                insertActivityLog("صيانة الكروت", "تم تعطيل ${toDisable.size} سيرفر هوتسبوت مؤقتًا قبل حذف الكروت المنتهية", host)
-                deliverIfCurrent(generation) { onSuccess(attemptedIds.toList()) }
+
+                val servers = hotspotRows()
+                if (servers.none { !it.disabled }) {
+                    insertActivityLog("صيانة الكروت", "لا خوادم Hotspot عاملة لتعطيلها قبل صيانة الكروت المنتهية", host)
+                    deliverIfCurrent(generation) { onSuccess(emptyList()) }
+                    return@launchSessionBound
+                }
+
+                // Evidence reads, sequential and proplist/query bounded for a
+                // weak router: who is talking to this API endpoint, whether
+                // that source is a Hotspot client, which interface ARP places
+                // it on, and which subnets the Hotspot interfaces serve.
+                val apiPort = capturedConnection?.port ?: api.port
+                val managementSources = api.executeStrict(
+                    "/ip/firewall/connection/print",
+                    ".proplist=protocol,tcp-state,src-address,dst-address",
+                    "?dst-address=$host:$apiPort",
+                    "?protocol=tcp",
+                ).filter { row ->
+                    val state = row["tcp-state"]?.trim()?.lowercase()
+                    state == null || state == "established"
+                }.mapNotNull { row ->
+                    row["src-address"]?.substringBeforeLast(':')?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                }.distinct()
+
+                val sourceForQueries = managementSources.singleOrNull()
+                val activeAddresses = if (sourceForQueries == null) {
+                    emptyList()
+                } else {
+                    api.executeStrict(
+                        "/ip/hotspot/active/print",
+                        ".proplist=address,server",
+                        "?address=$sourceForQueries",
+                    ).mapNotNull { it["address"] }
+                }
+                val arpInterfaces = if (sourceForQueries == null) {
+                    emptyList()
+                } else {
+                    api.executeStrict(
+                        "/ip/arp/print",
+                        ".proplist=address,interface,complete,disabled",
+                        "?address=$sourceForQueries",
+                    ).filter { row ->
+                        !isDisabledValue(row["disabled"]) &&
+                            row["complete"]?.trim()?.lowercase() !in setOf("false", "no")
+                    }.mapNotNull { it["interface"] }
+                }
+                val interfaceAddresses = api.executeStrict(
+                    "/ip/address/print", ".proplist=address,interface,disabled",
+                ).map { row ->
+                    InterfaceAddressRow(
+                        interfaceName = row["interface"],
+                        cidr = row["address"],
+                        disabled = isDisabledValue(row["disabled"]),
+                    )
+                }
+
+                when (val plan = HotspotDisablePlanner.plan(
+                    servers = servers,
+                    managementSourceIps = managementSources,
+                    hotspotActiveAddresses = activeAddresses,
+                    arpInterfaceNames = arpInterfaces,
+                    interfaceAddresses = interfaceAddresses,
+                )) {
+                    is HotspotDisablePlan.Refused -> {
+                        insertActivityLog("صيانة الكروت", "رُفض تعطيل Hotspot حمايةً لاتصال الإدارة: ${plan.reasonAr}", host)
+                        deliverIfCurrent(generation) { onError(plan.reasonAr, emptyList()) }
+                        return@launchSessionBound
+                    }
+                    is HotspotDisablePlan.Ready -> {
+                        plan.serverIds.forEach { id ->
+                            // Add before the write: a timeout may occur after
+                            // RouterOS applied it, and rollback must cover it.
+                            attemptedIds.add(id)
+                            api.executeStrict("/ip/hotspot/set", mapOf("numbers" to id, "disabled" to "yes"))
+                        }
+                        // Post-execution verification: every planned server
+                        // reads back disabled AND the management API still
+                        // answers a light read afterwards.
+                        val unverified = HotspotDisablePlanner.unverifiedAfterDisable(
+                            plan.serverIds, hotspotRows(),
+                        )
+                        if (unverified.isNotEmpty()) {
+                            throw IOException(
+                                "لم يتحقق تعطيل خوادم Hotspot التالية بعد التنفيذ: " +
+                                    unverified.joinToString(),
+                            )
+                        }
+                        api.executeStrict("/system/resource/print", ".proplist=version")
+                            .firstOrNull()
+                            ?: throw IOException("تعذّر التحقق من بقاء اتصال الإدارة بعد تعطيل Hotspot")
+                        insertActivityLog(
+                            "صيانة الكروت",
+                            "تم تعطيل ${plan.serverIds.size} سيرفر هوتسبوت مؤقتًا بعد إثبات استقلال اتصال الإدارة والتحقق بعد التنفيذ",
+                            host,
+                        )
+                        deliverIfCurrent(generation) { onSuccess(attemptedIds.toList()) }
+                    }
+                }
             } catch (e: Exception) {
                 val stillDisabled = mutableListOf<String>()
                 attemptedIds.asReversed().forEach { id ->
@@ -6757,13 +6916,154 @@ class MikroTikRepository(
                         stillDisabled.add(id)
                     }
                 }
-                val rollbackNote = if (stillDisabled.isEmpty()) {
-                    " تم التراجع عن التعطيلات الجزئية."
-                } else {
-                    " تعذر إعادة تفعيل بعض الخوادم؛ معرّفاتها: ${stillDisabled.joinToString()}"
+                val rollbackNote = when {
+                    attemptedIds.isEmpty() -> ""
+                    stillDisabled.isEmpty() -> " تم التراجع عن التعطيلات الجزئية."
+                    else -> " تعذر إعادة تفعيل بعض الخوادم؛ معرّفاتها: ${stillDisabled.joinToString()}"
                 }
                 insertActivityLog("صيانة الكروت", "فشل تعطيل Hotspot: ${e.message}.$rollbackNote", host)
                 deliverIfCurrent(generation) { onError((e.message ?: "فشل تعطيل الهوتسبوت") + rollbackNote, stillDisabled) }
+            }
+        }
+    }
+
+    /**
+     * Repairs specifically confirmed cards: re-enables exactly the named
+     * User Manager cards that fresh router evidence still shows disabled
+     * with a valid (non-exhausted) profile. The confirmation list is the
+     * outer bound — cards that became active, expired, or vanished since
+     * confirmation are skipped and counted, never substituted. Writes are
+     * sequential and capped for a weak router, then verified by re-reading
+     * the named cards; only verified repairs update local state.
+     */
+    fun repairSelectedCards(
+        confirmedUsernames: List<String>,
+        onSuccess: (repaired: Int, skipped: Int) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val confirmed = confirmedUsernames.map { it.trim() }
+            .filter { it.isNotEmpty() }.distinct()
+        if (confirmed.isEmpty()) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError("لم تُحدد أي كروت للإصلاح")
+            }
+            return
+        }
+        if (confirmed.size > CardRepairPolicy.MAX_CARDS_PER_RUN) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(
+                    "الحد الأقصى لإصلاح دفعة واحدة هو " +
+                        "${CardRepairPolicy.MAX_CARDS_PER_RUN} كرت؛ قسّم التحديد ثم أعد المحاولة",
+                )
+            }
+            return
+        }
+        val session = captureSession()
+        if (session == null) {
+            repositoryScope.launch(Dispatchers.Main) {
+                onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر")
+            }
+            return
+        }
+        val (generation, capturedApi) = session
+        val capturedConnection = _currentConnection.value
+        launchSessionBound(generation) {
+            val api: MikroTikNativeApi? = capturedApi
+            val host = capturedConnection?.host ?: ""
+            if (api == null) {
+                deliverIfCurrent(generation) {
+                    onError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر")
+                }
+                return@launchSessionBound
+            }
+            try {
+                // Fresh evidence first: never repair from a stale local list.
+                val freshRows = api.executeStrict(
+                    "$umBase/user/print",
+                    ".proplist=.id,name,disabled,profile,actual-profile,uptime-used",
+                )
+                val freshUsers = applyRouterExpiry(api, freshRows.map { mapUserManagerRow(it) })
+                val selection = CardRepairPolicy.select(
+                    confirmedUsernames = confirmed,
+                    freshCandidates = freshUsers.map { user ->
+                        CardRepairCandidate(
+                            username = user.username,
+                            active = user.active,
+                            profileExpired = user.profileExpired,
+                        )
+                    },
+                )
+                if (selection.repairable.isEmpty()) {
+                    throw IOException(
+                        "لا كرت من المحددة قابل للإصلاح الآن؛ " +
+                            "قد تكون مفعّلة أصلاً أو منتهية الباقة أو غير موجودة",
+                    )
+                }
+                val idsByName = freshRows.mapNotNull { row ->
+                    val name = row["name"]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val id = row[".id"]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    name to id
+                }.toMap()
+
+                val attempted = mutableListOf<String>()
+                var firstWriteError: String? = null
+                selection.repairable.forEach { username ->
+                    val id = idsByName[username]
+                    if (id == null) {
+                        if (firstWriteError == null) {
+                            firstWriteError = "كرت محدد بلا معرّف مقروء من الراوتر"
+                        }
+                        return@forEach
+                    }
+                    try {
+                        umWrite(api, "user/set", mapOf("numbers" to id, "disabled" to "no"))
+                        attempted.add(username)
+                    } catch (e: Exception) {
+                        if (firstWriteError == null) firstWriteError = e.message
+                    }
+                }
+
+                // Verify by re-reading: a write the router accepted but did
+                // not apply must not be reported as repaired.
+                val afterRows = api.executeStrict(
+                    "$umBase/user/print", ".proplist=.id,name,disabled",
+                )
+                val verified = attempted.filter { username ->
+                    afterRows.any { row ->
+                        row["name"] == username && !isDisabledValue(row["disabled"])
+                    }
+                }.toSet()
+                if (verified.isNotEmpty()) {
+                    requireCurrent(generation)
+                    _userManagerUsers.update { list ->
+                        list.map { user ->
+                            if (user.username in verified) user.copy(active = true) else user
+                        }
+                    }
+                }
+                val failed = selection.repairable.size - verified.size
+                insertActivityLog(
+                    "صيانة الكروت",
+                    "إصلاح كروت محددة: أُعيد تفعيل ${verified.size} كرت، " +
+                        "تُخطي ${selection.skipped.size}، فشل $failed",
+                    host,
+                )
+                deliverIfCurrent(generation) {
+                    if (failed == 0) {
+                        onSuccess(verified.size, selection.skipped.size)
+                    } else {
+                        onError(
+                            "أُصلح ${verified.size} من ${selection.repairable.size} كرت محدد " +
+                                "وتُخطي ${selection.skipped.size}؛ تعذّر إصلاح الباقي" +
+                                (firstWriteError?.let { ": $it" } ?: " أو لم يتحقق تفعيله"),
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                insertActivityLog("صيانة الكروت", "فشل إصلاح كروت محددة: ${e.message}", host)
+                deliverIfCurrent(generation) {
+                    onError(e.message ?: "فشل إصلاح الكروت المحددة")
+                }
             }
         }
     }
