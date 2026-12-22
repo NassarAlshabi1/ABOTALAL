@@ -367,7 +367,9 @@ fun VoucherPrinterScreen(
     var usernameFontSize by rememberSaveable { mutableStateOf(14) }
     var passwordFontSize by rememberSaveable { mutableStateOf(12) }
     var detailsFontSize by rememberSaveable { mutableStateOf(10) }
-    var textDesignColor by remember { mutableStateOf(Color(0xFFFFFFFF)) }
+    // Stored as ARGB Int: Color itself is not saveable, Int survives rotation.
+    var textDesignColorArgb by rememberSaveable { mutableStateOf(0xFFFFFFFF.toInt()) }
+    val textDesignColor = Color(textDesignColorArgb)
 
     // 4. Print Sheets Configuration
     var columnsCount by rememberSaveable { mutableStateOf(3) }
@@ -387,7 +389,7 @@ fun VoucherPrinterScreen(
         sizeUser = usernameFontSize,
         sizePass = passwordFontSize,
         sizeDetails = detailsFontSize,
-        textColorArgb = textDesignColor.toArgb(),
+        textColorArgb = textDesignColorArgb,
         profileName = selectedProfile,
         profilePrice = selectedProfilePrice,
         bgOverlayOpacity = bgOverlay
@@ -402,7 +404,7 @@ fun VoucherPrinterScreen(
         brand = "شبكة NetCraft",
         gradientColors = VoucherPrintRenderer.gradientColors(designTheme)
             .map { argbToHex(it) },
-        textColor = argbToHex(textDesignColor.toArgb()),
+        textColor = argbToHex(textDesignColorArgb),
         brandColor = if (designTheme == CardDesignTheme.MINIMAL_WHITE) "#000000" else "#FFFFFF",
         detailsColor = if (designTheme == CardDesignTheme.MINIMAL_WHITE) "#444444" else "#FFFFFF",
         columns = columnsCount,
@@ -2688,7 +2690,7 @@ fun VoucherPrinterScreen(
                                             if (textDesignColor == c) Brand.accent else Color.Transparent,
                                             CircleShape
                                         )
-                                        .clickable(enabled = !controlsLocked) { textDesignColor = c }
+                                        .clickable(enabled = !controlsLocked) { textDesignColorArgb = c.toArgb() }
                                 )
                             }
                         }
