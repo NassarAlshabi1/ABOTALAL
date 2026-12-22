@@ -92,6 +92,24 @@ abstract class CardOutboxDao {
         updatedAt: Long
     )
 
+    /**
+     * Operator cancel of a not-yet-confirmed operation, compare-and-swap
+     * on the waiting states only: 0 rows means the row already moved on
+     * (completed, failed, or cancelled elsewhere) and must not be
+     * overwritten. The journal row is deliberately untouched — cards may
+     * already exist on the router and stay reconcilable/resumable by hand.
+     */
+    @Query(
+        "UPDATE card_outbox SET state = 'CANCELLED', lastError = :note, " +
+            "updatedAt = :updatedAt WHERE operationId = :operationId " +
+            "AND state IN ('PENDING', 'WAITING_SESSION')"
+    )
+    abstract suspend fun cancelIfWaiting(
+        operationId: String,
+        note: String,
+        updatedAt: Long,
+    ): Int
+
     @Query("DELETE FROM card_outbox WHERE batchId = :batchId")
     abstract suspend fun deleteByBatchId(batchId: String)
 }

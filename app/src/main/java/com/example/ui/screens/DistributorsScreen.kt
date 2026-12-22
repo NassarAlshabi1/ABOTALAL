@@ -55,6 +55,8 @@ import com.example.ui.components.CardStepHeader
 import com.example.ui.components.CardSummaryItem
 import com.example.ui.components.CardSummaryStrip
 import com.example.ui.components.CardWarningBanner
+import com.example.ui.components.designsystem.StatusChip
+import com.example.ui.theme.Brand
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.netCraftColors
 import com.example.ui.viewmodel.MikroTikViewModel
@@ -85,6 +87,12 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     val profilePrices by viewModel.distributorProfilePrices
         .collectAsStateWithLifecycle()
     val batchHistory by viewModel.batchHistory.collectAsStateWithLifecycle()
+    val cardOutbox by viewModel.cardOutbox.collectAsStateWithLifecycle()
+    // Batch -> local outbox state, for each custody entry's movement
+    // indicator. No server state exists to show; this is device truth.
+    val batchOutboxStates = remember(cardOutbox) {
+        cardOutbox.associate { it.batchId to it.state }
+    }
     val umProfiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
     val hotspotProfiles by viewModel.hotspotProfiles.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -331,6 +339,10 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             it.distributorId == distributor.id
                         },
                         summary = summaryOf(distributor),
+                        batchOutboxStates = batchOutboxStates,
+                        reversedEntryIds = DistributorLedger.reversedEntryIds(
+                            allEntries.filter { it.distributorId == distributor.id },
+                        ),
                         expanded = selectedId == distributor.id,
                         saving = saving,
                         onToggle = {
@@ -412,6 +424,10 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 it.distributorId == distributor.id
                             },
                             summary = summaryOf(distributor),
+                            batchOutboxStates = batchOutboxStates,
+                            reversedEntryIds = DistributorLedger.reversedEntryIds(
+                                allEntries.filter { it.distributorId == distributor.id },
+                            ),
                             expanded = selectedId == distributor.id,
                             saving = saving,
                             onToggle = {
@@ -692,10 +708,15 @@ private fun DistributorCard(
     onStatement: () -> Unit = {},
     onPrices: (() -> Unit)? = null,
     onDeletePrice: (DistributorProfilePriceEntity) -> Unit = {},
+    batchOutboxStates: Map<String, String> = emptyMap(),
+    reversedEntryIds: Set<String> = emptySet(),
 ) {
     val colors = netCraftColors()
     var showAll by rememberSaveable(distributor.id) { mutableStateOf(false) }
-    val reversedIds = remember(entries) { DistributorLedger.reversedEntryIds(entries) }
+    // Reversal truth comes from ALL of this distributor's entries, not the
+    // filtered view: a filter hiding the reversal must not resurrect the
+    // cancelled entry's indicator or its correct/reverse actions.
+    val reversedIds = reversedEntryIds
     CardSection(modifier = Modifier.clickable { onToggle() }) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -796,7 +817,36 @@ private fun DistributorCard(
                     .format(Date(entry.createdAtEpochMs))
                 val isReversal = DistributorLedger.isReversalType(entry.type)
                 val isReversed = entry.id in reversedIds
-                Column {
+                val movement = DistributorLedger.movementState(
+                    storedType = entry.type,
+                    isReversed = isReversed,
+                    linkedBatchId = entry.batchId,
+                    linkedBatchOutboxState = batchOutboxStates[entry.batchId],
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    StatusChip(
+                        text = movement.labelAr,
+                        containerColor = when (movement) {
+                            DistributorLedger.MovementState.BATCH_DONE ->
+                                Brand.successContainer
+                            DistributorLedger.MovementState.BATCH_FAILED,
+                            DistributorLedger.MovementState.REVERSED ->
+                                Brand.errorContainer
+                            DistributorLedger.MovementState.BATCH_PENDING ->
+                                Brand.warningContainer
+                            else -> Brand.infoContainer
+                        },
+                        contentColor = when (movement) {
+                            DistributorLedger.MovementState.BATCH_DONE ->
+                                Brand.onSuccessContainer
+                            DistributorLedger.MovementState.BATCH_FAILED,
+                            DistributorLedger.MovementState.REVERSED ->
+                                Brand.onErrorContainer
+                            DistributorLedger.MovementState.BATCH_PENDING ->
+                                Brand.onWarningContainer
+                            else -> Brand.onInfoContainer
+                        },
+                    )
                     Text(
                         "${DistributorLedger.labelAr(entry.type)}: " +
                             DistributorLedger.formatMinor(entry.amount) +

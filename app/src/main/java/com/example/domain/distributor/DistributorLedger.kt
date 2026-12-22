@@ -187,6 +187,44 @@ object DistributorLedger {
         return if (isReversalType(storedType)) "عكس: ${base.labelAr}" else base.labelAr
     }
 
+    /**
+     * Honest movement state for one ledger entry, derived only from local
+     * records. There is no server behind this ledger, so an entry is
+     * never "synced": it is local-only, cancelled by its reversal, the
+     * reversal itself, or — when custody came from a generated batch —
+     * tied to that batch's local outbox state on the router. A linked
+     * batch with no outbox row left is reported as a plain local link,
+     * not upgraded to a confirmation nothing recorded.
+     */
+    enum class MovementState(val labelAr: String) {
+        LOCAL_ONLY("محلي فقط"),
+        LINKED_LOCAL_BATCH("مرتبط بدفعة محلية"),
+        BATCH_PENDING("دفعته معلقة"),
+        BATCH_FAILED("دفعته فاشلة"),
+        BATCH_DONE("دفعته منجزة"),
+        BATCH_CANCELLED("دفعته ملغاة"),
+        REVERSED("ملغى بعكس"),
+        REVERSAL("قيد عكسي"),
+    }
+
+    fun movementState(
+        storedType: String,
+        isReversed: Boolean,
+        linkedBatchId: String,
+        linkedBatchOutboxState: String?,
+    ): MovementState = when {
+        isReversed -> MovementState.REVERSED
+        isReversalType(storedType) -> MovementState.REVERSAL
+        linkedBatchId.isBlank() -> MovementState.LOCAL_ONLY
+        else -> when (linkedBatchOutboxState) {
+            "PENDING", "WAITING_SESSION" -> MovementState.BATCH_PENDING
+            "FAILED_NEEDS_USER" -> MovementState.BATCH_FAILED
+            "DONE" -> MovementState.BATCH_DONE
+            "CANCELLED" -> MovementState.BATCH_CANCELLED
+            else -> MovementState.LINKED_LOCAL_BATCH
+        }
+    }
+
     /** Ids of entries already cancelled by a reversal in [entries]. */
     fun reversedEntryIds(entries: List<LedgerEntryEntity>): Set<String> =
         entries.mapNotNull { entry ->

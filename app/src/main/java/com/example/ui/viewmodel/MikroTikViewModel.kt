@@ -439,6 +439,40 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Cancels one not-yet-confirmed pending operation from the queue:
+     * stops auto-resume and background wake-ups, keeps the journal for
+     * manual reconciliation/resume, and never deletes router cards.
+     * Refused while a card batch is in flight (its outcome is not known
+     * yet) and when the row already left the waiting states.
+     * [onDone] receives null on success, else a fixed Arabic reason.
+     */
+    fun cancelPendingOperation(operationId: String, onDone: (String?) -> Unit) {
+        if (operationId.isBlank()) {
+            onDone("عملية غير معروفة؛ حدّث الطابور وحاول مجدداً")
+            return
+        }
+        if (repository.isCardBatchInFlight()) {
+            onDone("دفعة كروت جارية حالياً؛ انتظر نتيجتها قبل إلغاء أي عملية معلقة")
+            return
+        }
+        viewModelScope.launch {
+            val changed = runCatching {
+                database.cardOutboxDao().cancelIfWaiting(
+                    operationId,
+                    "ألغيت يدوياً من طابور العمليات؛ سجل الدفعة محفوظ للاستئناف اليدوي",
+                    System.currentTimeMillis(),
+                )
+            }.getOrDefault(0)
+            if (changed == 1) {
+                CardOutboxScheduler.cancel(getApplication(), operationId)
+                onDone(null)
+            } else {
+                onDone("تغيّرت حالة العملية قبل الإلغاء؛ حدّث الطابور وراجع حالتها الحالية")
+            }
+        }
+    }
+
     /** Pending card-batch operations (outbox over the journal), for UI state. */
     val cardOutbox: StateFlow<List<CardOutboxEntity>> =
         database.cardOutboxDao().all()

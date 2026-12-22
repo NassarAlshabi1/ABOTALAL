@@ -138,4 +138,44 @@ class CardOutboxTest {
             .get()
         assertEquals(1, infos.size)
     }
+
+    @Test
+    fun `cancelIfWaiting cancels only waiting rows and keeps the journal`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val journal = BatchJournalEntity(
+            batchId = "BATCH-CANCEL", routerKey = "rk1:test",
+            state = "IN_PROGRESS", cardsJson = StoredCardsJson.EMPTY,
+        )
+        db.cardOutboxDao().upsertJournalAndOutbox(
+            journal,
+            CardOutboxEntity(
+                operationId = "op-waiting", batchId = "BATCH-CANCEL",
+                routerKey = "rk1:test", state = "WAITING_SESSION",
+            ),
+        )
+        assertEquals(
+            1,
+            db.cardOutboxDao().cancelIfWaiting("op-waiting", "ألغيت يدوياً", 123L),
+        )
+        assertEquals("CANCELLED", db.cardOutboxDao().byOperationId("op-waiting")?.state)
+        // Journal survives for manual reconciliation/resume.
+        assertNotNull(db.batchJournalDao().byId("BATCH-CANCEL"))
+        // A second cancel, or cancelling a finished row, changes nothing.
+        assertEquals(
+            0,
+            db.cardOutboxDao().cancelIfWaiting("op-waiting", "مجدداً", 124L),
+        )
+        db.cardOutboxDao().upsertOutbox(
+            CardOutboxEntity(
+                operationId = "op-done", batchId = "BATCH-DONE",
+                routerKey = "rk1:test", state = "DONE",
+            ),
+        )
+        assertEquals(0, db.cardOutboxDao().cancelIfWaiting("op-done", "x", 125L))
+        assertEquals("DONE", db.cardOutboxDao().byOperationId("op-done")?.state)
+        db.close()
+    }
 }

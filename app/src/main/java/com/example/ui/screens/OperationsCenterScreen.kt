@@ -56,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +68,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.RouterBackupFile
 import com.example.domain.operations.HealthLevel
+import com.example.domain.operations.LocalSyncHeadline
+import com.example.domain.operations.LocalSyncOverview
 import com.example.domain.operations.OperationDisplayState
+import com.example.domain.operations.OperationQueue
 import com.example.domain.operations.OperationRecord
 import com.example.domain.operations.OperationStates
 import com.example.domain.operations.SafeFailure
@@ -75,6 +79,7 @@ import com.example.domain.operations.SyncBannerLevel
 import com.example.domain.operations.SyncBannerPolicy
 import com.example.domain.operations.SyncOutcome
 import com.example.domain.operations.SyncPlan
+import com.example.domain.operations.SyncRetryPolicy
 import com.example.domain.operations.SyncScope
 import com.example.ui.components.designsystem.AppCard
 import com.example.ui.components.designsystem.PrimaryButton
@@ -114,6 +119,7 @@ fun OperationsCenterScreen(
     val activeHotspot by viewModel.activeHotspot.collectAsStateWithLifecycle()
     val batches by viewModel.batchHistory.collectAsStateWithLifecycle()
     val distributors by viewModel.distributors.collectAsStateWithLifecycle()
+    val distributorEntries by viewModel.distributorEntries.collectAsStateWithLifecycle()
     val incompleteJournals by viewModel.incompleteBatchJournals.collectAsStateWithLifecycle()
     val outbox by viewModel.cardOutbox.collectAsStateWithLifecycle()
     val syncState by viewModel.operationsSyncState.collectAsStateWithLifecycle()
@@ -129,6 +135,13 @@ fun OperationsCenterScreen(
     var backupsError by remember { mutableStateOf<String?>(null) }
     var pendingAction by remember { mutableStateOf<PendingMaintenance?>(null) }
     var showSyncDialog by remember { mutableStateOf(false) }
+    var showQueueDialog by rememberSaveable { mutableStateOf(false) }
+    var queuePage by rememberSaveable { mutableStateOf(0) }
+    var cancelTarget by remember { mutableStateOf<OperationRecord?>(null) }
+    var cancelBusy by remember { mutableStateOf(false) }
+    // One manual follow-up per sync chain; survives rotation so the
+    // single retry cannot be re-armed by recreating the screen.
+    var syncRetryUsed by rememberSaveable { mutableStateOf(false) }
 
     // One operation = one row even though it lives in both the outbox and
     // the batch journal; states come only from those existing local records.
@@ -138,16 +151,20 @@ fun OperationsCenterScreen(
                 batchId = it.batchId, outboxState = it.state,
                 attempts = it.attempts, lastError = it.lastError,
                 updatedAtEpochMs = it.updatedAt,
+                operationId = it.operationId, createdAtEpochMs = it.createdAt,
             )
         },
         journals = incompleteJournals.map {
             OperationRecord(
                 batchId = it.batchId, journalState = it.state,
                 updatedAtEpochMs = it.updatedAt,
+                createdAtEpochMs = it.createdAt,
             )
         },
     )
     val operationSummary = OperationStates.summarize(operationRecords)
+    val syncOverview = LocalSyncOverview.of(operationRecords, distributorEntries.size)
+    val queue = OperationQueue.page(operationRecords, queuePage)
     val pendingCount = operationSummary.needsAttention
     val expiredCount = umUsers.count { it.isConfirmedExpired }
     val lastSyncAt = maxOf(syncState.lastSuccessAtEpochMs, viewModel.lastOperationsSyncAt())
@@ -284,6 +301,7 @@ fun OperationsCenterScreen(
                             ),
                             running = syncState.running,
                             lastSyncText = formatOperationsTime(lastSyncAt),
+                            overview = syncOverview,
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -335,6 +353,9 @@ fun OperationsCenterScreen(
                             PrimaryButton(
                                 text = "بدء ${selectedScope.labelAr}",
                                 onClick = {
+                                    // A deliberate fresh start begins a new
+                                    // chain with its own single follow-up.
+                                    syncRetryUsed = false
                                     viewModel.syncOperations(selectedScope) { final ->
                                         message = final.messageAr
                                     }
@@ -488,6 +509,18 @@ fun OperationsCenterScreen(
                                 "لا عمليات كروت محلية مسجلة حالياً.",
                                 fontFamily = CairoFontFamily,
                                 color = colors.textSecondary,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { queuePage = 0; showQueueDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Spacing.touchTarget),
+                        ) {
+                            Text(
+                                "طابور العمليات المعلقة (${queue.total})",
+                                fontFamily = CairoFontFamily,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                     }
@@ -904,9 +937,17 @@ fun OperationsCenterScreen(
                         )
                     }
                     Text(
-                        "اكتمل ${syncState.completedSections} من ${syncState.totalSections} أقسام" +
+                        "اكتمل ${syncState.completedSections} من ${syncState.totalSections} مراحل" +
+                            " (${(syncState.progress * 100).toInt()}٪)" +
                             if (syncState.failedSections > 0) {
                                 " • فشل ${syncState.failedSections}"
+                            } else {
+                                ""
+                            } +
+                            if (syncState.running) {
+                                val remaining = (syncState.totalSections -
+                                    syncState.results.size).coerceAtLeast(0)
+                                " • متبقٍ $remaining"
                             } else {
                                 ""
                             } +
@@ -918,7 +959,7 @@ fun OperationsCenterScreen(
                         fontFamily = CairoFontFamily,
                         color = colors.textSecondary,
                     )
-                    plannedSections.forEach { section ->
+                    plannedSections.forEachIndexed { index, section ->
                         val result = syncState.results.firstOrNull { it.section == section }
                         val isCurrent = syncState.running && syncState.currentSection == section
                         Row(
@@ -944,7 +985,8 @@ fun OperationsCenterScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    section.labelAr,
+                                    "المرحلة ${index + 1} من ${plannedSections.size}: " +
+                                        section.labelAr,
                                     fontFamily = CairoFontFamily,
                                     color = colors.textPrimary,
                                 )
@@ -973,6 +1015,50 @@ fun OperationsCenterScreen(
                             color = colors.textSecondary,
                         )
                     }
+                    if (SyncRetryPolicy.canRetryOnce(
+                            outcome = syncState.outcome,
+                            running = syncState.running,
+                            connected = connection != null,
+                            alreadyRetried = syncRetryUsed,
+                        )
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                // Exactly one follow-up for this chain;
+                                // the flag is set before starting so a
+                                // second tap or rotation cannot re-arm it.
+                                syncRetryUsed = true
+                                viewModel.syncOperations(syncState.scope!!) { final ->
+                                    message = final.messageAr
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Spacing.touchTarget),
+                        ) {
+                            Text(
+                                "متابعة المزامنة مرة واحدة",
+                                fontFamily = CairoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            "محاولة متابعة واحدة فقط لهذه السلسلة؛ إن لم تكتمل فراجع " +
+                                "الاتصال وصحة الراوتر قبل مزامنة جديدة.",
+                            fontFamily = CairoFontFamily,
+                            color = colors.textSecondary,
+                        )
+                    } else if (!syncState.running && syncRetryUsed &&
+                        syncState.outcome != SyncOutcome.SUCCESS &&
+                        syncState.outcome != SyncOutcome.IDLE
+                    ) {
+                        Text(
+                            "استُخدمت متابعة هذه السلسلة؛ ابدأ مزامنة جديدة يدوياً " +
+                                "بعد فحص الاتصال إن لزم.",
+                            fontFamily = CairoFontFamily,
+                            color = colors.textSecondary,
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -995,6 +1081,218 @@ fun OperationsCenterScreen(
                     ) {
                         Text("إلغاء المزامنة", fontFamily = CairoFontFamily)
                     }
+                }
+            },
+        )
+    }
+
+    if (showQueueDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!cancelBusy) showQueueDialog = false },
+            icon = {
+                Icon(Icons.Filled.History, contentDescription = null, tint = Brand.primary)
+            },
+            title = {
+                Text(
+                    "طابور العمليات المعلقة",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(
+                        "عمليات محلية لم تُؤكَّد اكتمالها على الراوتر بعد، الأقدم أولاً. " +
+                            "لا مزامنة سحابية هنا؛ الإكمال يكون بالاتصال بالراوتر نفسه.",
+                        fontFamily = CairoFontFamily,
+                        color = colors.textSecondary,
+                    )
+                    if (queue.rows.isEmpty()) {
+                        Text(
+                            "الطابور فارغ؛ لا عمليات معلقة أو فاشلة حالياً.",
+                            fontFamily = CairoFontFamily,
+                            color = colors.textPrimary,
+                        )
+                    } else {
+                        Text(
+                            "عرض ${queue.firstPosition}–${queue.lastPosition} من " +
+                                "${queue.total} • صفحة ${queue.pageIndex + 1} من ${queue.pageCount}",
+                            fontFamily = CairoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                        )
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 420.dp),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            items(queue.rows, key = { "queue:${it.batchId}" }) { record ->
+                                val position = queue.firstPosition +
+                                    queue.rows.indexOf(record)
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement =
+                                            Arrangement.spacedBy(Spacing.sm),
+                                    ) {
+                                        Text(
+                                            "$position. دفعة ${record.batchId.take(8)}",
+                                            fontFamily = CairoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textPrimary,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        StatusChip(
+                                            text = record.displayState.labelAr,
+                                            containerColor = when (record.displayState) {
+                                                OperationDisplayState.FAILED ->
+                                                    Brand.errorContainer
+                                                else -> Brand.warningContainer
+                                            },
+                                            contentColor = when (record.displayState) {
+                                                OperationDisplayState.FAILED ->
+                                                    Brand.onErrorContainer
+                                                else -> Brand.onWarningContainer
+                                            },
+                                        )
+                                    }
+                                    Text(
+                                        "محاولات: ${record.attempts} • آخر تحديث: " +
+                                            formatOperationsTime(record.updatedAtEpochMs),
+                                        fontFamily = CairoFontFamily,
+                                        color = colors.textSecondary,
+                                    )
+                                    record.safeFailureAr?.let { reason ->
+                                        Text(
+                                            reason,
+                                            fontFamily = CairoFontFamily,
+                                            color = colors.error,
+                                        )
+                                    }
+                                    if (OperationQueue.canCancel(record)) {
+                                        TextButton(
+                                            onClick = { cancelTarget = record },
+                                            enabled = !cancelBusy,
+                                            modifier = Modifier
+                                                .heightIn(min = Spacing.touchTarget),
+                                        ) {
+                                            Text(
+                                                "إلغاء هذه الحركة غير المؤكدة",
+                                                fontFamily = CairoFontFamily,
+                                                color = colors.error,
+                                            )
+                                        }
+                                    } else if (record.displayState ==
+                                        OperationDisplayState.RUNNING
+                                    ) {
+                                        Text(
+                                            "سجل مقطوع بلا عملية انتظار؛ يُستأنف أو " +
+                                                "يُسوّى يدوياً ولا يُلغى من هنا حتى لا " +
+                                                "تضيع كروت قد تكون على الراوتر.",
+                                            fontFamily = CairoFontFamily,
+                                            color = colors.textSecondary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = { queuePage = queue.pageIndex - 1 },
+                                enabled = queue.pageIndex > 0 && !cancelBusy,
+                                modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                            ) { Text("السابق", fontFamily = CairoFontFamily) }
+                            Text(
+                                "${queue.pageIndex + 1} / ${queue.pageCount}",
+                                fontFamily = CairoFontFamily,
+                                color = colors.textSecondary,
+                            )
+                            TextButton(
+                                onClick = { queuePage = queue.pageIndex + 1 },
+                                enabled = queue.pageIndex < queue.pageCount - 1 &&
+                                    !cancelBusy,
+                                modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                            ) { Text("التالي", fontFamily = CairoFontFamily) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showQueueDialog = false },
+                    enabled = !cancelBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                ) {
+                    Text("إغلاق", fontFamily = CairoFontFamily)
+                }
+            },
+        )
+    }
+
+    cancelTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!cancelBusy) cancelTarget = null },
+            icon = {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = Brand.warning)
+            },
+            title = {
+                Text(
+                    "إلغاء حركة غير مؤكدة",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    "سيتوقف الاستئناف التلقائي لدفعة ${target.batchId.take(8)} " +
+                        "وإيقاظها في الخلفية. سجل الدفعة يبقى محفوظاً للاستئناف " +
+                        "أو التسوية اليدوية، وأي كروت أُنشئت فعلاً على الراوتر " +
+                        "لن تُحذف بهذا الإلغاء. هل أنت متأكد؟",
+                    fontFamily = CairoFontFamily,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val operationId = target.operationId
+                        if (operationId == null) {
+                            cancelTarget = null
+                            message = "هذه العملية لا تقبل الإلغاء من الطابور."
+                        } else {
+                            cancelBusy = true
+                            viewModel.cancelPendingOperation(operationId) { error ->
+                                cancelBusy = false
+                                cancelTarget = null
+                                message = error
+                                    ?: "أُلغيت الحركة غير المؤكدة وتوقف استئنافها " +
+                                    "التلقائي؛ سجل الدفعة محفوظ."
+                            }
+                        }
+                    },
+                    enabled = !cancelBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error),
+                    modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                ) {
+                    Text(
+                        if (cancelBusy) "جارٍ الإلغاء…" else "نعم، ألغِ الحركة",
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { cancelTarget = null },
+                    enabled = !cancelBusy,
+                    modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                ) {
+                    Text("تراجع", fontFamily = CairoFontFamily)
                 }
             },
         )
@@ -1220,6 +1518,7 @@ private fun SyncStatusBanner(
     banner: com.example.domain.operations.SyncBanner,
     running: Boolean,
     lastSyncText: String,
+    overview: LocalSyncOverview,
 ) {
     val colors = netCraftColors()
     val (container, content) = when (banner.level) {
@@ -1272,6 +1571,50 @@ private fun SyncStatusBanner(
                 fontFamily = CairoFontFamily,
                 color = content,
             )
+            Text(
+                "حالة السجلات المحلية: ${overview.headline.labelAr}",
+                fontFamily = CairoFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = content,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                StatusChip(
+                    text = "محلي ${overview.localEntries}",
+                    containerColor = Brand.infoContainer,
+                    contentColor = Brand.onInfoContainer,
+                )
+                StatusChip(
+                    text = "معلق ${overview.pending}",
+                    containerColor = Brand.warningContainer,
+                    contentColor = Brand.onWarningContainer,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                StatusChip(
+                    text = "فاشل ${overview.failed}",
+                    containerColor = Brand.errorContainer,
+                    contentColor = Brand.onErrorContainer,
+                )
+                StatusChip(
+                    text = "منجز ${overview.done}",
+                    containerColor = Brand.successContainer,
+                    contentColor = Brand.onSuccessContainer,
+                )
+                if (overview.cancelled > 0) {
+                    StatusChip(
+                        text = "ملغى ${overview.cancelled}",
+                        containerColor = Brand.infoContainer,
+                        contentColor = Brand.onInfoContainer,
+                    )
+                }
+            }
+            if (overview.headline == LocalSyncHeadline.LOCAL_ONLY) {
+                Text(
+                    "قيود الموزعين على هذا الجهاز فقط؛ لا خادم يؤكدها.",
+                    fontFamily = CairoFontFamily,
+                    color = content,
+                )
+            }
         }
         if (running) {
             CircularProgressIndicator(

@@ -473,6 +473,10 @@ data class OperationRecord(
     val attempts: Int = 0,
     val lastError: String = "",
     val updatedAtEpochMs: Long = 0L,
+    /** Outbox idempotency key; null for a journal-only (interrupted) row. */
+    val operationId: String? = null,
+    /** First recorded locally; queue order is FIFO on this, never on edits. */
+    val createdAtEpochMs: Long = 0L,
 ) {
     val displayState: OperationDisplayState
         get() = OperationStates.displayState(outboxState, journalState)
@@ -537,6 +541,9 @@ object OperationStates {
                 existing.copy(
                     journalState = journal.journalState,
                     updatedAtEpochMs = maxOf(existing.updatedAtEpochMs, journal.updatedAtEpochMs),
+                    createdAtEpochMs = listOf(
+                        existing.createdAtEpochMs, journal.createdAtEpochMs,
+                    ).filter { it > 0L }.minOrNull() ?: 0L,
                 )
             }
         }
@@ -560,6 +567,147 @@ object OperationStates {
         }
         return OperationStateSummary(pending, running, failed, done, cancelled)
     }
+}
+
+// ---------------------------------------------------------------------------
+// Local sync overview (banner counters), pending queue and one-shot retry
+// ---------------------------------------------------------------------------
+
+/**
+ * Headline state of everything this device still owes the router, in the
+ * operator's own four words. Priority is deliberate: a failure needing
+ * review outranks mere pending work, pending outranks done, and with
+ * nothing outstanding the honest state is "local only" — this app has no
+ * cloud sync, so local records are never dressed up as server-confirmed.
+ */
+enum class LocalSyncHeadline(val labelAr: String) {
+    LOCAL_ONLY("محلي فقط"),
+    PENDING("معلق"),
+    FAILED("فاشل يحتاج مراجعة"),
+    DONE("منجز"),
+}
+
+/**
+ * Counters behind the sync banner. [localEntries] counts device-only
+ * ledger entries (distributor movements with no server behind them);
+ * the other three come from merged card-operation records, so one batch
+ * stored in both outbox and journal is still counted exactly once.
+ * Cancelled operations stay local for manual reconciliation and are
+ * reported separately instead of inflating any of the four counters.
+ */
+data class LocalSyncOverview(
+    val localEntries: Int = 0,
+    val pending: Int = 0,
+    val failed: Int = 0,
+    val done: Int = 0,
+    val cancelled: Int = 0,
+) {
+    val headline: LocalSyncHeadline
+        get() = when {
+            failed > 0 -> LocalSyncHeadline.FAILED
+            pending > 0 -> LocalSyncHeadline.PENDING
+            done > 0 -> LocalSyncHeadline.DONE
+            else -> LocalSyncHeadline.LOCAL_ONLY
+        }
+
+    companion object {
+        fun of(
+            records: List<OperationRecord>,
+            localLedgerEntries: Int,
+        ): LocalSyncOverview {
+            val summary = OperationStates.summarize(records)
+            return LocalSyncOverview(
+                localEntries = localLedgerEntries.coerceAtLeast(0),
+                // An interrupted journal is unfinished work awaiting the
+                // operator exactly like a pending outbox row.
+                pending = summary.pending + summary.running,
+                failed = summary.failed,
+                done = summary.done,
+                cancelled = summary.cancelled,
+            )
+        }
+    }
+}
+
+/**
+ * The pending-operations queue: everything not yet confirmed complete on
+ * the router (pending, interrupted, failed), oldest first so the operator
+ * works the backlog in the order it was created. Paging is pure and
+ * clamped — a page request past the end (rows resolved while the dialog
+ * is open) lands on the last real page instead of an empty one.
+ */
+object OperationQueue {
+    const val PAGE_SIZE = 8
+
+    data class Page(
+        val rows: List<OperationRecord>,
+        /** Zero-based, already clamped into range. */
+        val pageIndex: Int,
+        val pageCount: Int,
+        val total: Int,
+    ) {
+        /** One-based position of the first row on this page; 0 when empty. */
+        val firstPosition: Int
+            get() = if (rows.isEmpty()) 0 else pageIndex * PAGE_SIZE + 1
+        val lastPosition: Int
+            get() = if (rows.isEmpty()) 0 else firstPosition + rows.size - 1
+    }
+
+    fun queued(records: List<OperationRecord>): List<OperationRecord> =
+        records
+            .filter {
+                it.displayState == OperationDisplayState.PENDING ||
+                    it.displayState == OperationDisplayState.RUNNING ||
+                    it.displayState == OperationDisplayState.FAILED
+            }
+            .sortedWith(
+                compareBy(
+                    { it.createdAtEpochMs.takeIf { created -> created > 0L }
+                        ?: it.updatedAtEpochMs },
+                    { it.batchId },
+                ),
+            )
+
+    fun page(records: List<OperationRecord>, requestedPage: Int): Page {
+        val queue = queued(records)
+        val pageCount = maxOf(1, (queue.size + PAGE_SIZE - 1) / PAGE_SIZE)
+        val pageIndex = requestedPage.coerceIn(0, pageCount - 1)
+        return Page(
+            rows = queue.drop(pageIndex * PAGE_SIZE).take(PAGE_SIZE),
+            pageIndex = pageIndex,
+            pageCount = pageCount,
+            total = queue.size,
+        )
+    }
+
+    /**
+     * Only an operation still waiting for its first confirmation may be
+     * cancelled from the queue: an outbox row in PENDING/WAITING_SESSION.
+     * A failed row must stay visible for review, a done row is history,
+     * and a journal-only interrupted batch may already hold cards on the
+     * router, so it is reconciled/resumed — never silently cancelled.
+     * Cancelling stops auto-resume only; the journal is kept untouched.
+     */
+    fun canCancel(record: OperationRecord): Boolean =
+        record.operationId != null &&
+            (record.outboxState == "PENDING" || record.outboxState == "WAITING_SESSION")
+}
+
+/**
+ * One manual follow-up after a sync that did not fully succeed — exactly
+ * one, so a weak router is never hammered by repeated taps. A fresh sync
+ * started deliberately from the main button begins a new chain.
+ */
+object SyncRetryPolicy {
+    fun canRetryOnce(
+        outcome: SyncOutcome,
+        running: Boolean,
+        connected: Boolean,
+        alreadyRetried: Boolean,
+    ): Boolean = connected && !running && !alreadyRetried &&
+        (outcome == SyncOutcome.FAILED ||
+            outcome == SyncOutcome.PARTIAL ||
+            outcome == SyncOutcome.CANCELLED)
 }
 
 // ---------------------------------------------------------------------------
