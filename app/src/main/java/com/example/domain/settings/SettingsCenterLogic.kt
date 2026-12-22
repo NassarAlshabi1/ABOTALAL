@@ -26,6 +26,27 @@ object SettingsCenterLogic {
     }
 
     /**
+     * Our own support-panel lines (home screen and settings share them so
+     * the two panels can never drift apart). Honest scope: what to send
+     * us, and what never to send.
+     */
+    fun supportLines(): List<String> = listOf(
+        "للمساعدة في الاتصال بالراوتر أو الكروت أو الطباعة، تواصل معنا اتصالاً أو واتساب على الرقم $SUPPORT_PHONE.",
+        "جهّز قبل التواصل: طراز الراوتر وإصدار RouterOS، ورسالة الخطأ كما ظهرت، ووقت حدوث المشكلة.",
+        "لا ترسل كلمة مرور الراوتر أو كلمات مرور الكروت لأي جهة، ولا نطلبها منك أبداً.",
+        "الدعم يغطي استخدام التطبيق مع RouterOS v6؛ أعطال خط الإنترنت ومزود الخدمة خارج نطاقه.",
+    )
+
+    /** Our own about-panel lines; version comes from the build itself. */
+    fun aboutLines(versionName: String, versionCode: Long): List<String> = listOf(
+        "NetCraft تطبيق لإدارة كروت MikroTik: إنشاء وطباعة كروت User Manager وHotspot، ومتابعة الراوتر والمزامنة والصيانة من الهاتف.",
+        versionLabel(versionName, versionCode),
+        "يعمل مع RouterOS v6 (6.x) عبر API/API-SSL، وصُمم ليحترم معالج راوتر ضعيف: قراءات مقيدة وتحديث يدوي بدل الاستطلاع المتكرر.",
+        "بياناتك المحلية (الدفعات والدفاتر والسجل) تبقى على جهازك؛ وما يُكتب على الراوتر يظهر لك قبل تنفيذه ويُتحقق منه بعده.",
+        "تطوير: $DEVELOPER_NAME — هاتف الدعم: $SUPPORT_PHONE",
+    )
+
+    /**
      * Parallel card sessions each open an extra RouterOS API login;
      * above the default the weak-router cost is called out explicitly.
      */

@@ -55,6 +55,15 @@ import com.example.domain.operations.DashboardSnapshotBuilder
 import com.example.domain.operations.DashboardSnapshotInput
 import com.example.domain.operations.DashboardUmCardFact
 import com.example.domain.operations.RouterHealthPolicy
+import com.example.domain.operations.NeighborNetwatchPolicy
+import com.example.domain.operations.RouterTemperaturePolicy
+import com.example.domain.operations.TemperatureLevel
+import com.example.domain.settings.SettingsCenterLogic
+import android.content.Intent
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.theme.Brand
 import androidx.compose.ui.res.stringResource
@@ -87,6 +96,18 @@ fun DashboardScreen(
     val neighborsUpdatedAt by viewModel.neighborsUpdatedAtEpochMs
         .collectAsStateWithLifecycle()
     var neighborsLoading by remember { mutableStateOf(false) }
+    val routerHealth by viewModel.routerHealth.collectAsStateWithLifecycle()
+    var temperatureLoading by remember { mutableStateOf(false) }
+    // Temperature comes only from a real health reading; until one exists
+    // the assessment stays UNKNOWN instead of showing a fabricated value.
+    val temperature = remember(routerHealth, isConnected) {
+        RouterTemperaturePolicy.assess(
+            celsius = routerHealth?.input?.temperatureCelsius,
+            checkedAtEpochMs = routerHealth?.checkedAtEpochMs ?: 0L,
+            nowEpochMs = System.currentTimeMillis(),
+            connected = isConnected,
+        )
+    }
     var lastRefreshAtEpochMs by remember { mutableStateOf(0L) }
 
     // Home snapshot: every derived number is computed once here, keyed on the
@@ -408,7 +429,9 @@ fun DashboardScreen(
                             modifier = Modifier.weight(1f),
                             icon = Icons.Outlined.DeviceThermostat,
                             label = "الحرارة",
-                            value = "-"
+                            value = temperature.celsius?.let {
+                                RouterTemperaturePolicy.formatCelsius(it)
+                            } ?: "غير مقروءة"
                         )
                     }
 
@@ -437,6 +460,81 @@ fun DashboardScreen(
                             icon = Icons.Outlined.Group,
                             label = "المستخدمون النشطون",
                             value = dashboardCountText(snapshot.activeSessions)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2.4 تنبيه حرارة الراوتر: عتباتنا المحافظة الموثقة في
+        // RouterTemperaturePolicy (متابعة 65°م، يحتاج تبريداً 75°م).
+        item {
+            val (bannerBg, bannerFg) = when (temperature.level) {
+                TemperatureLevel.NEEDS_COOLING ->
+                    Brand.errorContainer to Brand.onErrorContainer
+                TemperatureLevel.WATCH, TemperatureLevel.STALE ->
+                    Brand.warningContainer to Brand.onWarningContainer
+                else -> Brand.infoContainer to Brand.onInfoContainer
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = bannerBg,
+                border = BorderStroke(1.dp, bannerFg.copy(alpha = 0.35f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.DeviceThermostat,
+                            contentDescription = null,
+                            tint = bannerFg,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            text = if (temperature.needsCooling) {
+                                "الراوتر يحتاج تبريداً"
+                            } else {
+                                "حرارة الراوتر"
+                            },
+                            fontFamily = CairoFontFamily,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = bannerFg,
+                        )
+                    }
+                    Text(
+                        text = temperature.messageAr,
+                        fontFamily = CairoFontFamily,
+                        fontSize = 13.sp,
+                        color = bannerFg,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (!temperatureLoading && isConnected) {
+                                temperatureLoading = true
+                                viewModel.fetchRouterHealth(
+                                    onSuccess = { temperatureLoading = false },
+                                    onError = { error ->
+                                        temperatureLoading = false
+                                        refreshResultMessage = error
+                                    },
+                                )
+                            }
+                        },
+                        enabled = !temperatureLoading && isConnected,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            if (temperatureLoading) "جارٍ قراءة الحرارة…"
+                            else "قراءة الحرارة الآن (يدوياً)",
+                            fontFamily = CairoFontFamily,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
@@ -687,6 +785,16 @@ fun DashboardScreen(
                             },
                         )
                     }
+                },
+                onAddNetwatch = { host, onSuccess, onError ->
+                    viewModel.addNetwatch(
+                        host = host,
+                        intervalSeconds = NeighborNetwatchPolicy.DEFAULT_INTERVAL_SECONDS,
+                        timeoutSeconds = NeighborNetwatchPolicy.DEFAULT_TIMEOUT_SECONDS,
+                        comment = NeighborNetwatchPolicy.COMMENT,
+                        onSuccess = onSuccess,
+                        onError = onError,
+                    )
                 },
             )
         }
@@ -1452,46 +1560,139 @@ fun DashboardScreen(
     }
 
     if (showSupportDialog) {
+        val context = LocalContext.current
         AlertDialog(
             onDismissRequest = { showSupportDialog = false },
-            title = { Text("الإرشاد والمساعدة والدعم الفني", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    "الإرشاد والمساعدة والدعم الفني",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("برمجة وتطوير: شركة الهيثم للبرمجيات", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
-                    Text("هاتف التواصل: 773114243", fontFamily = CairoFontFamily)
-                    Text("فريق الدعم الفني جاهز لمساعدتكم في أي استفسارات أو دعم للشبكة.", fontFamily = CairoFontFamily)
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "برمجة وتطوير: ${SettingsCenterLogic.DEVELOPER_NAME}",
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    SettingsCenterLogic.supportLines().forEach { line ->
+                        Text(line, fontFamily = CairoFontFamily, fontSize = 13.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_DIAL,
+                                            SettingsCenterLogic.telLink().toUri(),
+                                        ),
+                                    )
+                                } catch (e: Exception) {
+                                    refreshResultMessage = "تعذر فتح لوحة الاتصال"
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Brand.primary,
+                            ),
+                        ) {
+                            Icon(
+                                Icons.Filled.Call,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("اتصال بالدعم", fontFamily = CairoFontFamily)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            SettingsCenterLogic.whatsAppLink().toUri(),
+                                        ),
+                                    )
+                                } catch (e: Exception) {
+                                    refreshResultMessage =
+                                        "تعذر فتح واتساب على هذا الجهاز"
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Chat,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("واتساب", fontFamily = CairoFontFamily)
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = { showSupportDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
-            }
+            },
         )
     }
 
     if (showAboutDialog) {
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
-            title = { Text("حول التطبيق", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    "حول التطبيق",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("نظام NetCraft", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
-                    Text("الإصدار: v${BuildConfig.VERSION_NAME}", fontFamily = CairoFontFamily)
-                    Text("تطوير: شركة الهيثم للبرمجيات (773114243)", fontFamily = CairoFontFamily)
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "نظام NetCraft",
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                    )
+                    SettingsCenterLogic.aboutLines(
+                        BuildConfig.VERSION_NAME,
+                        BuildConfig.VERSION_CODE.toLong(),
+                    ).forEach { line ->
+                        Text(line, fontFamily = CairoFontFamily, fontSize = 13.sp)
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = { showAboutDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }
-            }
+            },
         )
     }
 }

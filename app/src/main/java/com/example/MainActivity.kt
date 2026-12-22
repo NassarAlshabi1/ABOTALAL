@@ -42,7 +42,11 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.content.Context
 import com.example.ui.components.AppExitConfirmationDialog
+import com.example.ui.components.AppFeedback
 import com.example.ui.components.AppFeedbackHost
+import com.example.domain.operations.HomeNavigationPolicy
+import com.example.domain.operations.NavigationDecision
+import kotlinx.coroutines.delay
 import com.example.ui.components.DeveloperWelcomeDialog
 import com.example.ui.screens.*
 import com.example.ui.screens.designs.DesignsScreen
@@ -109,6 +113,47 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     var pendingToolsView by remember { mutableStateOf<ToolsActiveView>(ToolsActiveView.MainList) }
     var pendingUmProfileFilter by remember { mutableStateOf<String?>(null) }
     var pendingHotspotProfileFilter by remember { mutableStateOf<String?>(null) }
+    // Destination being opened; while non-null the shell shows the
+    // navigation loading indicator and ignores further tab taps.
+    var pendingTab by remember { mutableStateOf<Int?>(null) }
+
+    // Single guarded entry point for every shell navigation: unknown or
+    // not-yet-enabled destinations and router-bound features while
+    // disconnected are refused with a plain reason instead of silently
+    // landing on the home screen.
+    fun navigateTo(tab: Int) {
+        if (pendingTab != null || tab == currentTab) return
+        when (val decision = HomeNavigationPolicy.guard(tab, isConnected)) {
+            is NavigationDecision.Blocked -> AppFeedback.info(decision.reasonAr)
+            is NavigationDecision.Allowed -> pendingTab = decision.destination.tab
+        }
+    }
+    fun navigateFromDashboard(code: Int) {
+        if (pendingTab != null) return
+        when (val decision =
+            HomeNavigationPolicy.resolveDashboardRequest(code, isConnected)) {
+            is NavigationDecision.Blocked -> AppFeedback.info(decision.reasonAr)
+            is NavigationDecision.Allowed ->
+                if (decision.destination.tab != currentTab) {
+                    pendingTab = decision.destination.tab
+                }
+        }
+    }
+    LaunchedEffect(pendingTab) {
+        val target = pendingTab ?: return@LaunchedEffect
+        // Keep the indicator visible for its documented minimum, then
+        // switch. The delay is only the indicator's floor, not a load.
+        delay(HomeNavigationPolicy.MIN_LOADING_VISIBLE_MS)
+        currentTab = target
+        pendingTab = null
+    }
+    // A restored tab that no longer exists must not render a blank shell.
+    LaunchedEffect(currentTab, isConnected) {
+        if (isConnected && HomeNavigationPolicy.destination(currentTab) == null) {
+            AppFeedback.info("هذه الشاشة غير موجودة في هذا الإصدار؛ عُدت إلى الرئيسية.")
+            currentTab = 0
+        }
+    }
 
     // Dialogs for Header Actions
     var showPowerDialog by remember { mutableStateOf(false) }
@@ -165,7 +210,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
             // Back handler when logged in
             BackHandler {
                 if (currentTab != 0) {
-                    currentTab = 0
+                    navigateTo(0)
                 } else {
                     showExitAppDialog = true
                 }
@@ -416,7 +461,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .selectable(
                                             selected = currentTab == 0,
                                             role = Role.Tab
-                                        ) { currentTab = 0 }
+                                        ) { navigateTo(0) }
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Surface(
@@ -463,7 +508,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .selectable(
                                             selected = currentTab == 1,
                                             role = Role.Tab
-                                        ) { currentTab = 1 }
+                                        ) { navigateTo(1) }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -492,7 +537,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .selectable(
                                             selected = currentTab == 2,
                                             role = Role.Tab
-                                        ) { currentTab = 2 }
+                                        ) { navigateTo(2) }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -521,7 +566,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .selectable(
                                             selected = currentTab == 6,
                                             role = Role.Tab
-                                        ) { currentTab = 6 }
+                                        ) { navigateTo(6) }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -550,7 +595,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .selectable(
                                             selected = currentTab == 3,
                                             role = Role.Tab
-                                        ) { currentTab = 3 }
+                                        ) { navigateTo(3) }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -579,7 +624,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         .selectable(
                                             selected = currentTab == 7,
                                             role = Role.Tab
-                                        ) { currentTab = 7 }
+                                        ) { navigateTo(7) }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
@@ -610,32 +655,21 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         0 -> DashboardScreen(
                             viewModel = viewModel,
                             navigateToTab = { tabIndex ->
-                                currentTab = when (tabIndex) {
-                                    1 -> 1 // Services / Hotspot
-                                    2 -> 4 // Services / UserManagerScreen
-                                    3 -> 2 // Reports / LogScreen
-                                    4 -> 3 // Interfaces / Network
-                                    5 -> 5 // DesignsScreen
-                                    6 -> 6 // ToolsScreen
-                                    7 -> 7 // CloudScreen
-                                    8 -> 8 // OperationsCenterScreen
-                                    9 -> 9 // SettingsScreen
-                                    else -> 0
-                                }
+                                navigateFromDashboard(tabIndex)
                             },
                             onOpenBatch = { mode, profileName ->
                                 if (mode == "HOTSPOT") {
                                     pendingHotspotProfileFilter = profileName
-                                    currentTab = 1
+                                    navigateTo(1)
                                 } else {
                                     pendingUmProfileFilter = profileName
-                                    currentTab = 4
+                                    navigateTo(4)
                                 }
                             }
                         )
                         1 -> HotspotScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 },
+                            onBack = { navigateTo(0) },
                             initialProfileFilter = pendingHotspotProfileFilter,
                             onProfileFilterConsumed = {
                                 pendingHotspotProfileFilter = null
@@ -643,16 +677,16 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         )
                         2 -> LogScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 }
+                            onBack = { navigateTo(0) }
                         )
                         3 -> InterfacesScreen(
                             viewModel = viewModel,
                             onRouterDisconnected = { viewModel.logout() },
-                            onBack = { currentTab = 0 }
+                            onBack = { navigateTo(0) }
                         )
                         4 -> UserManagerScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 },
+                            onBack = { navigateTo(0) },
                             initialCardProfileFilter = pendingUmProfileFilter,
                             onCardFilterConsumed = {
                                 pendingUmProfileFilter = null
@@ -661,37 +695,89 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         5 -> DesignsScreen(
                             availableUmPackages = userManagerProfiles.map { it.name },
                             availableHotspotProfiles = hotspotProfiles.map { it.name },
-                            onBack = { currentTab = 0 }
+                            onBack = { navigateTo(0) }
                         )
                         6 -> ToolsScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 },
+                            onBack = { navigateTo(0) },
                             initialSubView = pendingToolsView,
-                            onOpenSettings = { currentTab = 9 }
+                            onOpenSettings = { navigateTo(9) }
                         )
                         7 -> CloudScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 }
+                            onBack = { navigateTo(0) }
                         )
                         8 -> OperationsCenterScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 }
+                            onBack = { navigateTo(0) }
                         )
                         9 -> SettingsScreen(
                             viewModel = viewModel,
-                            onBack = { currentTab = 0 },
+                            onBack = { navigateTo(0) },
                             onOpenTelegram = {
                                 pendingToolsView = ToolsActiveView.TelegramConfig
-                                currentTab = 6
+                                navigateTo(6)
                             },
                             onOpenAiDoctor = {
                                 pendingToolsView = ToolsActiveView.AiDoctor
-                                currentTab = 6
+                                navigateTo(6)
                             },
-                            onOpenCloud = { currentTab = 7 },
-                            onOpenDesigns = { currentTab = 5 },
-                            onOpenLog = { currentTab = 2 }
+                            onOpenCloud = { navigateTo(7) },
+                            onOpenDesigns = { navigateTo(5) },
+                            onOpenLog = { navigateTo(2) }
                         )
+                    }
+                    // Navigation loading indicator: shown while a guarded
+                    // destination is opening, labelled with where we are
+                    // going; taps are ignored until it lands (navigateTo).
+                    pendingTab?.let { target ->
+                        val label = HomeNavigationPolicy.transitionLabelAr(
+                            currentTab, target,
+                        )
+                        if (label != null && HomeNavigationPolicy.isLoadingVisible(
+                                target, currentTab,
+                                HomeNavigationPolicy.MIN_LOADING_VISIBLE_MS - 1,
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .statusBarsPadding(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            horizontal = 12.dp, vertical = 8.dp,
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(
+                                            text = label,
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme
+                                                .onPrimaryContainer,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

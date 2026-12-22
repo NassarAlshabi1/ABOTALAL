@@ -42,6 +42,9 @@ import com.example.domain.operations.DashboardConnectionStatus
 import com.example.domain.operations.DashboardNeighbor
 import com.example.domain.operations.DashboardPager
 import com.example.domain.operations.DashboardSnapshot
+import com.example.domain.operations.NeighborNetwatchEligibility
+import com.example.domain.operations.NeighborNetwatchPolicy
+import com.example.domain.operations.itemNumber
 import com.example.R
 import com.example.ui.components.LiveLineChart
 import com.example.ui.components.RefreshableListContainer
@@ -654,10 +657,19 @@ internal fun RouterNeighborsPanel(
     neighborsLoading: Boolean = false,
     neighborsUpdatedAtEpochMs: Long = 0L,
     onRefreshNeighbors: () -> Unit = {},
+    onAddNetwatch: (String, () -> Unit, (String) -> Unit) -> Unit =
+        { _, _, onError -> onError("مراقبة Netwatch غير متاحة من هنا الآن") },
 ) {
     val colors = netCraftColors()
     var interfacePage by remember(interfaces) { mutableStateOf(0) }
     var neighborPage by remember(neighbors) { mutableStateOf(0) }
+    // Neighbour awaiting explicit Netwatch confirmation, plus the
+    // in-flight/result state so a double tap cannot add it twice.
+    var pendingNetwatch by remember {
+        mutableStateOf<com.example.domain.operations.NeighborNetwatchPlan?>(null)
+    }
+    var netwatchBusy by remember { mutableStateOf(false) }
+    var netwatchResult by remember { mutableStateOf<String?>(null) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -682,7 +694,7 @@ internal fun RouterNeighborsPanel(
                 )
                 else -> {
                     val page = DashboardPager.page(interfaces, interfacePage)
-                    page.items.forEach { iface ->
+                    page.items.forEachIndexed { indexInPage, iface ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -691,6 +703,14 @@ internal fun RouterNeighborsPanel(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Text(
+                                text = "#${page.itemNumber(indexInPage, DashboardPager.DEFAULT_PAGE_SIZE)}",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Brand.accent,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = iface.name,
@@ -776,7 +796,7 @@ internal fun RouterNeighborsPanel(
                 }
                 else -> {
                     val page = DashboardPager.page(neighbors, neighborPage)
-                    page.items.forEach { neighbor ->
+                    page.items.forEachIndexed { indexInPage, neighbor ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -784,17 +804,27 @@ internal fun RouterNeighborsPanel(
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Text(
-                                text = neighbor.identity.ifBlank {
-                                    neighbor.address.ifBlank { DASHBOARD_UNAVAILABLE }
-                                },
-                                fontFamily = CairoFontFamily,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "#${page.itemNumber(indexInPage, DashboardPager.DEFAULT_PAGE_SIZE)}",
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Brand.accent,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                                Text(
+                                    text = neighbor.identity.ifBlank {
+                                        neighbor.address.ifBlank { DASHBOARD_UNAVAILABLE }
+                                    },
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Text(
                                 text = listOf(
                                     neighbor.address,
@@ -810,7 +840,42 @@ internal fun RouterNeighborsPanel(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            when (val eligibility =
+                                NeighborNetwatchPolicy.eligibility(neighbor)) {
+                                is NeighborNetwatchEligibility.Eligible ->
+                                    TextButton(
+                                        onClick = {
+                                            netwatchResult = null
+                                            pendingNetwatch = eligibility.plan
+                                        },
+                                        enabled = !netwatchBusy,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
+                                        Text(
+                                            "مراقبة هذا الجهاز بـNetwatch",
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                is NeighborNetwatchEligibility.Ineligible ->
+                                    Text(
+                                        text = eligibility.reasonAr,
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 11.sp,
+                                        color = colors.textSecondary,
+                                    )
+                            }
                         }
+                    }
+                    netwatchResult?.let { result ->
+                        Text(
+                            text = result,
+                            fontFamily = CairoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                        )
                     }
                     DashboardPagerControls(
                         page = page.page,
@@ -826,6 +891,63 @@ internal fun RouterNeighborsPanel(
                 }
             }
         }
+    }
+    pendingNetwatch?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { if (!netwatchBusy) pendingNetwatch = null },
+            title = {
+                Text(
+                    "تأكيد مراقبة Netwatch",
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    NeighborNetwatchPolicy.confirmationAr(plan),
+                    fontFamily = CairoFontFamily,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (netwatchBusy) return@Button
+                        netwatchBusy = true
+                        onAddNetwatch(
+                            plan.host,
+                            {
+                                netwatchBusy = false
+                                pendingNetwatch = null
+                                netwatchResult =
+                                    "أُضيفت مراقبة Netwatch للمضيف ${plan.host} وتُحقق منها على الراوتر."
+                            },
+                            { error ->
+                                netwatchBusy = false
+                                pendingNetwatch = null
+                                netwatchResult = error
+                            },
+                        )
+                    },
+                    enabled = !netwatchBusy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        if (netwatchBusy) "جارٍ الإضافة والتحقق…" else "نعم، أضف المراقبة",
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingNetwatch = null },
+                    enabled = !netwatchBusy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            },
+        )
     }
 }
 
