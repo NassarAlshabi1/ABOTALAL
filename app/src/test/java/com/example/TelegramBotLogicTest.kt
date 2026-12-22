@@ -129,6 +129,21 @@ class TelegramBotLogicTest {
     }
 
     @Test
+    fun `generated scripts have no broken string concatenation`() {
+        val plan = TelegramBotLogic.generateInstallPlan(
+            validToken, "123456", validName,
+            settings(reboot = true, cpu = true, active = true, daily = true)
+        )
+        for (script in plan.scripts) {
+            // Regression: the date/time fragment once produced
+            // `"static" " . [date]` (missing dot) in every event script.
+            assertFalse(script.name, script.source.contains("\" \" ."))
+            assertTrue(script.name, script.source.contains(". [/system clock get date]"))
+            assertTrue(script.name, script.source.contains(". [/system clock get time]"))
+        }
+    }
+
+    @Test
     fun `card sold key never generates anything and is labelled unsupported`() {
         val plan = TelegramBotLogic.generateInstallPlan(
             validToken, "123456", validName, settings(sold = true)

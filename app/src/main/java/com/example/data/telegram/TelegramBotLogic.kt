@@ -382,7 +382,9 @@ object TelegramBotLogic {
     }
 }
 """.trimIndent()
-        val now = "\" . [/system clock get date] . \"%20\" . [/system clock get time]"
+        // Concatenation fragment: every use is `"static" $now ...`, so it
+        // must start with the `.` operator, not a quote.
+        val now = ". [/system clock get date] . \"%20\" . [/system clock get time]"
         val body = when (event) {
             TelegramEvent.SERVER_REBOOT -> """
 # Startup runs before interfaces/WAN are ready: wait (bounded) for a
