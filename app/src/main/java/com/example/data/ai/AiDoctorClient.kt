@@ -1,10 +1,10 @@
 package com.example.data.ai
 
+import com.example.core.network.HttpClients
 import com.example.core.telemetry.OperationTelemetry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -29,23 +29,13 @@ internal object AiDoctorClient {
      *  exhaust memory. 2 MiB is far above any diagnosis/model list. */
     internal const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 
-    private fun readBodyCapped(response: okhttp3.Response): String {
-        val body = response.body ?: return ""
-        val source = body.source()
-        val buffer = okio.Buffer()
-        var total = 0L
-        while (true) {
-            val read = source.read(buffer, 8192)
-            if (read == -1L) break
-            total += read
-            if (total > MAX_RESPONSE_BYTES) {
-                throw IllegalStateException("رد مزود AI تجاوز حد الحجم الآمن (2MB)؛ لم تُعرض بيانات جزئية")
-            }
-        }
-        return buffer.readUtf8()
-    }
+    private fun readBodyCapped(response: okhttp3.Response): String =
+        HttpClients.readBodyCapped(
+            response, MAX_RESPONSE_BYTES,
+            "رد مزود AI تجاوز حد الحجم الآمن (2MB)؛ لم تُعرض بيانات جزئية",
+        )
     data class MetaModel(val id: String, val label: String)
-    private val http = OkHttpClient.Builder()
+    private val http = HttpClients.base.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)

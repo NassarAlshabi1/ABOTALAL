@@ -11,24 +11,34 @@ import com.example.data.model.TelegramNotificationSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import com.example.core.security.CryptoManager
+import com.example.core.network.HttpClients
 import com.example.core.telemetry.OperationTelemetry
+import kotlinx.coroutines.CancellationException
 
 object TelegramHelper {
     private const val PREFS_NAME = "netcraft_telegram_prefs"
     private const val KEY_BOTS_JSON = "saved_bots_json"
     private const val KEY_SETTINGS_JSON = "notification_settings_json"
 
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = HttpClients.base.newBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    /** Telegram replies are small JSON; cap them like AI replies. */
+    private const val MAX_RESPONSE_BYTES = 1024 * 1024
+
+    private fun readBodyCapped(response: okhttp3.Response): String =
+        HttpClients.readBodyCapped(
+            response, MAX_RESPONSE_BYTES,
+            "رد تيليجرام تجاوز حد الحجم الآمن (1MB)؛ لم تُعرض بيانات جزئية",
+        )
 
     /** Result of a getMe probe; [botUsername] is set only on success. */
     data class BotProbeResult(
@@ -69,7 +79,7 @@ object TelegramHelper {
             val url = "https://api.telegram.org/bot$cleanToken/getMe"
             val request = Request.Builder().url(url).get().build()
             val result = httpClient.newCall(request).execute().use { response ->
-                val bodyStr = response.body?.string() ?: ""
+                val bodyStr = readBodyCapped(response)
                 val json = JSONObject(bodyStr)
                 if (json.optBoolean("ok")) {
                     val bot = json.getJSONObject("result")
@@ -82,6 +92,8 @@ object TelegramHelper {
             }
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, result.ok, if (result.ok) null else OperationTelemetry.ErrorClass.AUTHENTICATION)
             result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.classify(e))
             BotProbeResult(false, "", "تعذر الاتصال بخوادم تيليجرام: ${e.localizedMessage ?: "خطأ في الشبكة"}")
@@ -109,7 +121,7 @@ object TelegramHelper {
             val url = "https://api.telegram.org/bot$cleanToken/getUpdates?limit=50"
             val request = Request.Builder().url(url).get().build()
             val result = httpClient.newCall(request).execute().use { response ->
-                val json = JSONObject(response.body?.string() ?: "")
+                val json = JSONObject(readBodyCapped(response))
                 if (!json.optBoolean("ok")) {
                     ChatCandidatesResult(false, emptyList(), json.optString("description", "خطأ في التوكن"))
                 } else {
@@ -123,6 +135,8 @@ object TelegramHelper {
             }
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, result.ok, if (result.ok) null else OperationTelemetry.ErrorClass.UNKNOWN)
             result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_PROBE, startedAt, false, OperationTelemetry.classify(e))
             ChatCandidatesResult(false, emptyList(), "خطأ أثناء جلب المحادثات: ${e.localizedMessage ?: "خطأ في الشبكة"}")
@@ -184,12 +198,14 @@ object TelegramHelper {
             val body = jsonPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
             val request = Request.Builder().url(url).post(body).build()
             val result = httpClient.newCall(request).execute().use { response ->
-                val json = JSONObject(response.body?.string() ?: "")
+                val json = JSONObject(readBodyCapped(response))
                 if (json.optBoolean("ok")) Pair(true, "تم إرسال الرسالة إلى تليجرام بنجاح! 🚀")
                 else Pair(false, "فشل الإرسال: ${json.optString("description", "فشل الإرسال")}")
             }
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_SEND, startedAt, result.first, if (result.first) null else OperationTelemetry.ErrorClass.UNKNOWN)
             result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             recordTelegramResult(operationId, OperationTelemetry.Operation.TELEGRAM_SEND, startedAt, false, OperationTelemetry.classify(e))
             Pair(false, "خطأ في الاتصال بتيليجرام: ${e.localizedMessage ?: "خطأ في الشبكة"}")
