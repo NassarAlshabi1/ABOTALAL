@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 import androidx.compose.material.icons.automirrored.filled.LastPage
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -181,8 +183,8 @@ fun CardDetailsDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(Spacing.md),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             // Username & Copy
                             Row(
@@ -198,7 +200,7 @@ fun CardDetailsDialog(
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                 ) {
                                     LtrText(
                                         text = user.username,
@@ -233,7 +235,7 @@ fun CardDetailsDialog(
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                 ) {
                                     // An empty password is unknown — it is
                                     // shown as such and never copied as the
@@ -304,7 +306,7 @@ fun CardDetailsDialog(
                                     color = colors.textMuted
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = RoundedCornerShape(Radii.xs),
                                     color = if (user.active) colors.successContainer else colors.errorContainer
                                 ) {
                                     Text(
@@ -313,7 +315,7 @@ fun CardDetailsDialog(
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (user.active) colors.success else colors.error,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp)
                                     )
                                 }
                             }
@@ -344,13 +346,13 @@ fun CardDetailsDialog(
                     // Action Buttons Grid
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         // 1. زر تجديد الكرت (Renew)
                         Button(
                             onClick = onRenew,
                             colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(Radii.sm),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Filled.Autorenew, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -366,11 +368,11 @@ fun CardDetailsDialog(
                         // 2. زر تفعيل / تعطيل + طباعة
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             OutlinedButton(
                                 onClick = onToggleActive,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
@@ -385,11 +387,11 @@ fun CardDetailsDialog(
                                 onClick = onPrint,
                                 enabled = user.password.isNotBlank() &&
                                     user.profile.isNotBlank(),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(Spacing.xs))
                                 Text("طباعة الكرت", fontFamily = CairoFontFamily, fontSize = 12.sp)
                             }
                         }
@@ -413,7 +415,7 @@ fun CardDetailsDialog(
                         Button(
                             onClick = onDelete,
                             colors = ButtonDefaults.buttonColors(containerColor = colors.errorContainer),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(Radii.sm),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = colors.error, modifier = Modifier.size(18.dp))
@@ -475,7 +477,7 @@ fun RenewCardDialog(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -541,7 +543,7 @@ fun RenewCardDialog(
                         displayProfiles.forEach { profile ->
                             val isSelected = selectedProfileName == profile.name
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.primary else colors.borderStrong),
                                 color = if (isSelected) colors.cardBgAlt else Color.White,
                                 modifier = Modifier
@@ -551,13 +553,13 @@ fun RenewCardDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .padding(horizontal = Spacing.md, vertical = Spacing.sm),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                     ) {
                                         RadioButton(
                                             selected = isSelected,
@@ -599,7 +601,7 @@ fun RenewCardDialog(
                             .fillMaxWidth()
                             .clickable { resetUptime = !resetUptime },
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         Checkbox(
                             checked = resetUptime,
@@ -621,7 +623,7 @@ fun RenewCardDialog(
                     ) {
                         OutlinedButton(
                             onClick = onDismiss,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(Radii.sm),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("إلغاء", fontFamily = CairoFontFamily)
@@ -635,7 +637,7 @@ fun RenewCardDialog(
                             },
                             enabled = selectedProfileName.isNotBlank(),
                             colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(Radii.sm),
                             modifier = Modifier.weight(1.5f)
                         ) {
                             Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))

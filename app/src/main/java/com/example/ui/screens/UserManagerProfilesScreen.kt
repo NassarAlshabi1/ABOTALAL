@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
@@ -119,7 +121,7 @@ fun UserManagerProfilesDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -129,7 +131,7 @@ fun UserManagerProfilesDialog(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(Radii.sm),
                                     color = colors.infoContainer,
                                     modifier = Modifier.size(38.dp)
                                 ) {
@@ -182,22 +184,22 @@ fun UserManagerProfilesDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
                     ) {
                         // --- 2. Top 3 Action Buttons matching Screenshot ---
                         item {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 // Button 1: استيراد باقات اليوزر مانجر (Dark Teal)
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(Radii.sm),
                                     color = colors.primary,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(Radii.sm))
                                         .clickable {
                                             isImporting = true
                                             viewModel.importUserManagerProfiles(
@@ -215,7 +217,7 @@ fun UserManagerProfilesDialog(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(horizontal = 16.dp),
+                                            .padding(horizontal = Spacing.lg),
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -226,7 +228,7 @@ fun UserManagerProfilesDialog(
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(Spacing.sm))
                                         Icon(
                                             imageVector = Icons.Filled.FileDownload,
                                             contentDescription = null,
@@ -238,12 +240,12 @@ fun UserManagerProfilesDialog(
 
                                 // Button 2: تحديث (Ocean Blue)
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(Radii.sm),
                                     color = colors.accent,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(Radii.sm))
                                         .clickable {
                                             refreshProfiles()
                                         }
@@ -251,7 +253,7 @@ fun UserManagerProfilesDialog(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(horizontal = 16.dp),
+                                            .padding(horizontal = Spacing.lg),
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -262,7 +264,7 @@ fun UserManagerProfilesDialog(
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(Spacing.sm))
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
                                             contentDescription = null,
@@ -274,18 +276,18 @@ fun UserManagerProfilesDialog(
 
                                 // Button 3: + إضافة باقة (Emerald Green)
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(Radii.sm),
                                     color = colors.success,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(Radii.sm))
                                         .clickable { showAddDialog = true }
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(horizontal = 16.dp),
+                                            .padding(horizontal = Spacing.lg),
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -312,7 +314,7 @@ fun UserManagerProfilesDialog(
                         if (profiles.isEmpty()) {
                             item {
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(Radii.md),
                                     color = Color.White,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -323,7 +325,7 @@ fun UserManagerProfilesDialog(
                                             .fillMaxWidth()
                                             .padding(30.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.LayersClear,
@@ -364,7 +366,7 @@ fun UserManagerProfilesDialog(
                         // --- 4. Pagination Bar matching Screenshot ---
                         if (totalPages > 1 || profiles.isNotEmpty()) {
                             item {
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(Spacing.xs))
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = colors.border.copy(alpha = 0.6f),
@@ -391,7 +393,7 @@ fun UserManagerProfilesDialog(
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.ChevronRight,
@@ -455,7 +457,7 @@ fun UserManagerProfilesDialog(
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                             ) {
                                                 Text(
                                                     text = "التالي",
@@ -621,7 +623,7 @@ fun ProfileDetailCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(Spacing.md)
         ) {
             // --- Header Row: Avatar + Name + Edit/Delete Icons ---
             Row(
@@ -670,7 +672,7 @@ fun ProfileDetailCard(
                 // Right: Edit & Delete Action Buttons
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     // Edit (Green Pencil)
                     IconButton(
@@ -710,7 +712,7 @@ fun ProfileDetailCard(
                 // Row 1: عدد الكروت المرتبطة | قالب الطباعة
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     InfoPill(
                         icon = Icons.Outlined.ConfirmationNumber,
@@ -729,7 +731,7 @@ fun ProfileDetailCard(
                 // Row 2: التحميل | السعر
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     InfoPill(
                         icon = Icons.Filled.ArrowDownward,
@@ -748,7 +750,7 @@ fun ProfileDetailCard(
                 // Row 3: الوقت | الصلاحية
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     InfoPill(
                         icon = Icons.Outlined.Schedule,
@@ -788,7 +790,7 @@ fun InfoPill(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -859,14 +861,14 @@ fun ProfileEditDialog(
                     isError = name.isBlank(),
                     supportingText = if (name.isBlank()) ({ Text("اسم الباقة مطلوب") }) else null,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(Radii.sm),
                     singleLine = true
                 )
 
                 // Price & Shared Users Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     OutlinedTextField(
                         value = price,
@@ -879,7 +881,7 @@ fun ProfileEditDialog(
                         supportingText = if (price.isNotBlank() && price.toDoubleOrNull() == null) ({ Text("سعر غير صالح") }) else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -887,7 +889,7 @@ fun ProfileEditDialog(
                         onValueChange = { downloadLimit = it },
                         label = { Text("التحميل (مثال: 2 جيجابايت)", fontFamily = CairoFontFamily) },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         singleLine = true
                     )
                 }
@@ -895,14 +897,14 @@ fun ProfileEditDialog(
                 // Validity & Uptime Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     OutlinedTextField(
                         value = validity,
                         onValueChange = { validity = it },
                         label = { Text("الصلاحية (مثال: 10d أو 4w2d)", fontFamily = CairoFontFamily) },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -910,7 +912,7 @@ fun ProfileEditDialog(
                         onValueChange = { uptimeLimit = it },
                         label = { Text("حد الاستخدام (مثال: 1h30m)", fontFamily = CairoFontFamily) },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         singleLine = true
                     )
                 }
@@ -921,7 +923,7 @@ fun ProfileEditDialog(
                     onValueChange = { templateName = it },
                     label = { Text("قالب الطباعة المرتبط", fontFamily = CairoFontFamily) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(Radii.sm),
                     singleLine = true
                 )
 

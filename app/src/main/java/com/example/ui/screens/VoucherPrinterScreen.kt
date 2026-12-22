@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 
 
@@ -1373,7 +1375,7 @@ fun VoucherPrinterScreen(
         var expanded by remember { mutableStateOf(false) }
         var query by remember { mutableStateOf("") }
         val filtered = CardCreationOptions.filterByQuery(options, query)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(
                 label,
                 style = MaterialTheme.typography.bodyMedium,
@@ -1391,7 +1393,7 @@ fun VoucherPrinterScreen(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(modifier = Modifier.weight(1f)) {
@@ -1451,7 +1453,7 @@ fun VoucherPrinterScreen(
         selected: CardCreationOptions.CharSetKind,
         onSelect: (CardCreationOptions.CharSetKind) -> Unit,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(
                 label,
                 style = MaterialTheme.typography.bodySmall,
@@ -1471,7 +1473,7 @@ fun VoucherPrinterScreen(
                                 else MaterialTheme.colorScheme.surfaceVariant
                             )
                             .clickable(enabled = !controlsLocked) { onSelect(kind) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = Spacing.md, vertical = 6.dp)
                     ) {
                         Text(
                             kind.labelAr,
@@ -1490,14 +1492,14 @@ fun VoucherPrinterScreen(
     @Composable
     fun RegistrationSection() {
         Card(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(Radii.xl),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             )
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -1517,7 +1519,7 @@ fun VoucherPrinterScreen(
                         enabled = !controlsLocked
                     )
                     Text("دفعة جديدة", style = MaterialTheme.typography.bodySmall)
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(Spacing.md))
                     RadioButton(
                         selected = batchRegistration ==
                             CardCreationOptions.BatchRegistration.EXISTING,
@@ -1644,8 +1646,8 @@ fun VoucherPrinterScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
         // Main Screen Header inside Grid span 12
         item(span = { GridItemSpan(12) }) {
@@ -1653,7 +1655,7 @@ fun VoucherPrinterScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)),
                 shape = RoundedCornerShape(20.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = Spacing.sm)
             ) {
                 Row(
                     modifier = Modifier
@@ -1679,7 +1681,7 @@ fun VoucherPrinterScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(Spacing.xs))
                         Text(
                             text = "أقوى نظام لتوليد كروت الشبكة بالجملة وتنسيقها واصدارها كملف PDF جاهز للطباعة الفورية",
                             style = MaterialTheme.typography.bodySmall,
@@ -1693,7 +1695,7 @@ fun VoucherPrinterScreen(
         // Step headings 1..7 (VoucherPrinterPolicy.STEP_TITLES) label the
         // existing sections in order; controls/state are not reordered.
         item(span = { GridItemSpan(12) }) {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Text(
                 text = VoucherPrinterPolicy.STEP_TITLES[0],
                 fontWeight = FontWeight.Bold,
@@ -1704,7 +1706,7 @@ fun VoucherPrinterScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(Radii.md))
                     .padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -1715,7 +1717,7 @@ fun VoucherPrinterScreen(
                         containerColor = if (selectedMode == VoucherMode.HOTSPOT) Brand.accent else Color.Transparent,
                         contentColor = if (selectedMode == VoucherMode.HOTSPOT) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(Radii.sm),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Filled.Wifi, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1730,7 +1732,7 @@ fun VoucherPrinterScreen(
                         containerColor = if (selectedMode == VoucherMode.USER_MANAGER) Brand.accent else Color.Transparent,
                         contentColor = if (selectedMode == VoucherMode.USER_MANAGER) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(Radii.sm),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Filled.SupervisorAccount, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1746,11 +1748,11 @@ fun VoucherPrinterScreen(
         // Section 1: Generation Settings and Profiles
         item(span = { GridItemSpan(12) }) {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(Radii.xl),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = VoucherPrinterPolicy.STEP_TITLES[0] + " (خيارات الباقة والراوتر)",
                         fontWeight = FontWeight.Bold,
@@ -1829,11 +1831,11 @@ fun VoucherPrinterScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = "إضافة باقة")
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(Spacing.xs))
                                 Text("إضافة باقة", fontWeight = FontWeight.Bold)
                             }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(Spacing.xs))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.horizontalScroll(rememberScrollState())
@@ -1846,8 +1848,8 @@ fun VoucherPrinterScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .border(1.dp, Color(0xFFDDE3EA), RoundedCornerShape(10.dp))
-                                        .padding(12.dp)
+                                        .border(1.dp, Color(0xFFDDE3EA), RoundedCornerShape(Radii.sm))
+                                        .padding(Spacing.md)
                                 ) {
                                     Text("لا توجد باقات متوفرة على الراوتر! أنشئ باقة أولاً؛ لن تُولّد كروت بباقة افتراضية.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -1869,7 +1871,7 @@ fun VoucherPrinterScreen(
                                                 RoundedCornerShape(12.dp)
                                             )
                                             .clickable(enabled = !controlsLocked) { selectedProfile = profileName }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            .padding(horizontal = Spacing.md, vertical = 6.dp)
                                     ) {
                                         Text(
                                             text = profileName,
@@ -1897,7 +1899,7 @@ fun VoucherPrinterScreen(
                             .clickable(enabled = !controlsLocked) {
                                 showPosOnCard = !showPosOnCard
                             }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
@@ -1924,7 +1926,7 @@ fun VoucherPrinterScreen(
                     // Horizontal Inputs
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         OutlinedTextField(
                             value = if (qtyToGenerate == 0) "" else qtyToGenerate.toString(),
@@ -1956,7 +1958,7 @@ fun VoucherPrinterScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         OutlinedTextField(
                             value = prefixText,
@@ -2007,7 +2009,7 @@ fun VoucherPrinterScreen(
                     // Numeric Mode Selector
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1.0f)) {
@@ -2015,7 +2017,7 @@ fun VoucherPrinterScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = !generationTypeSeq, onClick = { generationTypeSeq = false }, enabled = !controlsLocked)
                                 Text("رموز عشوائية", style = MaterialTheme.typography.bodySmall)
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(Spacing.md))
                                 RadioButton(selected = generationTypeSeq, onClick = { generationTypeSeq = true }, enabled = !controlsLocked)
                                 Text("تسلسلي متتالي (أرقام بداية/نهاية)", style = MaterialTheme.typography.bodySmall)
                             }
@@ -2025,10 +2027,10 @@ fun VoucherPrinterScreen(
                     // Conditional Sequential properties: editable start and
                     // end (Arabic digits normalised), synced with quantity.
                     AnimatedVisibility(visible = generationTypeSeq) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             OutlinedTextField(
                                 value = sequenceStartInput,
@@ -2100,7 +2102,7 @@ fun VoucherPrinterScreen(
                     // Excluded characters (username + password pools).
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(
@@ -2136,7 +2138,7 @@ fun VoucherPrinterScreen(
 
                     // Password pattern: same as username / random (length +
                     // charset) / one fixed password (explicitly weak).
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         Text(
                             "كلمة المرور:",
                             fontWeight = FontWeight.Bold,
@@ -2289,7 +2291,7 @@ fun VoucherPrinterScreen(
                             } else {
                                 Brand.onSuccessContainer
                             },
-                            modifier = Modifier.padding(12.dp)
+                            modifier = Modifier.padding(Spacing.md)
                         )
                     }
 
@@ -2316,11 +2318,11 @@ fun VoucherPrinterScreen(
         // Section 2: Card Customization Studio
         item(span = { GridItemSpan(12) }) {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(Radii.xl),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                     Text(
                         text = VoucherPrinterPolicy.STEP_TITLES[2] + " (قالب الكارت والتصميم المرئي)",
                         fontWeight = FontWeight.Bold,
@@ -2385,11 +2387,11 @@ fun VoucherPrinterScreen(
                             CircularProgressIndicator(
                                 color = Brand.accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(Spacing.sm))
                             Text("جاري معالجة الصورة وحفظها...", fontWeight = FontWeight.Bold)
                         } else {
                             Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(Spacing.sm))
                             Text(
                                 if (bgState == VoucherBackgroundStore.State.READY) {
                                     "استبدال صورة خلفية قالب الطباعة"
@@ -2430,7 +2432,7 @@ fun VoucherPrinterScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Filled.Image, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(Spacing.sm))
                                 Text(
                                     "استخدام صورة الخلفية المحفوظة",
                                     fontWeight = FontWeight.Bold
@@ -2485,7 +2487,7 @@ fun VoucherPrinterScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Filled.Delete, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(Spacing.sm))
                             Text("إزالة صورة الخلفية والعودة إلى التدرّج", fontWeight = FontWeight.Bold)
                         }
                     } else if (bgState == VoucherBackgroundStore.State.MISSING_OR_CORRUPT) {
@@ -2504,7 +2506,7 @@ fun VoucherPrinterScreen(
                     // generation), so positions/sizes/colours are WYSIWYG.
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         Text("المعاينة والتصميم المباشر (تعديل دقة وموضع الخطوط):", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                         Box(
@@ -2514,7 +2516,7 @@ fun VoucherPrinterScreen(
                                     else Color(0xFFFFFBEB),
                                     RoundedCornerShape(8.dp)
                                 )
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .padding(horizontal = 10.dp, vertical = Spacing.xs)
                         ) {
                             Text(
                                 VoucherPrinterPolicy.previewBadge(pushedToRouter),
@@ -2598,7 +2600,7 @@ fun VoucherPrinterScreen(
                     
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                            Column(modifier = Modifier.padding(Spacing.md)) {
                                 Text("تعديل محاذاة اسم المستخدم (User):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("أفقي X (يمين/يسار)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
@@ -2631,7 +2633,7 @@ fun VoucherPrinterScreen(
                                 }
                         ) {
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))) {
-                                Column(modifier = Modifier.padding(12.dp)) {
+                                Column(modifier = Modifier.padding(Spacing.md)) {
                                     Text("تعديل محاذاة كلمة المرور (Password):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("أفقي X (يمين/يسار)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
@@ -2654,7 +2656,7 @@ fun VoucherPrinterScreen(
 
                         // Details Positioning
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                            Column(modifier = Modifier.padding(Spacing.md)) {
                                 Text("تعديل محاذاة نص الباقة والبيانات الإضافية:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("أفقي X", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(100.dp))
@@ -2694,11 +2696,11 @@ fun VoucherPrinterScreen(
         // Section 3: PDF Print Sheet Arrangement Grid
         item(span = { GridItemSpan(12) }) {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(Radii.xl),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                     Text(
                         text = VoucherPrinterPolicy.STEP_TITLES[3] + " (تخطيط صفحة الطباعة وتقسيم الأعمدة)",
                         fontWeight = FontWeight.Bold,
@@ -2708,7 +2710,7 @@ fun VoucherPrinterScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                     ) {
                         Column(modifier = Modifier.weight(1.0f)) {
                             Text("عدد الأعمدة في الصفحة (Columns):", style = MaterialTheme.typography.labelLarge)
@@ -2734,7 +2736,7 @@ fun VoucherPrinterScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         OutlinedTextField(
                             value = pageCountInput,
@@ -2770,7 +2772,7 @@ fun VoucherPrinterScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("الحد الأقصى للكروت في الصفحة الواحدة:", style = MaterialTheme.typography.bodyMedium)
@@ -2791,9 +2793,9 @@ fun VoucherPrinterScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0xFFE2F1FF), RoundedCornerShape(12.dp))
-                            .padding(12.dp),
+                            .padding(Spacing.md),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         Icon(Icons.Filled.Info, contentDescription = null, tint = Brand.accent)
                         Text(
@@ -2813,18 +2815,18 @@ fun VoucherPrinterScreen(
         // after sending it shows the succeeded-only printable set.
         item(span = { GridItemSpan(12) }) {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(Radii.xl),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier.padding(bottom = Spacing.lg)
             ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             Icon(Icons.Filled.Visibility, contentDescription = null, tint = Brand.accent)
                             Text(
                                 text = VoucherPrinterPolicy.STEP_TITLES[4] + " (صفحات الطباعة المتكاملة)",
@@ -2837,7 +2839,7 @@ fun VoucherPrinterScreen(
                         Box(
                             modifier = Modifier
                                 .background(Color(0xFFE2F1FF), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .padding(horizontal = 10.dp, vertical = Spacing.xs)
                         ) {
                             Text(
                                 VoucherPrinterPolicy.previewBadge(pushedToRouter),
@@ -2912,7 +2914,7 @@ fun VoucherPrinterScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 10.dp),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Text(
@@ -2928,7 +2930,7 @@ fun VoucherPrinterScreen(
                         // shown here is what prints, card for card.
                         val sheetLayout = CardPrintLayout.computeVoucherSheet(effectiveColumns, effectiveLimitPerPage)
                         val pages = previewVouchers.chunked(sheetLayout.cardsPerPage)
-                        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
                             pages.forEachIndexed { p, pageVouchers ->
                               key(p) {
                                 Column(
@@ -2936,8 +2938,8 @@ fun VoucherPrinterScreen(
                                         .fillMaxWidth()
                                         .border(1.dp, Color(0xFFDDE3EA), RoundedCornerShape(16.dp))
                                         .background(Brand.surfaceSubtle)
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        .padding(Spacing.lg),
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -3005,14 +3007,14 @@ fun VoucherPrinterScreen(
         // screen, so selection links registration instead of navigating.
         item(span = { GridItemSpan(12) }) {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(Radii.xl),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
@@ -3060,7 +3062,7 @@ fun VoucherPrinterScreen(
                             ) {
                                 Column(
                                     modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                                 ) {
                                     Text(
                                         "${batch.batchId} • ${batch.count} كرت • " +
@@ -3170,14 +3172,14 @@ fun VoucherPrinterScreen(
         // engine + preview, then the same creation/registration path.
         item(span = { GridItemSpan(12) }) {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(Radii.xl),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
@@ -3219,7 +3221,7 @@ fun VoucherPrinterScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Filled.TableChart, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                         Text(
                             "اختيار ملف Excel أو CSV للاستيراد",
                             fontWeight = FontWeight.Bold
@@ -3234,8 +3236,8 @@ fun VoucherPrinterScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(vertical = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
                 Text(
                     text = VoucherPrinterPolicy.STEP_TITLES[5],
@@ -3300,7 +3302,7 @@ fun VoucherPrinterScreen(
                 ) {
                     if (isGeneratingAndAdding) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(Spacing.md))
                         Text(
                             text = batchProgress?.let {
                                 "جاري إنشاء الكروت... ${it.settled} من ${it.total} (%${(it.fraction * 100).toInt()})"
@@ -3311,7 +3313,7 @@ fun VoucherPrinterScreen(
                         )
                     } else {
                         Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = Color.White)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                         Text("توليد وإضافة الكروت إلى السيرفر حياً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -3331,7 +3333,7 @@ fun VoucherPrinterScreen(
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Button(
                             enabled = !controlsLocked,
                             onClick = {
@@ -3467,7 +3469,7 @@ fun VoucherPrinterScreen(
                         .height(56.dp)
                 ) {
                     Icon(Icons.Filled.Print, contentDescription = null, tint = Color.White)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(Spacing.sm))
                     Text("بدء عملية الطباعة وتصدير كملف PDF", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
 
@@ -3523,7 +3525,7 @@ fun VoucherPrinterScreen(
                             .height(52.dp)
                     ) {
                         Icon(Icons.Filled.FileDownload, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                         Text("حفظ PDF في مجلد التنزيلات", fontWeight = FontWeight.Bold)
                     }
                 }
@@ -3931,7 +3933,7 @@ fun VoucherPrinterScreen(
                             enabled = !controlsLocked
                         )
                         Text("اتصال آمن SSL", style = MaterialTheme.typography.bodySmall)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                         Checkbox(
                             checked = newRouterRememberPassword,
                             onCheckedChange = { newRouterRememberPassword = it },

@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 import androidx.compose.material.icons.automirrored.filled.Login
 import android.app.Activity
 import android.content.Context
@@ -73,7 +75,7 @@ internal fun RowScope.AccessModeOption(
         modifier = Modifier
             .weight(1f)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         color = if (selected) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         border = if (selected) null
@@ -121,14 +123,14 @@ internal fun RowScope.LocalModeChip(
         modifier = Modifier
             .weight(1f)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(Radii.sm),
         color = if (selected) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
         border = if (selected) null
         else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+            modifier = Modifier.padding(vertical = Spacing.sm, horizontal = 2.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -201,7 +203,7 @@ internal fun L2tpStatusCard(status: L2tpStatus) {
         border = BorderStroke(1.dp, border)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 10.dp),
             verticalAlignment = Alignment.Top
         ) {
             if (status.phase == L2tpPhase.CONNECTING || status.phase == L2tpPhase.DISCONNECTING) {
@@ -224,7 +226,7 @@ internal fun L2tpStatusCard(status: L2tpStatus) {
                     modifier = Modifier.size(19.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(Spacing.sm))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,

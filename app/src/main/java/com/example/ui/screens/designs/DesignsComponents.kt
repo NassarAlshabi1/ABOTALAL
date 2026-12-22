@@ -1,4 +1,6 @@
 package com.example.ui.screens.designs
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.core.graphics.toColorInt
@@ -230,7 +232,7 @@ fun PackageDropdown(
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable, true)
                 .fillMaxWidth(),
             singleLine = true,
-            shape = RoundedCornerShape(10.dp)
+            shape = RoundedCornerShape(Radii.sm)
         )
 
         ExposedDropdownMenu(
@@ -264,7 +266,7 @@ fun DesignCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -273,7 +275,7 @@ fun DesignCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(Spacing.md)
         ) {
             Text(
                 text = title,
@@ -297,7 +299,7 @@ fun SwitchRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(Radii.sm))
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -402,9 +404,9 @@ fun ColorField(
     
     Row(
         modifier = modifier
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(Radii.sm))
             .clickable { onSelectClick() }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = Spacing.sm, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -416,9 +418,9 @@ fun ColorField(
         Box(
             modifier = Modifier
                 .size(26.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(Radii.xs))
                 .background(color)
-                .border(1.dp, Color.Gray.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                .border(1.dp, Color.Gray.copy(alpha = 0.5f), RoundedCornerShape(Radii.xs))
         )
     }
 }
@@ -482,7 +484,7 @@ fun ElementEditorCard(
             // إعدادات الحجم واللون والموضع
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 NumField(
                     label = "أفقي س من اليسار (مم)",
@@ -504,7 +506,7 @@ fun ElementEditorCard(
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 NumField(
                     label = "حجم الخط",
@@ -525,7 +527,7 @@ fun ElementEditorCard(
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 SwitchRow(
                     checked = element.bold,
@@ -549,7 +551,7 @@ fun ElementEditorCard(
                     onValueChange = { text -> onElementChange(element.copy(text = text)) },
                     label = { Text(textLabel) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(Radii.sm)
                 )
             }
             
@@ -582,20 +584,20 @@ fun QuickPositionButtons(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(Spacing.xs))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             QuickPosButton("↗ أعلى يمين") { onPositionSelected(maxOf(0f, cardWidth - 25f), 2f) }
             QuickPosButton("↑ أعلى وسط") { onPositionSelected(maxOf(0f, (cardWidth - 25) / 2f), 2f) }
             QuickPosButton("↖ أعلى يسار") { onPositionSelected(2f, 2f) }
         }
         
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(Spacing.xs))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             QuickPosButton("→ وسط يمين") { onPositionSelected(maxOf(0f, cardWidth - 25f), maxOf(0f, (cardHeight - 6) / 2f)) }
             QuickPosButton("🎯 مركز الكرت", true) { 
@@ -604,10 +606,10 @@ fun QuickPositionButtons(
             QuickPosButton("← وسط يسار") { onPositionSelected(2f, maxOf(0f, (cardHeight - 6) / 2f)) }
         }
         
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(Spacing.xs))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             QuickPosButton("↘ أسفل يمين") { onPositionSelected(maxOf(0f, cardWidth - 25f), maxOf(0f, cardHeight - 6f)) }
             QuickPosButton("↓ أسفل وسط") { onPositionSelected(maxOf(0f, (cardWidth - 25) / 2f), maxOf(0f, cardHeight - 6f)) }
@@ -660,10 +662,10 @@ fun MovePad(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(Spacing.xs))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NumField(
@@ -674,7 +676,7 @@ fun MovePad(
                 modifier = Modifier.weight(1f)
             )
             
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 IconButton(
                     onClick = { onMove(-step, 0f) },
                     modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
@@ -751,9 +753,9 @@ fun CardPreview(
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(6.dp)
+                shape = RoundedCornerShape(Radii.xs)
             )
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(Radii.xs))
             .background(Color.White)
             .pointerInput(dpPerMm) {
                 if (latestPositionChange == null) return@pointerInput
@@ -821,8 +823,8 @@ fun ColorPickerDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("اختر لوناً من القائمة أو اكتب الرمز:", style = MaterialTheme.typography.bodySmall)
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     presetColors.forEach { hex ->
                         val col = try { Color((hex).toColorInt()) } catch (_: Exception) { Color.Black }
@@ -862,7 +864,7 @@ fun ColorPickerDialog(
                     label = { Text("رمز اللون Hex") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(Radii.sm)
                 )
             }
         },
@@ -915,7 +917,7 @@ fun BuiltInBackgroundsDialog(
                     Button(
                         onClick = { consented = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                     ) {
                         Text("أفهم، اعرض الخلفيات عن بُعد")
@@ -923,17 +925,17 @@ fun BuiltInBackgroundsDialog(
                 } else {
                     LazyColumn(
                         modifier = Modifier.height(280.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         items(backgrounds) { (url, name) ->
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(enabled = !downloading) { onSelect(url, name) },
-                                shape = RoundedCornerShape(10.dp)
+                                shape = RoundedCornerShape(Radii.sm)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(8.dp),
+                                    modifier = Modifier.padding(Spacing.sm),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
@@ -942,7 +944,7 @@ fun BuiltInBackgroundsDialog(
                                         contentDescription = name,
                                         modifier = Modifier
                                             .size(60.dp, 40.dp)
-                                            .clip(RoundedCornerShape(6.dp)),
+                                            .clip(RoundedCornerShape(Radii.xs)),
                                         contentScale = ContentScale.Crop
                                     )
                                     Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)

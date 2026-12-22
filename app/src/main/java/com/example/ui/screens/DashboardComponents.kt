@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.animation.*
@@ -82,7 +84,7 @@ fun RouterDetailPill(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Icon(
                         imageVector = icon,
@@ -146,10 +148,10 @@ fun StatCardItem(
 
     Surface(
         modifier = modifier
-            .shadow(elevation = 2.dp, shape = RoundedCornerShape(14.dp))
-            .clip(RoundedCornerShape(14.dp))
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radii.md))
+            .clip(RoundedCornerShape(Radii.md))
             .clickable { onClick() },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         color = colors.cardBg,
         border = colors.cardBorderStroke
     ) {
@@ -157,7 +159,7 @@ fun StatCardItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(9.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -226,10 +228,10 @@ fun ServiceCard(
     Surface(
         modifier = modifier
             .height(78.dp)
-            .shadow(elevation = if (hasBorder) 1.dp else 2.dp, shape = RoundedCornerShape(14.dp))
-            .clip(RoundedCornerShape(14.dp))
+            .shadow(elevation = if (hasBorder) 1.dp else 2.dp, shape = RoundedCornerShape(Radii.md))
+            .clip(RoundedCornerShape(Radii.md))
             .clickable { onClick() },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         color = actualBg,
         border = colors.cardBorderStroke ?: if (hasBorder) {
             CardDefaults.outlinedCardBorder().copy(
@@ -240,7 +242,7 @@ fun ServiceCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(8.dp),
+                .padding(Spacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -259,7 +261,7 @@ fun ServiceCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(Spacing.xs))
 
             Text(
                 text = title,
@@ -360,14 +362,14 @@ internal fun LiveMetricCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(Radii.lg),
         color = netCraftColors().cardBg,
         border = BorderStroke(1.dp, netCraftColors().cardBorder),
         shadowElevation = 1.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -468,7 +470,7 @@ internal fun DashboardStatsStrip(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             StatCardItem(
                 modifier = Modifier.weight(1f),
@@ -499,7 +501,7 @@ internal fun DashboardStatsStrip(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             StatCardItem(
                 modifier = Modifier.weight(1f),
@@ -524,7 +526,7 @@ internal fun DashboardStatsStrip(
         }
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(Radii.md),
             color = colors.cardBg,
             border = colors.cardBorderStroke,
             shadowElevation = 1.dp,
@@ -532,7 +534,7 @@ internal fun DashboardStatsStrip(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = Spacing.md, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -672,7 +674,7 @@ internal fun RouterNeighborsPanel(
     var netwatchResult by remember { mutableStateOf<String?>(null) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(Radii.lg),
         color = colors.cardBg,
         border = BorderStroke(1.dp, colors.cardBorder),
         shadowElevation = 1.dp,
@@ -698,8 +700,8 @@ internal fun RouterNeighborsPanel(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(colors.surfaceSubtle, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .background(colors.surfaceSubtle, RoundedCornerShape(Radii.sm))
+                                .padding(horizontal = 10.dp, vertical = Spacing.sm),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -709,7 +711,7 @@ internal fun RouterNeighborsPanel(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Brand.accent,
-                                modifier = Modifier.padding(end = 8.dp),
+                                modifier = Modifier.padding(end = Spacing.sm),
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -757,7 +759,7 @@ internal fun RouterNeighborsPanel(
                         "بيانات الجيران غير محمّلة بعد؛ تُقرأ من الراوتر " +
                             "عند التحديث اليدوي فقط حفاظاً على راوتر ضعيف.",
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Button(
                             onClick = onRefreshNeighbors,
                             enabled = !neighborsLoading,
@@ -800,8 +802,8 @@ internal fun RouterNeighborsPanel(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(colors.surfaceSubtle, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .background(colors.surfaceSubtle, RoundedCornerShape(Radii.sm))
+                                .padding(horizontal = 10.dp, vertical = Spacing.sm),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -811,7 +813,7 @@ internal fun RouterNeighborsPanel(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Brand.accent,
-                                    modifier = Modifier.padding(end = 8.dp),
+                                    modifier = Modifier.padding(end = Spacing.sm),
                                 )
                                 Text(
                                     text = neighbor.identity.ifBlank {
@@ -958,7 +960,7 @@ private fun NeighborsRefreshRow(
     onRefresh: () -> Unit,
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OutlinedButton(
@@ -1001,21 +1003,21 @@ internal fun CardCheckPanel(
     var result by remember { mutableStateOf<String?>(null) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(Radii.lg),
         color = colors.cardBg,
         border = BorderStroke(1.dp, colors.cardBorder),
         shadowElevation = 1.dp,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             DashboardPanelTitle(
                 title = "فحص كرت",
                 subtitle = "قراءة فقط من User Manager وHotspot دون كلمة المرور ودون أي كتابة",
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
@@ -1078,14 +1080,14 @@ internal fun RecentBatchesPanel(
     val colors = netCraftColors()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(Radii.lg),
         color = colors.cardBg,
         border = BorderStroke(1.dp, colors.cardBorder),
         shadowElevation = 1.dp,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             DashboardPanelTitle(
                 title = "أحدث الدفعات",
@@ -1116,9 +1118,9 @@ internal fun RecentBatchesPanel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(colors.surfaceSubtle, RoundedCornerShape(10.dp))
+                            .background(colors.surfaceSubtle, RoundedCornerShape(Radii.sm))
                             .clickable { onOpenBatch(batch.mode, batch.profileName) }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = Spacing.sm),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
@@ -1173,14 +1175,14 @@ internal fun RecentActivitiesPanel(
     val colors = netCraftColors()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(Radii.lg),
         color = colors.cardBg,
         border = BorderStroke(1.dp, colors.cardBorder),
         shadowElevation = 1.dp,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1212,10 +1214,10 @@ internal fun RecentActivitiesPanel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(colors.surfaceSubtle, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .background(colors.surfaceSubtle, RoundedCornerShape(Radii.sm))
+                            .padding(horizontal = 10.dp, vertical = Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.History,

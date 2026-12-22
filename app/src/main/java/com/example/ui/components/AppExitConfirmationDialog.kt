@@ -1,4 +1,6 @@
 package com.example.ui.components
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 
@@ -45,14 +47,14 @@ fun AppExitConfirmationDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .wrapContentHeight()
-                .shadow(elevation = 20.dp, shape = RoundedCornerShape(24.dp)),
-            shape = RoundedCornerShape(24.dp),
+                .shadow(elevation = 20.dp, shape = RoundedCornerShape(Radii.xl)),
+            shape = RoundedCornerShape(Radii.xl),
             color = Color.White
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                    .padding(horizontal = 20.dp, vertical = Spacing.xl),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Top Custom Icon Badge with Warning Indicator
@@ -103,7 +105,7 @@ fun AppExitConfirmationDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(Spacing.lg))
 
                 // Title
                 Text(
@@ -129,7 +131,7 @@ fun AppExitConfirmationDialog(
 
                 // Box 1: Alert / Question Box
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radii.md),
                     color = Color(0xFFF0F9FF),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFBAE6FD)),
                     modifier = Modifier.fillMaxWidth()
@@ -137,7 +139,7 @@ fun AppExitConfirmationDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 14.dp, vertical = Spacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -161,7 +163,7 @@ fun AppExitConfirmationDialog(
 
                 // Box 2: Info Guidance Box
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radii.md),
                     color = Brand.surfaceSubtle,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Brand.border),
                     modifier = Modifier.fillMaxWidth()
@@ -169,7 +171,7 @@ fun AppExitConfirmationDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 14.dp, vertical = Spacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -188,13 +190,13 @@ fun AppExitConfirmationDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(Spacing.xl))
 
                 // Bottom Action Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                 ) {
                     // Cancel Text Button
                     TextButton(
@@ -217,13 +219,13 @@ fun AppExitConfirmationDialog(
                             (context as? Activity)?.finishAffinity()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(Radii.xl),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1.3f)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.PowerSettingsNew,

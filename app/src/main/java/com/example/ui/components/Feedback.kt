@@ -1,4 +1,5 @@
 package com.example.ui.components
+import com.example.ui.theme.Spacing
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -155,13 +156,13 @@ private fun FeedbackSnackbar(data: SnackbarData) {
         containerColor = colors.cardBg,
         contentColor = colors.textPrimary,
         actionContentColor = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(12.dp),
+        modifier = Modifier.padding(Spacing.md),
     ) {
         Icon(
             imageVector = type.icon(),
             contentDescription = null,
             tint = type.color(),
-            modifier = Modifier.padding(end = 4.dp),
+            modifier = Modifier.padding(end = Spacing.xs),
         )
         Text(text = text, color = colors.textPrimary)
     }

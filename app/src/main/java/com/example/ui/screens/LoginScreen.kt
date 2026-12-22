@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.material.icons.automirrored.filled.Login
 
@@ -369,7 +371,7 @@ fun LoginScreen(
                                 )
                             )
                             .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.md)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -404,7 +406,7 @@ fun LoginScreen(
                             // Right: Controls Row
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 // Dark / Light Mode Toggle Button (Default is Light)
                                 IconButton(
@@ -429,7 +431,7 @@ fun LoginScreen(
                                         color = Color.White,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
                                     )
                                 }
                             }
@@ -443,7 +445,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = Spacing.lg),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 item {
@@ -453,9 +455,9 @@ fun LoginScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(Radii.md))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(4.dp)
+                            .padding(Spacing.xs)
                     ) {
                         // Tab 0: بيانات الدخول
                         Surface(
@@ -525,8 +527,8 @@ fun LoginScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 12.dp),
-                            shape = RoundedCornerShape(14.dp),
+                                .padding(bottom = Spacing.md),
+                            shape = RoundedCornerShape(Radii.md),
                             color = Brand.errorContainer,
                             border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Brand.error, Color(0xFFF87171))))
                         ) {
@@ -540,7 +542,7 @@ fun LoginScreen(
                                     tint = Brand.error,
                                     modifier = Modifier.size(24.dp)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(Spacing.md))
                                 Text(
                                     text = connectionError ?: "",
                                     color = Brand.onErrorContainer,
@@ -572,25 +574,25 @@ fun LoginScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
+                            Column(modifier = Modifier.padding(Spacing.lg)) {
                                 // Access layer: local network vs remote L2TP tunnel
                                 Text(
                                     text = "نوع الوصول",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(bottom = 4.dp)
+                                    modifier = Modifier.padding(bottom = Spacing.xs)
                                 )
                                 Text(
                                     text = "الإصدار المدعوم: RouterOS v6 (6.x) فقط — تم التحقق على 6.49.21",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 8.dp)
+                                    modifier = Modifier.padding(bottom = Spacing.sm)
                                 )
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     AccessModeOption(
                                         selected = connectionMode != 3,
@@ -608,7 +610,7 @@ fun LoginScreen(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(Spacing.md))
 
                                 if (connectionMode != 3) {
                                     Text(
@@ -668,9 +670,9 @@ fun LoginScreen(
                                                     modifier = Modifier.clickable { routerHost = detectedGateway }
                                                 ) {
                                                     Row(
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                                     ) {
                                                         Box(
                                                             modifier = Modifier
@@ -690,7 +692,7 @@ fun LoginScreen(
 
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 // Port Input (بورت)
@@ -721,7 +723,7 @@ fun LoginScreen(
                                         Column(modifier = Modifier.fillMaxWidth()) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 // Port Input (بورت)
@@ -760,7 +762,7 @@ fun LoginScreen(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(top = 4.dp),
+                                                    .padding(top = Spacing.xs),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
@@ -771,7 +773,7 @@ fun LoginScreen(
                                                 )
                                                 if (routerCloudDns.isNotBlank() && !routerCloudDns.contains(".")) {
                                                     Surface(
-                                                        shape = RoundedCornerShape(6.dp),
+                                                        shape = RoundedCornerShape(Radii.xs),
                                                         color = Brand.successContainer,
                                                         modifier = Modifier.clickable {
                                                             routerCloudDns = "${routerCloudDns.trim()}.sn.mynetname.net"
@@ -794,7 +796,7 @@ fun LoginScreen(
                                         Column(modifier = Modifier.fillMaxWidth()) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 // Port Input (بورت)
@@ -833,7 +835,7 @@ fun LoginScreen(
                                                 text = "يدعم دومينات مايكروتيك السحابية (Cloud DDNS) ومنافذ الـ API والـ Web",
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                                modifier = Modifier.padding(top = Spacing.xs, start = Spacing.xs)
                                             )
                                         }
                                     }
@@ -842,7 +844,7 @@ fun LoginScreen(
                                         Column(modifier = Modifier.fillMaxWidth()) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                                 verticalAlignment = Alignment.Top
                                             ) {
                                                 OutlinedTextField(
@@ -878,7 +880,7 @@ fun LoginScreen(
                                                 )
                                             }
 
-                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Spacer(modifier = Modifier.height(Spacing.sm))
 
                                             OutlinedTextField(
                                                 value = l2tpPsk,
@@ -909,11 +911,11 @@ fun LoginScreen(
                                                 shape = RoundedCornerShape(12.dp),
                                             )
 
-                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Spacer(modifier = Modifier.height(Spacing.sm))
 
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                             ) {
                                                 OutlinedTextField(
                                                     value = l2tpUser,
@@ -960,7 +962,7 @@ fun LoginScreen(
 
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                             ) {
                                                 Button(
                                                     onClick = {
@@ -1007,7 +1009,7 @@ fun LoginScreen(
                                                         contentDescription = "حفظ",
                                                         modifier = Modifier.size(17.dp)
                                                     )
-                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Spacer(modifier = Modifier.width(Spacing.xs))
                                                     Text(text = "حفظ", fontSize = 12.sp)
                                                 }
                                             }
@@ -1016,10 +1018,10 @@ fun LoginScreen(
                                                 text = "التطبيق ينشئ النفق بنفسه عبر خدمة VPN في أندرويد، ثم يسجل الدخول إلى RouterOS من خلاله. يستخدم هذا الإصدار L2TP/IPsec PSK؛ إن كان حسابك L2TP بدون IPsec فلن يتصل.",
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                                                modifier = Modifier.padding(top = 6.dp, start = Spacing.xs)
                                             )
 
-                                            Spacer(modifier = Modifier.height(12.dp))
+                                            Spacer(modifier = Modifier.height(Spacing.md))
 
                                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                             Text(
@@ -1032,7 +1034,7 @@ fun LoginScreen(
 
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                                 verticalAlignment = Alignment.Top
                                             ) {
                                                 OutlinedTextField(
@@ -1096,7 +1098,7 @@ fun LoginScreen(
                                                             fontWeight = FontWeight.Bold,
                                                             color = if (vpnPort == chipPort) MaterialTheme.colorScheme.onPrimary
                                                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
                                                         )
                                                     }
                                                 }
@@ -1106,8 +1108,8 @@ fun LoginScreen(
                                                 Surface(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(top = 8.dp),
-                                                    shape = RoundedCornerShape(10.dp),
+                                                        .padding(top = Spacing.sm),
+                                                    shape = RoundedCornerShape(Radii.sm),
                                                     color = Color(0xFFFFF7ED),
                                                     border = BorderStroke(1.dp, Color(0xFFFDBA74))
                                                 ) {
@@ -1125,15 +1127,15 @@ fun LoginScreen(
                                                     text = "شغّل نفق L2TP أولًا، ثم اضغط «اختبار الاتصال» أو «تسجيل الدخول». إذا تعذر الوصول إلى الراوتر، أدخل عنوانه داخل النفق يدويًا.",
                                                     fontSize = 11.sp,
                                                     color = Color(0xFF9A3412),
-                                                    modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                                                    modifier = Modifier.padding(top = 6.dp, start = Spacing.xs)
                                                 )
                                             }
 
                                             Surface(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(top = 8.dp),
-                                                shape = RoundedCornerShape(10.dp),
+                                                    .padding(top = Spacing.sm),
+                                                shape = RoundedCornerShape(Radii.sm),
                                                 color = Color(0xFFFFFBEB),
                                                 border = BorderStroke(1.dp, Color(0xFFFCD34D))
                                             ) {
@@ -1148,7 +1150,7 @@ fun LoginScreen(
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(Spacing.md))
 
                                 // Username Input (اسم المستخدم)
                                 OutlinedTextField(
@@ -1168,7 +1170,7 @@ fun LoginScreen(
                                     shape = RoundedCornerShape(12.dp),
                                 )
 
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(Spacing.md))
 
                                 // Password Input (كلمة المرور)
                                 OutlinedTextField(
@@ -1197,12 +1199,12 @@ fun LoginScreen(
                                     shape = RoundedCornerShape(12.dp),
                                 )
 
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(Spacing.lg))
 
                                 // 3 Action Buttons Row: [معرف حسابي] [اختبار الاتصال] [تسجيل الدخول]
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     // معرف حسابي
                                     OutlinedButton(
@@ -1309,7 +1311,7 @@ fun LoginScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
+                            Column(modifier = Modifier.padding(Spacing.lg)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1323,14 +1325,14 @@ fun LoginScreen(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(Spacing.sm))
 
                                 // Checkbox: تذكر كلمة المرور
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { rememberPassword = !rememberPassword }
-                                        .padding(vertical = 4.dp),
+                                        .padding(vertical = Spacing.xs),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Checkbox(
@@ -1354,14 +1356,14 @@ fun LoginScreen(
                                     },
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 48.dp, bottom = 4.dp)
+                                    modifier = Modifier.padding(start = 48.dp, bottom = Spacing.xs)
                                 )
 
                                 // Switch: متقدم
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 8.dp),
+                                        .padding(top = Spacing.sm),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -1391,10 +1393,10 @@ fun LoginScreen(
                                             singleLine = true,
                                             placeholder = { Text("راوتر الفرع الرئيسي") },
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = RoundedCornerShape(Radii.sm)
                                         )
 
-                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Spacer(modifier = Modifier.height(Spacing.sm))
 
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1458,7 +1460,7 @@ fun LoginScreen(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                 // Add button (+)
                                 Surface(
                                     shape = CircleShape,
@@ -1480,7 +1482,7 @@ fun LoginScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(Spacing.sm))
                     }
 
                     // If empty, show helpful prompt to add or connect
@@ -1489,14 +1491,14 @@ fun LoginScreen(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 12.dp),
+                                    .padding(vertical = Spacing.md),
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(24.dp),
+                                        .padding(Spacing.xl),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Icon(
@@ -1511,7 +1513,7 @@ fun LoginScreen(
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 15.sp
                                     )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(Spacing.xs))
                                     Text(
                                         text = "يمكنك إضافة راوترك من علامة (+) أعلاه أو إدخال البيانات في تبويب 'بيانات الدخول'",
                                         fontSize = 12.sp,
@@ -1583,7 +1585,7 @@ fun LoginScreen(
                                         )
                                     }
 
-                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Spacer(modifier = Modifier.width(Spacing.md))
 
                                     // Info
                                     Column(modifier = Modifier.weight(1f)) {
@@ -1593,13 +1595,13 @@ fun LoginScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Spacer(modifier = Modifier.height(Spacing.xs))
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Surface(
-                                                shape = RoundedCornerShape(6.dp),
+                                                shape = RoundedCornerShape(Radii.xs),
                                                 color = MaterialTheme.colorScheme.surfaceVariant
                                             ) {
                                                 Text(
@@ -1611,7 +1613,7 @@ fun LoginScreen(
                                             }
 
                                             Surface(
-                                                shape = RoundedCornerShape(6.dp),
+                                                shape = RoundedCornerShape(Radii.xs),
                                                 color = MaterialTheme.colorScheme.surfaceVariant
                                             ) {
                                                 Text(
@@ -1717,7 +1719,7 @@ fun LoginScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(Radii.md),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -1761,7 +1763,7 @@ fun LoginScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(Radii.md)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1772,7 +1774,7 @@ fun LoginScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(Spacing.sm))
                                 Text(
                                     text = "استرجاع نسخة مشفرة",
                                     fontSize = 13.sp,
@@ -1785,7 +1787,7 @@ fun LoginScreen(
 
                 // Mandatory Developer Credits in Footer as explicitly requested
                 item {
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(Spacing.xl))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -1913,7 +1915,7 @@ fun LoginScreen(
             onDismissRequest = { showAddRouterDialog = false },
             title = { Text("إضافة راوتر جديد", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
@@ -2130,7 +2132,7 @@ fun LoginScreen(
                     modifier = Modifier
                         .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Text(reasonText)
                     Text(

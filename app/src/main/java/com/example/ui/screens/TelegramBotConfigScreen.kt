@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -136,7 +138,7 @@ fun TelegramBotConfigScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = Spacing.md),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -175,7 +177,7 @@ fun TelegramBotConfigScreen(
                                             color = Color.White
                                         )
                                         Surface(
-                                            shape = RoundedCornerShape(6.dp),
+                                            shape = RoundedCornerShape(Radii.xs),
                                             color = Color(0xFF00C853)
                                         ) {
                                             Text(
@@ -225,7 +227,7 @@ fun TelegramBotConfigScreen(
                     Text(
                         text = "تعذر تشفير توكن البوت بأمان؛ لن يُحفظ على الجهاز حتى يتوفر Android Keystore.",
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
                         fontFamily = CairoFontFamily
                     )
                 }
@@ -233,7 +235,7 @@ fun TelegramBotConfigScreen(
                     Text(
                         text = "تعذر فك تشفير التوكن المحفوظ لهذا البوت (قد يكون تالفاً أو فُقد مفتاح التشفير). لن يُمحى التوكن المحفوظ عند الحفظ؛ أدخل توكناً جديداً صراحةً لاستبداله.",
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
                         fontFamily = CairoFontFamily
                     )
                 }
@@ -501,7 +503,7 @@ fun TelegramBotConfigScreen(
             onDismissRequest = { chatCandidates = emptyList() },
             title = { Text("اختر المحادثة الصحيحة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Text(
                         "هذه المحادثات الحديثة مع البوت، الأحدث أولاً. لن يُكتب أي معرف قبل اختيارك" +
                             if (chatId.isNotBlank()) "، وسيُطلب تأكيد قبل استبدال المعرف الحالي ($chatId)." else ".",
@@ -615,7 +617,7 @@ fun TelegramBotConfigScreen(
                                     text = maskedScript,
                                     color = Color(0xFF38BDF8),
                                     fontSize = 11.sp,
-                                    modifier = Modifier.padding(8.dp)
+                                    modifier = Modifier.padding(Spacing.sm)
                                 )
                             }
                             Text(
@@ -735,13 +737,13 @@ private fun BotConnectionTab(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Multi-Bot Selection Row
         item {
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radii.md),
                 colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                 elevation = CardDefaults.cardElevation(2.dp)
             ) {
@@ -759,7 +761,7 @@ private fun BotConnectionTab(
                         )
                         TextButton(onClick = onAddNewBot) {
                             Icon(Icons.Filled.AddCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(Spacing.xs))
                             Text("إضافة بوت", fontFamily = CairoFontFamily, fontSize = 12.sp)
                         }
                     }
@@ -767,8 +769,8 @@ private fun BotConnectionTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(top = Spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         savedBots.forEachIndexed { index, bot ->
                             FilterChip(
@@ -799,13 +801,13 @@ private fun BotConnectionTab(
         // Main Credentials Form
         item {
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radii.md),
                 colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                 elevation = CardDefaults.cardElevation(2.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(Spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
                 ) {
                     Text(
                         text = "بيانات الربط والاعتماد",
@@ -875,14 +877,14 @@ private fun BotConnectionTab(
 
                     // Helper banner with instructions
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         color = Brand.infoContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier.padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             Icon(Icons.Filled.Info, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(20.dp))
                             Text(
@@ -900,12 +902,12 @@ private fun BotConnectionTab(
         // Action Buttons Row
         item {
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radii.md),
                 colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                 elevation = CardDefaults.cardElevation(2.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(Spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
@@ -920,10 +922,10 @@ private fun BotConnectionTab(
                     OutlinedButton(
                         onClick = onOpenBotInTelegram,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     ) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = Color(0xFF0077B3))
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                         Text("فتح المحادثة في تطبيق تيليجرام", fontFamily = CairoFontFamily, color = Color(0xFF0077B3), fontWeight = FontWeight.Bold)
                     }
 
@@ -931,14 +933,14 @@ private fun BotConnectionTab(
                     Button(
                         onClick = onSendTestMessage,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077B3))
                     ) {
                         if (isSendingTestMsg) {
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(Spacing.sm))
                             Text("إرسال رسالة تجريبية لهاتفي", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -947,11 +949,11 @@ private fun BotConnectionTab(
                     Button(
                         onClick = onInstallScriptOnRouter,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
                     ) {
                         Icon(Icons.Filled.Bolt, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                         Text("مراجعة وتثبيت الإشعارات على المايكروتك", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -968,8 +970,8 @@ private fun BotAlertsCustomizationTab(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         item {
             Text(
@@ -1058,7 +1060,7 @@ private fun AlertToggleCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 modifier = Modifier.weight(1f)
             ) {
                 Surface(
@@ -1130,7 +1132,7 @@ private fun BotCommandsTab(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -1158,7 +1160,7 @@ private fun BotCommandsTab(
 
         items(commands) { cmd ->
             Card(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(Radii.sm),
                 colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                 elevation = CardDefaults.cardElevation(1.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -1166,7 +1168,7 @@ private fun BotCommandsTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(Spacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -1186,7 +1188,7 @@ private fun BotCommandsTab(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(Radii.xs),
                         color = Brand.surfaceSubtle
                     ) {
                         Text(

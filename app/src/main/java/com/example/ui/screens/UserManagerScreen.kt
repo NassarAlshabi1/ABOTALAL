@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -365,7 +367,7 @@ fun UserManagerScreen(
                             // Right Side: Back Arrow Button ➔ + Router connection status
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 // Back Button
                                 Surface(
@@ -392,9 +394,9 @@ fun UserManagerScreen(
                                     color = if (isConnected) colors.successContainer else colors.surfaceSubtle
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -528,20 +530,20 @@ fun UserManagerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (credentialProgress != null || incompleteCredentialChanges.isNotEmpty()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(Radii.md),
                             color = colors.cardBgAlt,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFED7AA)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 Text(
                                     "عمليات جماعية مسجلة (اعتماد/حذف/تفعيل/تعطيل)",
@@ -590,7 +592,7 @@ fun UserManagerScreen(
                                         "DISABLE" -> "تعطيل جماعي"
                                         else -> "تغيير كلمات مرور"
                                     }
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                         Text(
                                             "$kindLabel — طُبّق $applied من ${items.size} (${journal.operationId})" +
                                                 if (journal.lastError.isNotBlank()) {
@@ -647,14 +649,14 @@ fun UserManagerScreen(
                 if (incompleteJournals.isNotEmpty()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(Radii.md),
                             color = colors.cardBgAlt,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFED7AA)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 Text(
                                     "⚠️ دفعات كروت غير مكتملة (${incompleteJournals.size})",
@@ -681,7 +683,7 @@ fun UserManagerScreen(
                                     val outboxOp = cardOutbox.firstOrNull {
                                         it.batchId == journal.batchId
                                     }
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                         Text(
                                             "${journal.batchId} — باقة ${journal.profileName}: " +
                                                 "مربوط $linked من ${cards.size}",
@@ -710,7 +712,7 @@ fun UserManagerScreen(
                                                 color = colors.onWarningContainer
                                             )
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                             Button(
                                                 onClick = {
                                                     if (resumingJournalId != null) return@Button
@@ -814,7 +816,7 @@ fun UserManagerScreen(
 
                         // Summary pill
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(Radii.sm),
                             color = colors.infoContainer,
                             modifier = Modifier.padding(bottom = 2.dp)
                         ) {
@@ -824,7 +826,7 @@ fun UserManagerScreen(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.accent,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = Spacing.xs)
                             )
                         }
                     }
@@ -866,7 +868,7 @@ fun UserManagerScreen(
                 }
 
                 item {
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(Spacing.xl))
                 }
             }
             } // RefreshableListContainer
@@ -954,7 +956,7 @@ fun UserManagerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Text(
                         text = "سجل الدفعات المولدة والكميات الصادرة:",
@@ -973,10 +975,10 @@ fun UserManagerScreen(
                         )
                     }
 
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         items(batchRecords) { batch ->
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 color = colors.cardBgAlt,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFED7AA)),
                                 modifier = Modifier.fillMaxWidth()
@@ -1074,11 +1076,11 @@ fun UserManagerScreen(
                                         }
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(Icons.Filled.Print, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Spacer(modifier = Modifier.width(Spacing.xs))
                                             Text(
                                                 if (printingBatchId == batch.batchId) "جارٍ التسليم..." else "طباعة",
                                                 fontFamily = CairoFontFamily, color = Color.White, fontSize = 11.sp
@@ -1151,10 +1153,10 @@ fun UserManagerScreen(
                             Text("لا توجد أجهزة متصلة حالياً.", fontFamily = CairoFontFamily)
                         }
                         else -> {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                 items(liveSessions!!) { session ->
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(Radii.sm),
                                         color = colors.surfaceSubtle,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -1322,7 +1324,7 @@ fun UserManagerScreen(
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
 
                     OutlinedTextField(
@@ -1342,12 +1344,12 @@ fun UserManagerScreen(
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         FilterChip(
                             selected = bindingType == "blocked",
@@ -1634,7 +1636,7 @@ fun UserManagerScreen(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         FilterChip(
                             selected = powerAction == "reboot",
@@ -1783,7 +1785,7 @@ fun UserManagerCard(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Brush.verticalGradient(colors = item.gradientColors))
-                .padding(12.dp)
+                .padding(Spacing.md)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),

@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 import com.example.ui.components.AppFeedback
 import com.example.ui.components.ParallelBatchProgressBar
 import com.example.ui.components.ParallelSessionSelector
@@ -146,15 +148,15 @@ fun PresetDesignItem(
     Box(
         modifier = Modifier
             .size(width = 110.dp, height = 70.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radii.sm))
             .background(brush)
             .border(
                 width = if (isSelected) 3.dp else 1.dp,
                 color = if (isSelected) Color(0xFF60A5FA) else Color.White.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(Radii.sm)
             )
             .clickable(enabled = enabled) { onClick() }
-            .padding(8.dp),
+            .padding(Spacing.sm),
         contentAlignment = Alignment.BottomCenter
     ) {
         Text(
@@ -168,7 +170,7 @@ fun PresetDesignItem(
                         alpha = 0.4f
                     ), RoundedCornerShape(4.dp)
                 )
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = Spacing.xs, vertical = 2.dp)
         )
     }
 }

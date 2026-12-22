@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Article
@@ -287,7 +289,7 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp, horizontal = 16.dp),
+                        .padding(vertical = 10.dp, horizontal = Spacing.lg),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -299,7 +301,7 @@ fun DashboardScreen(
                             .size(18.dp)
                             .then(if (isRefreshing) Modifier.rotate(refreshRotation) else Modifier)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(Spacing.sm))
                     Text(
                         text = when {
                             isRefreshing -> "جارٍ تحديث البيانات…"
@@ -348,7 +350,7 @@ fun DashboardScreen(
                         // اليمين: أيقونة الراوتر + الـ IP
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -398,7 +400,7 @@ fun DashboardScreen(
                     // الصف 1: مدة التشغيل | اصدار الراوتر
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
@@ -417,7 +419,7 @@ fun DashboardScreen(
                     // الصف 2: المعالج | الحرارة
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
@@ -438,7 +440,7 @@ fun DashboardScreen(
                     // الصف 3: الذاكرة | المستخدمون النشطون
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         RouterDetailPill(
                             modifier = Modifier.weight(1f),
@@ -484,11 +486,11 @@ fun DashboardScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         Icon(
                             Icons.Outlined.DeviceThermostat,
@@ -543,7 +545,7 @@ fun DashboardScreen(
 
         // 2.5 بطاقة المراقبة الحية: مخططات المعالج والذاكرة (تحديث كل 3 ثوانٍ)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 LiveMetricCard(
                     title = stringResource(R.string.cpu_live_chart_title),
                     currentLabel = snapshot.cpuPercent?.let {
@@ -586,9 +588,9 @@ fun DashboardScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(elevation = 2.dp, shape = RoundedCornerShape(18.dp))
-                    .clip(RoundedCornerShape(18.dp)),
-                shape = RoundedCornerShape(18.dp),
+                    .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radii.lg))
+                    .clip(RoundedCornerShape(Radii.lg)),
+                shape = RoundedCornerShape(Radii.lg),
                 color = cardBg,
                 border = BorderStroke(1.dp, cardBorderColor)
             ) {
@@ -618,15 +620,15 @@ fun DashboardScreen(
                             )
                         }
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(Radii.sm),
                             color = Brand.primary,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(Radii.sm))
                                 .clickable { navigateToTab(8) }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.md, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -646,7 +648,7 @@ fun DashboardScreen(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         StatCardItem(
                             modifier = Modifier.weight(1f),
                             title = "الدفعات",
@@ -683,7 +685,7 @@ fun DashboardScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             Icon(
                                 Icons.Filled.Warning,
@@ -823,7 +825,7 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = Spacing.md),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -858,12 +860,12 @@ fun DashboardScreen(
 
                     // اليسار: زر عرض بني برتقالي
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         color = Brand.warning, // Brown/Deep Amber
                         modifier = Modifier.clickable { showPrintingSystemDialog = true }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -894,7 +896,7 @@ fun DashboardScreen(
                 fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = textPrimary,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = 2.dp)
             )
         }
 
@@ -1054,13 +1056,13 @@ fun DashboardScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .padding(horizontal = Spacing.xs, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Text(
                         text = "الأدوات",
@@ -1070,7 +1072,7 @@ fun DashboardScreen(
                         color = textPrimary
                     )
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(Radii.xs),
                         color = Brand.primary
                     ) {
                         Text(
@@ -1091,7 +1093,7 @@ fun DashboardScreen(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(Spacing.xs))
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
@@ -1239,7 +1241,7 @@ fun DashboardScreen(
             onDismissRequest = { showFinancialReportDialog = false },
             title = { Text("الحسابات المالية", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Text(
                         "قيمة الكروت الحالية حسب أسعار الباقات: " +
                             dashboardWholeAmountText(snapshot.cardsAccountValue)
@@ -1375,7 +1377,7 @@ fun DashboardScreen(
 
                     when {
                         isLoadingList -> Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -1401,7 +1403,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(appColors.surfaceSubtle, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        .padding(horizontal = 10.dp, vertical = Spacing.sm),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
@@ -1529,7 +1531,7 @@ fun DashboardScreen(
             onDismissRequest = { showRecentActivitiesDialog = false },
             title = { Text("الأنشطة الحديثة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Text(
                         "عدد السجلات المحفوظة: ${snapshot.totalActivities} عملية. الأحدث:",
                         fontFamily = CairoFontFamily,
@@ -1575,7 +1577,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     Text(
                         "برمجة وتطوير: ${SettingsCenterLogic.DEVELOPER_NAME}",
@@ -1585,7 +1587,7 @@ fun DashboardScreen(
                     SettingsCenterLogic.supportLines().forEach { line ->
                         Text(line, fontFamily = CairoFontFamily, fontSize = 13.sp)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Button(
                             onClick = {
                                 try {
@@ -1669,7 +1671,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     Text(
                         "نظام NetCraft",

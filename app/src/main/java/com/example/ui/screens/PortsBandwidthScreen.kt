@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
@@ -101,7 +103,7 @@ fun PortsBandwidthScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = Spacing.md),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -151,7 +153,7 @@ fun PortsBandwidthScreen(
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -192,9 +194,9 @@ fun PortsBandwidthScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
                 ) {
-                    item { Spacer(modifier = Modifier.height(4.dp)) }
+                    item { Spacer(modifier = Modifier.height(Spacing.xs)) }
 
                     // Network Throughput Summary Card
                     item {
@@ -204,7 +206,7 @@ fun PortsBandwidthScreen(
                             elevation = CardDefaults.cardElevation(3.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
+                            Column(modifier = Modifier.padding(Spacing.lg)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -226,7 +228,7 @@ fun PortsBandwidthScreen(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(Spacing.md))
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -238,10 +240,10 @@ fun PortsBandwidthScreen(
                                         color = Brand.infoContainer,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
+                                        Column(modifier = Modifier.padding(Spacing.md)) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                             ) {
                                                 Icon(
                                                     Icons.AutoMirrored.Filled.TrendingDown,
@@ -278,10 +280,10 @@ fun PortsBandwidthScreen(
                                         color = Color(0xFFF3E8FF),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
+                                        Column(modifier = Modifier.padding(Spacing.md)) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                             ) {
                                                 Icon(
                                                     Icons.AutoMirrored.Filled.TrendingUp,
@@ -320,7 +322,7 @@ fun PortsBandwidthScreen(
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedTextField(
@@ -368,7 +370,7 @@ fun PortsBandwidthScreen(
                         )
                     }
 
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
+                    item { Spacer(modifier = Modifier.height(Spacing.lg)) }
                 }
             }
             } // RefreshableListContainer
@@ -489,7 +491,7 @@ private fun PortCard(
     onResetCounters: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
         elevation = CardDefaults.cardElevation(2.dp),
         modifier = Modifier.fillMaxWidth()
@@ -506,7 +508,7 @@ private fun PortCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -544,9 +546,9 @@ private fun PortCard(
                     color = if (iface.running) Brand.successContainer else Brand.errorContainer
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         Box(
                             modifier = Modifier
@@ -569,18 +571,18 @@ private fun PortCard(
             // Speeds & Data Stats
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 // Rx Box
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(Radii.sm),
                     color = Brand.surfaceSubtle,
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.TrendingDown, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(16.dp))
                             Text("تنزيل (Rx)", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.accent)
@@ -602,14 +604,14 @@ private fun PortCard(
 
                 // Tx Box
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(Radii.sm),
                     color = Brand.surfaceSubtle,
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = Color(0xFF9333EA), modifier = Modifier.size(16.dp))
                             Text("رفع (Tx)", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFF9333EA))
@@ -655,7 +657,7 @@ private fun PortCard(
             // Action Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 OutlinedButton(
                     onClick = onToggle,
@@ -671,7 +673,7 @@ private fun PortCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(Spacing.xs))
                     Text(if (iface.running) "تعطيل المنفذ" else "تشغيل المنفذ", fontFamily = CairoFontFamily, fontSize = 11.sp)
                 }
 
@@ -682,7 +684,7 @@ private fun PortCard(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(Spacing.xs))
                     Text("تصفير العداد", fontFamily = CairoFontFamily, fontSize = 11.sp)
                 }
             }

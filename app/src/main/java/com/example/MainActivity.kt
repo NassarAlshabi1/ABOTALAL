@@ -1,4 +1,6 @@
 package com.example
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import android.app.Activity
 import android.app.Application
@@ -299,14 +301,14 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        .padding(horizontal = Spacing.sm, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     // Right Side (in RTL): Green "متصل •" Badge + Username & IP
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
@@ -314,7 +316,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
@@ -356,7 +358,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Star,
@@ -389,11 +391,11 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     ) {
                                         // 1. Red Power Button (Reboot / Shutdown)
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                                             modifier = Modifier
                                                 .size(48.dp)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(Radii.sm))
                                                 .clickable(role = Role.Button) { showPowerDialog = true }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
@@ -408,11 +410,11 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
 
                                         // 2. Exit / Disconnect Button
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                                             modifier = Modifier
                                                 .size(48.dp)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(Radii.sm))
                                                 .clickable(role = Role.Button) { showExitDialog = true }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
@@ -427,11 +429,11 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
 
                                         // 3. Dark / Light Mode Toggle
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                                             modifier = Modifier
                                                 .size(48.dp)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(Radii.sm))
                                                 .clickable(role = Role.Button) { viewModel.toggleDarkMode() }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
@@ -446,11 +448,11 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
 
                                         // 4. Refresh / Sync Button
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                                                 modifier = Modifier
                                                     .size(48.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clip(RoundedCornerShape(Radii.sm))
                                                     .clickable(enabled = !isSyncing, role = Role.Button) {
                                                     // Honest refresh: spinner runs until the
                                                     // repository reports a result; success is
@@ -514,13 +516,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
                                             selected = currentTab == 0,
                                             role = Role.Tab
                                         ) { navigateTo(0) }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
@@ -528,8 +530,8 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Home,
@@ -561,13 +563,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
                                             selected = currentTab == 1,
                                             role = Role.Tab
                                         ) { navigateTo(1) }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Wifi,
@@ -590,13 +592,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
                                             selected = currentTab == 2,
                                             role = Role.Tab
                                         ) { navigateTo(2) }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ListAlt,
@@ -619,13 +621,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
                                             selected = currentTab == 6,
                                             role = Role.Tab
                                         ) { navigateTo(6) }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Build,
@@ -648,13 +650,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
                                             selected = currentTab == 3,
                                             role = Role.Tab
                                         ) { navigateTo(3) }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Router,
@@ -677,13 +679,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(Radii.md))
                                         .semantics(mergeDescendants = true) {}
                                         .selectable(
                                             selected = currentTab == 7,
                                             role = Role.Tab
                                         ) { navigateTo(7) }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Cloud,
@@ -811,14 +813,14 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.padding(top = 8.dp),
+                                    modifier = Modifier.padding(top = Spacing.sm),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(
-                                            horizontal = 12.dp, vertical = 8.dp,
+                                            horizontal = Spacing.md, vertical = Spacing.sm,
                                         ),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                     ) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(16.dp),
@@ -882,7 +884,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(imageVector = Icons.Filled.RestartAlt, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(Spacing.sm))
                                 Text("إعادة تشغيل الراوتر (Reboot)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                             }
                             Button(
@@ -892,7 +894,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(imageVector = Icons.Filled.PowerSettingsNew, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(Spacing.sm))
                                 Text("إيقاف تشغيل الراوتر (Shutdown)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                             }
                         } else {
@@ -905,7 +907,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 fontFamily = CairoFontFamily
                             )
                             if (isPowerActionRunning) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                     Text("جارٍ إرسال الأمر إلى الراوتر…", fontFamily = CairoFontFamily)
                                 }

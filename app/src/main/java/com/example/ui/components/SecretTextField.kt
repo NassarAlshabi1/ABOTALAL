@@ -1,4 +1,5 @@
 package com.example.ui.components
+import com.example.ui.theme.Radii
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +43,7 @@ fun SecretTextField(
     isError: Boolean = false,
     enabled: Boolean = true,
     resetKey: Any? = null,
-    shape: Shape = RoundedCornerShape(10.dp),
+    shape: Shape = RoundedCornerShape(Radii.sm),
 ) {
     var visible by remember(resetKey) { mutableStateOf(false) }
     OutlinedTextField(

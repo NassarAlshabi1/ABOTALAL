@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -130,7 +132,7 @@ fun SystemToolDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = Spacing.md),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -248,9 +250,9 @@ fun SystemToolDetailScreen(
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .padding(horizontal = 14.dp, vertical = Spacing.sm)
                             .height(48.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         colors = OutlinedTextFieldDefaults.colors(
                             unfocusedContainerColor = Color.White,
                             focusedContainerColor = Color.White
@@ -298,7 +300,7 @@ fun SystemToolDetailScreen(
                         if (isLoading || loadError != null) {
                             Text(
                                 if (isLoading) "جارٍ تحديث البيانات…" else "تعذر التحديث: $loadError. البيانات المعروضة قديمة",
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.lg),
                                 color = if (loadError != null) MaterialTheme.colorScheme.error else Color.Gray,
                                 fontFamily = CairoFontFamily
                             )
@@ -312,7 +314,7 @@ fun SystemToolDetailScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(horizontal = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 itemsIndexed(
                                     pageItems,
@@ -325,14 +327,14 @@ fun SystemToolDetailScreen(
                                         onAction = { action -> pendingItemAction = item to action }
                                     )
                                 }
-                                item { Spacer(modifier = Modifier.height(8.dp)) }
+                                item { Spacer(modifier = Modifier.height(Spacing.sm)) }
                             }
                         }
                         if (pageCount > 1) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .padding(horizontal = 14.dp, vertical = Spacing.sm),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -479,16 +481,16 @@ private fun ConsoleTool(
     onRun: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Card(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(Radii.md),
             colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
             elevation = CardDefaults.cardElevation(2.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     FilterChip(
                         selected = mode == "ping",
                         onClick = { onModeChange("ping") },
@@ -510,7 +512,7 @@ private fun ConsoleTool(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
@@ -529,7 +531,7 @@ private fun ConsoleTool(
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(Spacing.xs))
                             Text("بدء الفحص", fontFamily = CairoFontFamily)
                         }
                     }
@@ -551,7 +553,7 @@ private fun ConsoleTool(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text("مخرجات الطرفية Terminal:", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(Spacing.sm))
                 Text(
                     text = if (output.isBlank()) "بانتظار بدء الفحص..." else output,
                     color = Brand.surfaceSubtle,
@@ -577,16 +579,16 @@ private fun NetwatchAddCard(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
         elevation = CardDefaults.cardElevation(1.5.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Spacing.xs)
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Text("إضافة مراقبة Netwatch (دون سكربتات)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             OutlinedTextField(
                 value = host, onValueChange = onHostChange, singleLine = true,
                 label = { Text("المضيف (IP أو اسم)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 OutlinedTextField(
                     value = interval, onValueChange = onIntervalChange, singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
@@ -627,7 +629,7 @@ private fun GenericItemCard(
         elevation = CardDefaults.cardElevation(1.5.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(Spacing.md)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -642,7 +644,7 @@ private fun GenericItemCard(
                 )
                 if (item.status.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(Radii.xs),
                         color = if (item.isEnabled) Brand.successContainer else Brand.errorContainer
                     ) {
                         Text(
@@ -651,22 +653,22 @@ private fun GenericItemCard(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (item.isEnabled) Color(0xFF15803D) else Color(0xFFB91C1C),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp)
                         )
                     }
                 }
             }
             if (item.subtitle.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(item.subtitle, fontFamily = CairoFontFamily, fontSize = 12.sp, color = Color.DarkGray)
             }
             if (item.extra.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(item.extra, fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
             }
             if (toolKey == "netwatch" || toolKey == "ip_bindings") {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(modifier = Modifier.height(Spacing.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     if (toolKey == "netwatch") {
                         OutlinedButton(
                             onClick = { onAction(if (item.isEnabled) "disable" else "enable") },
@@ -681,7 +683,7 @@ private fun GenericItemCard(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Brand.error)
                     ) {
                         Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(Spacing.xs))
                         Text("حذف", fontFamily = CairoFontFamily, fontSize = 12.sp)
                     }
                 }

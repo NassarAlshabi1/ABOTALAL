@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.ListAlt
@@ -154,7 +156,7 @@ fun ToolsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        .padding(horizontal = Spacing.lg, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -193,7 +195,7 @@ fun ToolsScreen(
                                                     color = Color.White
                                                 )
                                                 Surface(
-                                                    shape = RoundedCornerShape(6.dp),
+                                                    shape = RoundedCornerShape(Radii.xs),
                                                     color = Brand.warning
                                                 ) {
                                                     Text(
@@ -263,9 +265,9 @@ fun ToolsScreen(
                                 Row(
                                     modifier = Modifier.fillMaxWidth().background(
                                         Brush.horizontalGradient(listOf(Brand.primaryDark, Brand.primary, Brand.accent))
-                                    ).padding(16.dp),
+                                    ).padding(Spacing.lg),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                                 ) {
                                     Icon(Icons.Filled.HealthAndSafety, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
                                     Column(modifier = Modifier.weight(1f)) {
@@ -298,13 +300,13 @@ fun ToolsScreen(
                                                 )
                                             )
                                         )
-                                        .padding(16.dp),
+                                        .padding(Spacing.lg),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                                     ) {
                                         Surface(
                                             shape = CircleShape,
@@ -341,7 +343,7 @@ fun ToolsScreen(
                                     Button(
                                         onClick = { activeSubView = ToolsActiveView.PortsBandwidth },
                                         colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(Radii.sm),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
                                         Text(
@@ -364,7 +366,7 @@ fun ToolsScreen(
                                 elevation = CardDefaults.cardElevation(3.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
+                                Column(modifier = Modifier.padding(Spacing.lg)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -402,7 +404,7 @@ fun ToolsScreen(
                                                         color = Color(0xFF0077B3)
                                                     )
                                                     Surface(
-                                                        shape = RoundedCornerShape(6.dp),
+                                                        shape = RoundedCornerShape(Radii.xs),
                                                         color = Brand.infoContainer
                                                     ) {
                                                         Text(
@@ -424,7 +426,7 @@ fun ToolsScreen(
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Spacer(modifier = Modifier.height(Spacing.md))
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -433,7 +435,7 @@ fun ToolsScreen(
                                         Button(
                                             onClick = { activeSubView = ToolsActiveView.TelegramConfig },
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077B3))
                                         ) {
                                             Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -454,9 +456,9 @@ fun ToolsScreen(
                                 modifier = Modifier.fillMaxWidth().clickable { onOpenSettings() }
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(Spacing.lg),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                                 ) {
                                     Surface(
                                         shape = CircleShape,
@@ -635,7 +637,7 @@ fun ToolsScreen(
                             )
                         }
 
-                        item { Spacer(modifier = Modifier.height(24.dp)) }
+                        item { Spacer(modifier = Modifier.height(Spacing.xl)) }
                     }
                 }
             }
@@ -647,7 +649,7 @@ fun ToolsScreen(
         AlertDialog(
             onDismissRequest = { if (!isOperating) showRebootDialog = false },
             title = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Icon(Icons.Filled.Warning, contentDescription = null, tint = Brand.error)
                     Text("تأكيد إعادة تشغيل الراوتر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                 }
@@ -696,7 +698,7 @@ private fun SectionHeader(title: String, count: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp),
+            .padding(top = Spacing.sm, bottom = Spacing.xs),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -708,7 +710,7 @@ private fun SectionHeader(title: String, count: Int) {
             color = netCraftColors().textPrimary
         )
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(Radii.sm),
             color = Brand.border
         ) {
             Text(
@@ -717,7 +719,7 @@ private fun SectionHeader(title: String, count: Int) {
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 color = Brand.textSecondary,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp)
             )
         }
     }
@@ -733,11 +735,11 @@ private fun ToolsGrid(
         items.chunked(2).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 rowItems.forEach { item ->
                     Card(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                         elevation = CardDefaults.cardElevation(1.5.dp),
                         modifier = Modifier
@@ -749,7 +751,7 @@ private fun ToolsGrid(
                                 .fillMaxWidth()
                                 .padding(horizontal = 9.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             Surface(
                                 shape = CircleShape,

@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
@@ -135,7 +137,7 @@ fun HotspotScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 Surface(
                                     shape = CircleShape,
@@ -173,7 +175,7 @@ fun HotspotScreen(
                             }
 
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 color = Color.White.copy(alpha = 0.18f)
                             ) {
                                 Text(
@@ -182,7 +184,7 @@ fun HotspotScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFFFEF08A),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 )
                             }
                         }
@@ -197,7 +199,7 @@ fun HotspotScreen(
                         text = { Text("إضافة مستخدم هوتسبوت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = Color.White,
-                        modifier = Modifier.padding(bottom = 16.dp)
+                        modifier = Modifier.padding(bottom = Spacing.lg)
                     )
                 } else if (activeTab == 2) { // Add Profile FAB
                     ExtendedFloatingActionButton(
@@ -206,7 +208,7 @@ fun HotspotScreen(
                         text = { Text("إضافة بروفايل سرعة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
                         containerColor = MaterialTheme.colorScheme.tertiary,
                         contentColor = Color.White,
-                        modifier = Modifier.padding(bottom = 16.dp)
+                        modifier = Modifier.padding(bottom = Spacing.lg)
                     )
                 }
             }
@@ -246,8 +248,8 @@ fun HotspotScreen(
                         )
                     },
                     modifier = Modifier
-                        .padding(horizontal = 24.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .padding(horizontal = Spacing.xl)
+                        .clip(RoundedCornerShape(Radii.sm))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                 ) {
                     tabs.forEachIndexed { index, text ->
@@ -266,12 +268,12 @@ fun HotspotScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(Spacing.lg))
 
                 profileFilter?.let { filter ->
                     Row(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = Spacing.xl),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -600,7 +602,7 @@ fun ActiveConnectionsTab(
     operatingIds: Set<String> = emptySet(),
     onKick: (String, String) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.xl)) {
         // Search filter
         OutlinedTextField(
             value = searchQuery,
@@ -610,7 +612,7 @@ fun ActiveConnectionsTab(
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .padding(bottom = Spacing.md),
             shape = RoundedCornerShape(12.dp)
         )
 
@@ -619,7 +621,7 @@ fun ActiveConnectionsTab(
                 modifier = Modifier.fillMaxSize().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Icon(Icons.Filled.SignalWifiOff, null, tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f), modifier = Modifier.size(60.dp))
                     Text("لا يوجد مستخدمون متصلون بالشبكة حالياً", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f), fontSize = 16.sp)
                 }
@@ -648,20 +650,20 @@ fun ActiveUserItemCard(
     val uploadedMb = active.bytesIn / 1024 / 1024
 
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder(),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Box(modifier = Modifier.size(10.dp).background(Brand.success, CircleShape))
                     Text(
@@ -686,7 +688,7 @@ fun ActiveUserItemCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(Spacing.sm))
 
                 // Stats: Uptime, RX, TX
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -713,11 +715,11 @@ fun ActiveUserItemCard(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer
                 ),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(Radii.sm),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Icon(Icons.Filled.PowerSettingsNew, null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(Spacing.xs))
                 Text(if (isOperating) "جارٍ الفصل" else "فصل", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             }
         }
@@ -734,7 +736,7 @@ fun HotspotUsersTab(
     operatingIds: Set<String> = emptySet(),
     onDelete: (String, String) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.xl)) {
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
@@ -743,7 +745,7 @@ fun HotspotUsersTab(
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .padding(bottom = Spacing.md),
             shape = RoundedCornerShape(12.dp)
         )
 
@@ -752,7 +754,7 @@ fun HotspotUsersTab(
                 modifier = Modifier.fillMaxSize().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Icon(Icons.Filled.PeopleOutline, null, tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f), modifier = Modifier.size(60.dp))
                     Text("لا توجد حسابات مطابقة للبحث", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f), fontSize = 16.sp)
                 }
@@ -778,7 +780,7 @@ fun HotspotUserItemCard(
     onDelete: (String, String) -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         colors = CardDefaults.cardColors(
             containerColor = if (user.disabled) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surface
         ),
@@ -786,14 +788,14 @@ fun HotspotUserItemCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Box(
                         modifier = Modifier
@@ -823,7 +825,7 @@ fun HotspotUserItemCard(
                     }
                 }
                 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(Spacing.sm))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column {
@@ -873,7 +875,7 @@ fun HotspotProfilesTab(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -908,14 +910,14 @@ fun HotspotProfilesTab(
         items(profilesList, key = { it.name }) { profile ->
             val linked = linkedCounts[profile.name] ?: 0
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radii.md),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder(),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -929,7 +931,7 @@ fun HotspotProfilesTab(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(Spacing.xs))
                             Text(
                                 text = "تحديد سرعة العميل: " + if (profile.rateLimit == "unlimited") "سرعة مفتوحة بلا قيود" else profile.rateLimit,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -946,7 +948,7 @@ fun HotspotProfilesTab(
                                 },
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("أجهزة متزامنة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                                 Text("${profile.sharedUsers} عميل", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
@@ -957,7 +959,7 @@ fun HotspotProfilesTab(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         OutlinedButton(onClick = { onEdit(profile) }) {
                             Text("تعديل")
                         }

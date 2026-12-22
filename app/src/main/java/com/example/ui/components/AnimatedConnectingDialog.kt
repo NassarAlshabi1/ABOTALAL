@@ -1,4 +1,5 @@
 package com.example.ui.components
+import com.example.ui.theme.Spacing
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -73,15 +74,15 @@ fun AnimatedConnectingDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(Spacing.xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(Spacing.lg)
             ) {
                 // Animated Radar Wave / Router Circle
                 Box(
                     modifier = Modifier
                         .size(110.dp)
-                        .padding(8.dp),
+                        .padding(Spacing.sm),
                     contentAlignment = Alignment.Center
                 ) {
                     // Outer Pulsing Glow
@@ -132,7 +133,7 @@ fun AnimatedConnectingDialog(
                 // Title and Status
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Text(
                         text = "جاري الاتصال بالراوتر...",
@@ -160,7 +161,7 @@ fun AnimatedConnectingDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {

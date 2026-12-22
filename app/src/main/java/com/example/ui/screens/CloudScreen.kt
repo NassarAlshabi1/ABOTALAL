@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.core.net.toUri
 
@@ -85,7 +87,7 @@ fun CloudScreen(
                             tint = Color.White,
                             modifier = Modifier.size(24.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                         Text(
                             text = "إدارة كلاود مايكروتيك (Cloud DDNS)",
                             fontFamily = CairoFontFamily,
@@ -139,7 +141,7 @@ fun CloudScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (isRefreshing || cloudLoadError != null) item {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     if (isRefreshing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(if (isRefreshing) "جارٍ تحميل بيانات الكلاود…" else "تعذر تحديث الكلاود: $cloudLoadError", color = if (cloudLoadError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = CairoFontFamily)
@@ -151,7 +153,7 @@ fun CloudScreen(
                 // Hero Banner
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(Radii.lg),
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent)
                 ) {
                     Box(
@@ -162,7 +164,7 @@ fun CloudScreen(
                                     listOf(Brand.primaryDark, Brand.primary, Brand.accent)
                                 )
                             )
-                            .padding(16.dp)
+                            .padding(Spacing.lg)
                     ) {
                         Column {
                             Row(
@@ -196,7 +198,7 @@ fun CloudScreen(
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
                                     )
                                 }
                             }
@@ -210,17 +212,17 @@ fun CloudScreen(
                                 fontFamily = CairoFontFamily
                             )
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(Spacing.xs))
 
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 color = Color.Black.copy(alpha = 0.25f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .padding(horizontal = Spacing.md, vertical = Spacing.sm),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -232,7 +234,7 @@ fun CloudScreen(
                                         modifier = Modifier.weight(1f)
                                     )
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                         IconButton(
                                             onClick = {
                                                 if (cloudInfo.dnsName.isBlank()) {
@@ -297,18 +299,18 @@ fun CloudScreen(
                 ) {
                     Card(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(Radii.md),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(Spacing.md)) {
                             Text(
                                 text = "الآي بي العام (Public IP)",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontFamily = CairoFontFamily
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(Spacing.xs))
                             Text(
                                 text = cloudInfo.publicAddress.ifEmpty { "---" },
                                 fontSize = 14.sp,
@@ -320,18 +322,18 @@ fun CloudScreen(
 
                     Card(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(Radii.md),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(Spacing.md)) {
                             Text(
                                 text = "مزامنة وقت الراوتر",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontFamily = CairoFontFamily
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(Spacing.xs))
                             Text(
                                 text = if (cloudInfo.updateTime) "مفعلة تلقائياً ✅" else "معطلة ❌",
                                 fontSize = 13.sp,
@@ -364,7 +366,7 @@ fun CloudScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             Button(
                                 onClick = {
@@ -381,7 +383,7 @@ fun CloudScreen(
                                     )
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
                                 enabled = !isUpdatingDdns
                             ) {
@@ -389,7 +391,7 @@ fun CloudScreen(
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                                 } else {
                                     Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Spacer(modifier = Modifier.width(Spacing.xs))
                                     Text("تحديث فوري DDNS", fontFamily = CairoFontFamily, fontSize = 12.sp)
                                 }
                             }
@@ -403,10 +405,10 @@ fun CloudScreen(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = RoundedCornerShape(Radii.sm)
                             ) {
                                 Icon(Icons.Filled.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(Spacing.xs))
                                 Text("فتح WebFig", fontFamily = CairoFontFamily, fontSize = 12.sp)
                             }
                         }
@@ -417,7 +419,7 @@ fun CloudScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(Radii.sm))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -446,7 +448,7 @@ fun CloudScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(Radii.sm))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -509,7 +511,7 @@ fun CloudScreen(
                             fontFamily = CairoFontFamily
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(Spacing.sm))
 
                         if (cloudLoadError != null) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -521,7 +523,7 @@ fun CloudScreen(
                         } else if (cloudBackups.isEmpty()) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             ) {
                                 Text(
@@ -529,7 +531,7 @@ fun CloudScreen(
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontFamily = CairoFontFamily,
-                                    modifier = Modifier.padding(12.dp)
+                                    modifier = Modifier.padding(Spacing.md)
                                 )
                             }
                         } else {
@@ -567,7 +569,7 @@ fun CloudScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
@@ -583,7 +585,7 @@ fun CloudScreen(
                                         AppFeedback.info("لا يوجد عنوان لاختباره")
                                     }
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 colors = ButtonDefaults.buttonColors(containerColor = Brand.accent),
                                 enabled = !isPinging
                             ) {
@@ -591,16 +593,16 @@ fun CloudScreen(
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                                 } else {
                                     Icon(Icons.Filled.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Spacer(modifier = Modifier.width(Spacing.xs))
                                     Text("فحص اتصال الكلاود", fontFamily = CairoFontFamily, fontSize = 12.sp)
                                 }
                             }
                         }
 
                         if (pingResult != null) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(Spacing.sm))
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 color = Color.Black.copy(alpha = 0.85f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -618,7 +620,7 @@ fun CloudScreen(
             }
 
             item {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(Spacing.lg))
             }
         }
         } // RefreshableListContainer
@@ -710,7 +712,7 @@ fun CloudScreen(
                         singleLine = true,
                         enabled = !isUploading,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
 
                     SecretTextField(value = backupPassword, onValueChange = { backupPassword = it }, label = "كلمة مرور تشفير النسخة (إلزامية)", enabled = !isUploading, modifier = Modifier.fillMaxWidth())
@@ -808,14 +810,14 @@ fun CloudBackupItem(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(Radii.sm),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {

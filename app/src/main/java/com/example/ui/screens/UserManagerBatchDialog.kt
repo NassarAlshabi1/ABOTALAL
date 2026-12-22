@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.core.content.edit
 
@@ -1319,7 +1321,7 @@ fun UserManagerBatchFullDialog(
         var expanded by remember { mutableStateOf(false) }
         var query by remember { mutableStateOf("") }
         val filtered = CardCreationOptions.filterByQuery(options, query)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(
                 text = label,
                 fontFamily = CairoFontFamily,
@@ -1339,16 +1341,16 @@ fun UserManagerBatchFullDialog(
                     Icon(Icons.Filled.Search, contentDescription = null)
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(Radii.sm)
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         color = Color.White,
                         border = BorderStroke(1.dp, colors.borderStrong),
                         modifier = Modifier
@@ -1359,7 +1361,7 @@ fun UserManagerBatchFullDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = Spacing.md),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1487,7 +1489,7 @@ fun UserManagerBatchFullDialog(
                         fontFamily = CairoFontFamily,
                         fontSize = 13.sp
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(Spacing.md))
                     RadioButton(
                         selected = batchRegistration ==
                             CardCreationOptions.BatchRegistration.EXISTING,
@@ -1560,7 +1562,7 @@ fun UserManagerBatchFullDialog(
                         )
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(Radii.sm)
                 )
                 Text(
                     "بعد الإنشاء أو الاستيراد يمكنك تصدير PDF من إشعار النجاح " +
@@ -1608,14 +1610,14 @@ fun UserManagerBatchFullDialog(
                                     // Right: Back Button & Badge
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                     ) {
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             color = colors.border,
                                             modifier = Modifier
                                                 .size(48.dp)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(Radii.sm))
                                                 .clickable(enabled = !controlsLocked) { onDismiss() }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
@@ -1648,7 +1650,7 @@ fun UserManagerBatchFullDialog(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = colors.accent,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
                                         )
                                     }
                                 }
@@ -1658,7 +1660,7 @@ fun UserManagerBatchFullDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(colors.cardBg)
-                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                        .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
                                     horizontalArrangement = Arrangement.SpaceEvenly
                                 ) {
                                     // Tab 1: إنشاء دفعة
@@ -1668,7 +1670,7 @@ fun UserManagerBatchFullDialog(
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
                                             .clickable(enabled = !controlsLocked) { selectedTopTab = 0 }
-                                            .padding(vertical = 8.dp)
+                                            .padding(vertical = Spacing.sm)
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1707,7 +1709,7 @@ fun UserManagerBatchFullDialog(
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
                                             .clickable(enabled = !controlsLocked) { selectedTopTab = 1 }
-                                            .padding(vertical = 8.dp)
+                                            .padding(vertical = Spacing.sm)
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1770,13 +1772,13 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(12.dp),
+                                                .padding(Spacing.md),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Icon(
@@ -1837,13 +1839,13 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(12.dp),
+                                                .padding(Spacing.md),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Icon(
@@ -1904,7 +1906,7 @@ fun UserManagerBatchFullDialog(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
                                     ) {
                                         // Card Header: خيارات الباقة
                                         Row(
@@ -1955,7 +1957,7 @@ fun UserManagerBatchFullDialog(
                                                 )
                                             },
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = RoundedCornerShape(Radii.sm)
                                         )
 
                                         Text(
@@ -2021,7 +2023,7 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                         ) {
                                             // EQ Icon Box
                                             Surface(
@@ -2042,7 +2044,7 @@ fun UserManagerBatchFullDialog(
                                             // Dropdown Button
                                             Box(modifier = Modifier.weight(1f)) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(10.dp),
+                                                    shape = RoundedCornerShape(Radii.sm),
                                                     color = Color.White,
                                                     border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
@@ -2053,7 +2055,7 @@ fun UserManagerBatchFullDialog(
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .padding(horizontal = 12.dp),
+                                                            .padding(horizontal = Spacing.md),
                                                         horizontalArrangement = Arrangement.SpaceBetween,
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
@@ -2141,7 +2143,7 @@ fun UserManagerBatchFullDialog(
                                         )
 
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             color = colors.surfaceSubtle,
                                             border = BorderStroke(1.dp, colors.border),
                                             modifier = Modifier
@@ -2152,7 +2154,7 @@ fun UserManagerBatchFullDialog(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .padding(horizontal = 12.dp),
+                                                    .padding(horizontal = Spacing.md),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
@@ -2193,7 +2195,7 @@ fun UserManagerBatchFullDialog(
                                                 )
                                             },
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = RoundedCornerShape(Radii.sm)
                                         )
                                         Text(
                                             text = "نقطة البيع",
@@ -2206,7 +2208,7 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                         ) {
                                             // Store Icon Box
                                             Surface(
@@ -2227,7 +2229,7 @@ fun UserManagerBatchFullDialog(
                                             // Dropdown Button
                                             Box(modifier = Modifier.weight(1f)) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(10.dp),
+                                                    shape = RoundedCornerShape(Radii.sm),
                                                     color = Color.White,
                                                     border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
@@ -2238,7 +2240,7 @@ fun UserManagerBatchFullDialog(
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .padding(horizontal = 12.dp),
+                                                            .padding(horizontal = Spacing.md),
                                                         horizontalArrangement = Arrangement.SpaceBetween,
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
@@ -2300,7 +2302,7 @@ fun UserManagerBatchFullDialog(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable(enabled = !controlsLocked) { showPosOnCard = !showPosOnCard }
-                                                .padding(vertical = 4.dp),
+                                                .padding(vertical = Spacing.xs),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.End
                                         ) {
@@ -2311,7 +2313,7 @@ fun UserManagerBatchFullDialog(
                                                 fontWeight = FontWeight.Medium,
                                                 color = colors.textSecondary
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(Spacing.sm))
                                             Checkbox(
                                                 checked = showPosOnCard,
                                                 enabled = !controlsLocked,
@@ -2336,7 +2338,7 @@ fun UserManagerBatchFullDialog(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
                                     ) {
                                         // صنف الكرت (Card Password Type)
                                         Text(
@@ -2350,7 +2352,7 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                         ) {
                                             // Password Key Icon Box
                                             Surface(
@@ -2371,7 +2373,7 @@ fun UserManagerBatchFullDialog(
                                             // Dropdown Button
                                             Box(modifier = Modifier.weight(1f)) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(10.dp),
+                                                    shape = RoundedCornerShape(Radii.sm),
                                                     color = Color.White,
                                                     border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
@@ -2382,7 +2384,7 @@ fun UserManagerBatchFullDialog(
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .padding(horizontal = 12.dp),
+                                                            .padding(horizontal = Spacing.md),
                                                         horizontalArrangement = Arrangement.SpaceBetween,
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
@@ -2433,7 +2435,7 @@ fun UserManagerBatchFullDialog(
                                                         color = colors.textSecondary,
                                                         fontWeight = FontWeight.Medium
                                                     )
-                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Spacer(modifier = Modifier.height(Spacing.xs))
                                                     OutlinedTextField(
                                                         value = customPasswordLengthInput,
                                                         onValueChange = {
@@ -2448,7 +2450,7 @@ fun UserManagerBatchFullDialog(
                                                             keyboardType = KeyboardType.Number
                                                         ),
                                                         modifier = Modifier.fillMaxWidth(),
-                                                        shape = RoundedCornerShape(10.dp)
+                                                        shape = RoundedCornerShape(Radii.sm)
                                                     )
                                                 }
                                                 Column(modifier = Modifier.weight(0.6f)) {
@@ -2474,7 +2476,7 @@ fun UserManagerBatchFullDialog(
                                         // explicitly weak, always confirmed.
                                         if (selectedCardType == fixedPasswordCardType) {
                                             Column(
-                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                                             ) {
                                                 SecretTextField(value = fixedPasswordInput, onValueChange = { fixedPasswordInput = it }, label = "كلمة السر الثابتة لكل الكروت", enabled = !controlsLocked, modifier = Modifier.fillMaxWidth())
                                                 Text(
@@ -2539,7 +2541,7 @@ fun UserManagerBatchFullDialog(
                                                         keyboardType = KeyboardType.Number
                                                     ),
                                                     modifier = Modifier.weight(1f),
-                                                    shape = RoundedCornerShape(10.dp)
+                                                    shape = RoundedCornerShape(Radii.sm)
                                                 )
                                                 OutlinedTextField(
                                                     value = sequenceEndInput,
@@ -2553,7 +2555,7 @@ fun UserManagerBatchFullDialog(
                                                         keyboardType = KeyboardType.Number
                                                     ),
                                                     modifier = Modifier.weight(1f),
-                                                    shape = RoundedCornerShape(10.dp)
+                                                    shape = RoundedCornerShape(Radii.sm)
                                                 )
                                             }
                                             Text(
@@ -2581,10 +2583,10 @@ fun UserManagerBatchFullDialog(
                                                     color = colors.textSecondary,
                                                     fontWeight = FontWeight.Medium
                                                 )
-                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Spacer(modifier = Modifier.height(Spacing.xs))
                                                 Box(modifier = Modifier.fillMaxWidth()) {
                                                     Surface(
-                                                        shape = RoundedCornerShape(10.dp),
+                                                        shape = RoundedCornerShape(Radii.sm),
                                                         color = Color.White,
                                                         border = BorderStroke(1.dp, colors.borderStrong),
                                                         modifier = Modifier
@@ -2595,7 +2597,7 @@ fun UserManagerBatchFullDialog(
                                                         Row(
                                                             modifier = Modifier
                                                                 .fillMaxSize()
-                                                                .padding(horizontal = 12.dp),
+                                                                .padding(horizontal = Spacing.md),
                                                             horizontalArrangement = Arrangement.SpaceBetween,
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
@@ -2640,7 +2642,7 @@ fun UserManagerBatchFullDialog(
                                                     color = colors.textSecondary,
                                                     fontWeight = FontWeight.Medium
                                                 )
-                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Spacer(modifier = Modifier.height(Spacing.xs))
                                                 OutlinedTextField(
                                                     value = nameLengthInput,
                                                     onValueChange = {
@@ -2654,7 +2656,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(52.dp),
-                                                    shape = RoundedCornerShape(10.dp),
+                                                    shape = RoundedCornerShape(Radii.sm),
                                                     textStyle = LocalTextStyle.current.copy(
                                                         fontFamily = CairoFontFamily,
                                                         fontWeight = FontWeight.Bold,
@@ -2680,7 +2682,7 @@ fun UserManagerBatchFullDialog(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             placeholder = { Text("1 صفحة A4 ($cardsPerPage كرت)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                                             supportingText = {
                                                 Text(
@@ -2714,7 +2716,7 @@ fun UserManagerBatchFullDialog(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             placeholder = { Text("مثلاً 51 أو 650", fontFamily = CairoFontFamily, fontSize = 12.sp) }
                                         )
 
@@ -2735,7 +2737,7 @@ fun UserManagerBatchFullDialog(
                                             enabled = !controlsLocked,
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             placeholder = { Text("نهاية اختيارية (مثلاً 99)", fontFamily = CairoFontFamily, fontSize = 12.sp) }
                                         )
 
@@ -2756,7 +2758,7 @@ fun UserManagerBatchFullDialog(
                                             enabled = !controlsLocked,
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             placeholder = { Text("بادئة اختيارية (مثلاً TK أو 77)", fontFamily = CairoFontFamily, fontSize = 12.sp) }
                                         )
 
@@ -2776,7 +2778,7 @@ fun UserManagerBatchFullDialog(
                                                 fontWeight = FontWeight.Medium,
                                                 color = colors.textSecondary
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(Spacing.sm))
                                             Checkbox(
                                                 checked = excludeCharEnabled,
                                                 enabled = !controlsLocked,
@@ -2801,7 +2803,7 @@ fun UserManagerBatchFullDialog(
                                             },
                                             enabled = !controlsLocked,
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             border = BorderStroke(
                                                 1.dp,
                                                 if (similarActive) colors.success else colors.accent
@@ -2832,7 +2834,7 @@ fun UserManagerBatchFullDialog(
                                                 singleLine = true,
                                                 placeholder = { Text("أحرف مستبعدة (مثال: 0O1Il)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                                                 modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(10.dp)
+                                                shape = RoundedCornerShape(Radii.sm)
                                             )
                                         }
                                     }
@@ -2860,8 +2862,8 @@ fun UserManagerBatchFullDialog(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        modifier = Modifier.padding(Spacing.md),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                                     ) {
                                         Text(
                                             text = if (assessment == null) {
@@ -2998,11 +3000,11 @@ fun UserManagerBatchFullDialog(
                                 ) {
                                     if (isGenerating) {
                                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(Spacing.sm))
                                         Text("جاري توليد الكروت في الراوتر...", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = Color.White)
                                     } else {
                                         Icon(imageVector = Icons.Filled.AddCard, contentDescription = null, tint = Color.White)
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(Spacing.sm))
                                         Text("اضافة +", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
                                     }
                                 }
@@ -3056,7 +3058,7 @@ fun UserManagerBatchFullDialog(
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.WarningAmber,
@@ -3077,7 +3079,7 @@ fun UserManagerBatchFullDialog(
                                                 onClick = { showLinkTemplateDialog = true },
                                                 enabled = !controlsLocked,
                                                 modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(10.dp),
+                                                shape = RoundedCornerShape(Radii.sm),
                                                 border = BorderStroke(1.dp, colors.accent)
                                             ) {
                                                 Text("ربط الباقة الآن", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = colors.accent)
@@ -3085,7 +3087,7 @@ fun UserManagerBatchFullDialog(
                                         } else {
                                             // Linked Template Active Status
                                             Surface(
-                                                shape = RoundedCornerShape(10.dp),
+                                                shape = RoundedCornerShape(Radii.sm),
                                                 color = colors.cardBgAlt,
                                                 border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
                                                 modifier = Modifier.fillMaxWidth()
@@ -3099,7 +3101,7 @@ fun UserManagerBatchFullDialog(
                                                 ) {
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                                     ) {
                                                         Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = colors.success, modifier = Modifier.size(20.dp))
                                                         Column {
@@ -3154,10 +3156,10 @@ fun UserManagerBatchFullDialog(
                                                     contentScale = ContentScale.FillWidth,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clip(RoundedCornerShape(Radii.sm))
                                                         .border(
                                                             1.dp, colors.border,
-                                                            RoundedCornerShape(10.dp)
+                                                            RoundedCornerShape(Radii.sm)
                                                         )
                                                 )
                                             }
@@ -3223,7 +3225,7 @@ fun UserManagerBatchFullDialog(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                                    .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
@@ -3276,7 +3278,7 @@ fun UserManagerBatchFullDialog(
                                                                 }
                                                         }
                                                 ) {
-                                                    Column(modifier = Modifier.padding(8.dp)) {
+                                                    Column(modifier = Modifier.padding(Spacing.sm)) {
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth(),
                                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -3317,7 +3319,7 @@ fun UserManagerBatchFullDialog(
                                                                     )
                                                             Column(
                                                                 verticalArrangement =
-                                                                    Arrangement.spacedBy(4.dp)
+                                                                    Arrangement.spacedBy(Spacing.xs)
                                                             ) {
                                                                 Text(
                                                                     text = "دفعة مختارة: " +
@@ -3449,7 +3451,7 @@ fun UserManagerBatchFullDialog(
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
                                                                 Icon(Icons.Filled.Print, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
-                                                                Spacer(modifier = Modifier.width(4.dp))
+                                                                Spacer(modifier = Modifier.width(Spacing.xs))
                                                                 Text("معاينة وطباعة", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                                             }
 
@@ -3506,7 +3508,7 @@ fun UserManagerBatchFullDialog(
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
                                                                 Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = colors.error, modifier = Modifier.size(16.dp))
-                                                                Spacer(modifier = Modifier.width(4.dp))
+                                                                Spacer(modifier = Modifier.width(Spacing.xs))
                                                                 Text("تصدير PDF", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.error)
                                                             }
 
@@ -3532,7 +3534,7 @@ fun UserManagerBatchFullDialog(
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
                                                                 Icon(Icons.Filled.TableChart, contentDescription = null, tint = colors.success, modifier = Modifier.size(16.dp))
-                                                                Spacer(modifier = Modifier.width(4.dp))
+                                                                Spacer(modifier = Modifier.width(Spacing.xs))
                                                                 Text("تصدير Excel", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.success)
                                                             }
 
@@ -3558,7 +3560,7 @@ fun UserManagerBatchFullDialog(
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                                             ) {
                                                                 Icon(Icons.Filled.FileDownload, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
-                                                                Spacer(modifier = Modifier.width(4.dp))
+                                                                Spacer(modifier = Modifier.width(Spacing.xs))
                                                                 Text("تصدير CSV", fontFamily = CairoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.accent)
                                                             }
 
@@ -3635,7 +3637,7 @@ fun UserManagerBatchFullDialog(
                                     ) {
                                         Column(
                                             modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                                         ) {
                                             Text(
                                                 text = "دفعات قديمة بلا هوية راوتر مؤكدة (${legacyBatchRecords.size})",
@@ -3690,7 +3692,7 @@ fun UserManagerBatchFullDialog(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = Spacing.lg),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             item {
@@ -3772,7 +3774,7 @@ fun UserManagerBatchFullDialog(
                                                 .clickable(enabled = !controlsLocked) {
                                                     showPosOnCard = !showPosOnCard
                                                 }
-                                                .padding(vertical = 4.dp),
+                                                .padding(vertical = Spacing.xs),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.End
                                         ) {
@@ -3782,7 +3784,7 @@ fun UserManagerBatchFullDialog(
                                                 fontSize = 13.sp,
                                                 color = colors.textSecondary
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(Spacing.sm))
                                             Checkbox(
                                                 checked = showPosOnCard,
                                                 enabled = !controlsLocked,
@@ -3808,8 +3810,8 @@ fun UserManagerBatchFullDialog(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                            .padding(Spacing.lg),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
                                     ) {
                                         Text(
                                             text = "استيراد كروت من ملف أو نص",
@@ -3849,7 +3851,7 @@ fun UserManagerBatchFullDialog(
                                             },
                                             enabled = !controlsLocked,
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             border = BorderStroke(1.dp, colors.success)
                                         ) {
                                             Icon(
@@ -3857,7 +3859,7 @@ fun UserManagerBatchFullDialog(
                                                 contentDescription = null,
                                                 tint = colors.success
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(Spacing.sm))
                                             Text(
                                                 "اختيار ملف Excel أو CSV للاستيراد",
                                                 fontFamily = CairoFontFamily,
@@ -3894,11 +3896,11 @@ fun UserManagerBatchFullDialog(
                                             modifier = Modifier.fillMaxWidth(),
                                             enabled = !controlsLocked,
                                             colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = RoundedCornerShape(Radii.sm)
                                         ) {
                                             if (isImporting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
                                             else Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(Spacing.sm))
                                             Text(if (isImporting) "جارٍ استيراد الكروت..." else "استيراد وإضافة للراوتر الآن", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                                         }
                                         if (isImporting) {
@@ -3927,7 +3929,7 @@ fun UserManagerBatchFullDialog(
         AlertDialog(
             onDismissRequest = { showLinkTemplateDialog = false },
             title = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Icon(Icons.Filled.Palette, contentDescription = null, tint = colors.primary)
                     Text("ربط الباقة بقالب الطباعة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
@@ -3948,7 +3950,7 @@ fun UserManagerBatchFullDialog(
                             Icon(Icons.Filled.Search, contentDescription = null)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
                     Text(
                         text = "اختر القالب الذي ترغب بربطه مع الباقة \"$selectedProfileName\":",
@@ -3979,7 +3981,7 @@ fun UserManagerBatchFullDialog(
                                         showLinkTemplateDialog = false
                                         AppFeedback.success("تم ربط الباقة $selectedProfileName بقالب التصميم $tmpl")
                                     },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 border = BorderStroke(
                                     width = if (isSelected) 2.dp else 1.dp,
                                     color = if (isSelected) colors.primary else colors.border
@@ -3989,7 +3991,7 @@ fun UserManagerBatchFullDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(12.dp),
+                                        .padding(Spacing.md),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -4030,7 +4032,7 @@ fun UserManagerBatchFullDialog(
                     label = { Text("اسم نقطة البيع أو المتجر", fontFamily = CairoFontFamily) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(Radii.sm)
                 )
             },
             confirmButton = {
@@ -4079,7 +4081,7 @@ fun UserManagerBatchFullDialog(
                         label = { Text("اسم الباقة (مثلاً: باقة 2000 د.ع)", fontFamily = CairoFontFamily) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
                     OutlinedTextField(
                         value = newProfilePriceInput,
@@ -4097,7 +4099,7 @@ fun UserManagerBatchFullDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
                 }
             },
@@ -4353,7 +4355,7 @@ fun UserManagerBatchFullDialog(
                         singleLine = true,
                         label = { Text("اسم الراوتر", fontFamily = CairoFontFamily) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
                     OutlinedTextField(
                         value = newRouterHostInput,
@@ -4362,7 +4364,7 @@ fun UserManagerBatchFullDialog(
                         singleLine = true,
                         label = { Text("العنوان (IP أو نطاق)", fontFamily = CairoFontFamily) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
                     OutlinedTextField(
                         value = newRouterPortInput,
@@ -4375,7 +4377,7 @@ fun UserManagerBatchFullDialog(
                         label = { Text("المنفذ", fontFamily = CairoFontFamily) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
                     OutlinedTextField(
                         value = newRouterUserInput,
@@ -4384,7 +4386,7 @@ fun UserManagerBatchFullDialog(
                         singleLine = true,
                         label = { Text("اسم مستخدم الراوتر", fontFamily = CairoFontFamily) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radii.sm)
                     )
                     SecretTextField(value = newRouterPasswordInput, onValueChange = { newRouterPasswordInput = it }, label = "كلمة مرور الراوتر", enabled = !controlsLocked, modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4394,7 +4396,7 @@ fun UserManagerBatchFullDialog(
                             enabled = !controlsLocked
                         )
                         Text("اتصال آمن SSL", fontFamily = CairoFontFamily, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                         Checkbox(
                             checked = newRouterRememberPassword,
                             onCheckedChange = { newRouterRememberPassword = it },

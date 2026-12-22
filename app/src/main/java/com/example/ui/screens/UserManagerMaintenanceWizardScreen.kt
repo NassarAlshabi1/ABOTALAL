@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -666,7 +667,7 @@ fun UserManagerMaintenanceWizardScreen(
         ) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radii.md),
                     color = colors.cardBg,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -676,7 +677,7 @@ fun UserManagerMaintenanceWizardScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 color = colors.primary,
                                 modifier = Modifier.size(36.dp),
                             ) {
@@ -773,7 +774,7 @@ fun UserManagerMaintenanceWizardScreen(
                     else -> colors.primary
                 }
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radii.md),
                     color = colors.cardBg,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -783,7 +784,7 @@ fun UserManagerMaintenanceWizardScreen(
                     ) {
                         Row(verticalAlignment = Alignment.Top) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 color = accent.copy(alpha = 0.15f),
                                 modifier = Modifier.size(32.dp),
                             ) {
@@ -935,7 +936,7 @@ fun UserManagerMaintenanceWizardScreen(
                     connected = connected,
                 )
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radii.md),
                     color = colors.cardBg,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1085,7 +1086,7 @@ fun UserManagerMaintenanceWizardScreen(
             if (showReport) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(Radii.md),
                         color = colors.cardBg,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1132,7 +1133,7 @@ fun UserManagerMaintenanceWizardScreen(
 @Composable
 private fun WizardBanner(text: String, container: Color, content: Color) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(Radii.sm),
         color = container,
         modifier = Modifier.fillMaxWidth(),
     ) {

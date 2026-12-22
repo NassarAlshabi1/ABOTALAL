@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -264,7 +266,7 @@ fun LogScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 Surface(
                                     shape = CircleShape,
@@ -346,7 +348,7 @@ fun LogScreen(
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 4.dp)
+                        .padding(horizontal = Spacing.xl, vertical = Spacing.xs)
                 ) {
                     listOf("سجل العمليات", "سجلات الراوتر").forEachIndexed { idx, label ->
                         SegmentedButton(
@@ -364,7 +366,7 @@ fun LogScreen(
                     onClick = { openDiagnosticPreview() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                        .padding(horizontal = Spacing.xl, vertical = Spacing.xs),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
@@ -372,7 +374,7 @@ fun LogScreen(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(Spacing.sm))
                     Text(
                         "مشاركة التشخيص",
                         fontFamily = CairoFontFamily,
@@ -395,7 +397,7 @@ fun LogScreen(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                        .padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.lg),
                     shape = RoundedCornerShape(12.dp)
                 )
 
@@ -404,7 +406,7 @@ fun LogScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp),
+                            .padding(horizontal = Spacing.xl),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -424,7 +426,7 @@ fun LogScreen(
                                 modifier = Modifier.size(16.dp),
                                 tint = if (routerLogsLoading) Color.Gray else Brand.primary
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(Spacing.xs))
                             Text(
                                 if (routerLogsLoading) "جاري التحميل..." else "تحديث",
                                 fontFamily = CairoFontFamily,
@@ -440,7 +442,7 @@ fun LogScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 4.dp)
+                                .padding(horizontal = Spacing.xl, vertical = Spacing.xs)
                         ) {
                             items(listOf("الكل") + routerTopics) { topic ->
                                 FilterChip(
@@ -457,8 +459,8 @@ fun LogScreen(
                             Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(24.dp)
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                    modifier = Modifier.padding(Spacing.xl)
                                 ) {
                                     Icon(
                                         Icons.Outlined.CloudOff,
@@ -490,7 +492,7 @@ fun LogScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .weight(1f)
-                                    .padding(horizontal = 24.dp),
+                                    .padding(horizontal = Spacing.xl),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(filteredRouterLogs) { entry ->
@@ -507,8 +509,8 @@ fun LogScreen(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(24.dp)
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            modifier = Modifier.padding(Spacing.xl)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.History,
@@ -529,7 +531,7 @@ fun LogScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .weight(1f)
-                            .padding(horizontal = 24.dp),
+                            .padding(horizontal = Spacing.xl),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(filteredLogs) { log ->
@@ -569,7 +571,7 @@ fun LogScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(Spacing.xs))
                                 Text(
                                     text = "راجع النص كاملاً قبل أي مشاركة. " +
                                         "أُخفيت الأسرار وقُنّعت العناوين تلقائياً، " +
@@ -579,7 +581,7 @@ fun LogScreen(
                                     color = MaterialTheme.colorScheme.onBackground
                                         .copy(alpha = 0.65f)
                                 )
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(Spacing.md))
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     border = CardDefaults.outlinedCardBorder(),
@@ -736,14 +738,14 @@ fun LogScreen(
 fun RouterLogItemCard(entry: RouterLogEntry) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder()
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
             Box(
                 modifier = Modifier
@@ -776,7 +778,7 @@ fun RouterLogItemCard(entry: RouterLogEntry) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(
                     text = entry.message,
                     style = MaterialTheme.typography.bodyMedium,
@@ -794,12 +796,12 @@ fun LogItemCard(log: ActivityLog) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder()
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -835,7 +837,7 @@ fun LogItemCard(log: ActivityLog) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(
                     text = log.details,
                     style = MaterialTheme.typography.bodyMedium,
@@ -847,7 +849,7 @@ fun LogItemCard(log: ActivityLog) {
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = Spacing.xs)
                     )
                 }
             }

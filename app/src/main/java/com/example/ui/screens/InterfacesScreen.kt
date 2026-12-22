@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import java.util.Locale
 import androidx.compose.animation.*
@@ -82,7 +84,7 @@ fun InterfacesScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 Surface(
                                     shape = CircleShape,
@@ -120,7 +122,7 @@ fun InterfacesScreen(
                             }
 
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 color = Color.White.copy(alpha = 0.18f)
                             ) {
                                 Text(
@@ -129,7 +131,7 @@ fun InterfacesScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFFFEF08A),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = Spacing.xs)
                                 )
                             }
                         }
@@ -159,7 +161,7 @@ fun InterfacesScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 24.dp),
+                        .padding(horizontal = Spacing.xl),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     // System control panel
@@ -194,7 +196,7 @@ fun InterfacesScreen(
                                     text = "إعادة التشغيل ستؤدي لقطع اتصال جميع العملاء وفصل الهوتسبوت لدقيقتين لإعادة جدولة موارد الخدمة.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
-                                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+                                    modifier = Modifier.padding(top = Spacing.sm, bottom = Spacing.lg)
                                 )
 
                                 Button(
@@ -202,11 +204,11 @@ fun InterfacesScreen(
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.error
                                     ),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(Radii.sm),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(Icons.Filled.PowerSettingsNew, null)
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(Spacing.sm))
                                     Text(
                                         text = "إعادة تشغيل جهاز المايكروتيك (Reboot)",
                                         fontWeight = FontWeight.Bold,
@@ -225,7 +227,7 @@ fun InterfacesScreen(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(top = 8.dp)
+                            modifier = Modifier.padding(top = Spacing.sm)
                         )
                     }
 
@@ -234,13 +236,13 @@ fun InterfacesScreen(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 12.dp)
+                                    .padding(vertical = Spacing.md)
                             ) {
                                 Text(
                                     text = "جاري الكشف عن واجهات الشبكة...",
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(24.dp),
+                                        .padding(Spacing.xl),
                                     textAlign = TextAlign.Center,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -309,7 +311,7 @@ fun InterfacesScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Color.Black.copy(alpha = 0.8f))
-                        .padding(24.dp),
+                        .padding(Spacing.xl),
                     contentAlignment = Alignment.Center
                 ) {
                     Card(
@@ -317,9 +319,9 @@ fun InterfacesScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(
-                            modifier = Modifier.padding(32.dp),
+                            modifier = Modifier.padding(Spacing.xxl),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                            verticalArrangement = Arrangement.spacedBy(Spacing.lg)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
@@ -339,7 +341,7 @@ fun InterfacesScreen(
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(Spacing.sm))
                             Button(
                                 onClick = {
                                     successMessage = null
@@ -373,12 +375,12 @@ fun InterfacesScreen(
 @Composable
 fun InterfaceItemCard(info: InterfaceStats) {
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.md),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder(),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(Spacing.lg)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -415,9 +417,9 @@ fun InterfaceItemCard(info: InterfaceStats) {
                     modifier = Modifier
                         .background(
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                            RoundedCornerShape(6.dp)
+                            RoundedCornerShape(Radii.xs)
                         )
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
                 )
             }
 
@@ -434,12 +436,12 @@ fun InterfaceItemCard(info: InterfaceStats) {
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
                     ),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(Radii.sm)
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp)
+                        modifier = Modifier.padding(Spacing.md)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Icon(
                                 imageVector = Icons.Filled.ArrowDownward,
                                 contentDescription = "تنزيل",
@@ -462,7 +464,7 @@ fun InterfaceItemCard(info: InterfaceStats) {
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.padding(top = Spacing.xs)
                         )
                     }
                 }
@@ -473,12 +475,12 @@ fun InterfaceItemCard(info: InterfaceStats) {
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
                     ),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(Radii.sm)
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp)
+                        modifier = Modifier.padding(Spacing.md)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Icon(
                                 imageVector = Icons.Filled.ArrowUpward,
                                 contentDescription = "رفع",
@@ -501,7 +503,7 @@ fun InterfaceItemCard(info: InterfaceStats) {
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge,
                             color = Brand.warning,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.padding(top = Spacing.xs)
                         )
                     }
                 }

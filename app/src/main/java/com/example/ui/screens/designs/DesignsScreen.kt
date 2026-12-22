@@ -1,4 +1,6 @@
 package com.example.ui.screens.designs
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
@@ -337,7 +339,7 @@ fun DesignsScreen(
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 Text(
                                     if (isLoading) "جارٍ تحميل التصاميم…"
@@ -349,13 +351,13 @@ fun DesignsScreen(
                                     Button(
                                         onClick = { viewModel.createNewDesign() },
                                         enabled = !isMutating,
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(Radii.sm),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = Color(0xFF0C5A60)
                                         )
                                     ) {
                                         Icon(Icons.Default.Add, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(Spacing.xs))
                                         Text("إنشاء تصميم جديد")
                                     }
                                 }
@@ -363,7 +365,7 @@ fun DesignsScreen(
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 designs.forEach { design ->
                                     val isSel = (selectedDesign?.id == design.id)
@@ -371,7 +373,7 @@ fun DesignsScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clickable { viewModel.selectDesign(design.id) },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(Radii.sm),
                                         colors = CardDefaults.cardColors(
                                             containerColor = if (isSel) Color(0xFF0C5A60) else MaterialTheme.colorScheme.surfaceVariant
                                         )
@@ -406,7 +408,7 @@ fun DesignsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("اسم القالب") },
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(Radii.sm)
                         )
                     }
                 }
@@ -416,7 +418,7 @@ fun DesignsScreen(
                     DesignCard(title = "ربط الباقة مع القالب") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             // User Manager Package Dropdown
                             PackageDropdown(
@@ -452,7 +454,7 @@ fun DesignsScreen(
                     DesignCard(title = "بيانات الصفحة (A4)") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             NumField(
                                 label = "الأعمدة",
@@ -495,7 +497,7 @@ fun DesignsScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 NumField(
                                     label = "عرض الكرت (مم)",
@@ -530,7 +532,7 @@ fun DesignsScreen(
                     DesignCard(title = "هوامش الصفحة والتباعد بين الكروت") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             NumField(
                                 label = "أفقي (مم)",
@@ -587,16 +589,16 @@ fun DesignsScreen(
                         )
                         
                         if (activeDesign?.bgOn == true) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(Spacing.sm))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 Button(
                                     onClick = { remoteBgError = null; showBuiltInBgDialog = true },
                                     enabled = !isBackgroundBusy && !remoteBgDownloading && pendingSave == null,
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(Radii.sm),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                                 ) {
                                     Text("خلفيات عن بُعد (Unsplash)")
@@ -613,7 +615,7 @@ fun DesignsScreen(
                                     },
                                     enabled = !isBackgroundBusy && !remoteBgDownloading && pendingSave == null,
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = RoundedCornerShape(Radii.sm)
                                 ) {
                                     Text(if (isBackgroundBusy) "جارٍ النسخ…" else "رفع صورة")
                                 }
@@ -621,11 +623,11 @@ fun DesignsScreen(
                             
                             // عرض الخلفية الحالية
                             if (activeDesign?.bgUrl != null) {
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(Spacing.sm))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     AsyncImage(
                                         model = ImageRequest.Builder(LocalContext.current)
@@ -669,7 +671,7 @@ fun DesignsScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 NumField(
                                     label = "حجم الإطار (مم)",
@@ -950,7 +952,7 @@ fun DesignsScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     NumField(
                                         label = "العرض (مم)",
@@ -976,7 +978,7 @@ fun DesignsScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     NumField(
                                         label = "الموضع س من اليسار (مم)",
@@ -1019,12 +1021,12 @@ fun DesignsScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     Button(
                                         onClick = { logoImagePicker.launch("image/*") },
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(Radii.sm),
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                                     ) {
                                         Text("اختيار صورة الشعار")
@@ -1036,7 +1038,7 @@ fun DesignsScreen(
                                                 viewModel.updateDraft(design.copy(logoUrl = null, logoOn = false))
                                             },
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(Radii.sm),
                                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                                         ) {
                                             Text("مسح")
@@ -1063,7 +1065,7 @@ fun DesignsScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     NumField(
                                         label = "العرض (مم)",
@@ -1089,7 +1091,7 @@ fun DesignsScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     NumField(
                                         label = "الموضع س من اليسار (مم)",
@@ -1121,12 +1123,12 @@ fun DesignsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(vertical = Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             Button(
                                 onClick = {
@@ -1136,11 +1138,11 @@ fun DesignsScreen(
                                 },
                                 enabled = !isMutating && pendingSave == null && !isBackgroundBusy && !remoteBgDownloading,
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
                             ) {
                                 Icon(Icons.Default.Save, contentDescription = "حفظ")
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(Spacing.xs))
                                 Text(if (pendingSave != null || isMutating) "جارٍ الحفظ…" else "حفظ التصميم")
                             }
                             
@@ -1150,11 +1152,11 @@ fun DesignsScreen(
                                 },
                                 enabled = !isMutating && pendingDelete == null && selectedDesign != null,
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(Radii.sm),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = "حذف")
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(Spacing.xs))
                                 Text("حذف")
                             }
                         }
@@ -1166,7 +1168,7 @@ fun DesignsScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(Radii.sm),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                         ) {
                             Icon(Icons.Default.PictureAsPdf, contentDescription = null)
@@ -1183,7 +1185,7 @@ fun DesignsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(8.dp)
+                    .padding(Spacing.sm)
                     .height(230.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
@@ -1194,7 +1196,7 @@ fun DesignsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(8.dp),
+                        .padding(Spacing.sm),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
@@ -1218,7 +1220,7 @@ fun DesignsScreen(
                         }
                     }
                     
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(Spacing.xs))
                     
                     activeDesign?.let { design ->
                         BoxWithConstraints(
@@ -1364,7 +1366,7 @@ fun DesignsScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Text(
                         text = "هل تريد حذف التصميم \"${selectedDesign?.name.orEmpty()}\" نهائياً؟ لا يمكن التراجع عن هذه العملية.",
                         fontSize = 13.sp,
@@ -1373,7 +1375,7 @@ fun DesignsScreen(
                     if (pendingDelete != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text("جارٍ حذف التصميم…", fontSize = 13.sp)

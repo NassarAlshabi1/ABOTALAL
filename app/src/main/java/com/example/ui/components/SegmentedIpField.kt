@@ -1,4 +1,5 @@
 package com.example.ui.components
+import com.example.ui.theme.Spacing
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -127,7 +128,7 @@ fun SegmentedIpField(
                         color = Brand.primary.copy(alpha = 0.4f),
                         shape = RoundedCornerShape(12.dp)
                     )
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = Spacing.sm, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
@@ -217,7 +218,7 @@ private fun OctetBox(
                 color = if (value.isNotEmpty()) Brand.primary else Color.Transparent,
                 shape = RoundedCornerShape(8.dp)
             )
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = Spacing.xs),
         contentAlignment = Alignment.Center
     ) {
         if (value.isEmpty()) {
@@ -272,6 +273,6 @@ private fun IpSeparatorDot() {
         color = Brand.primary,
         fontSize = 20.sp,
         fontWeight = FontWeight.Black,
-        modifier = Modifier.padding(horizontal = 4.dp)
+        modifier = Modifier.padding(horizontal = Spacing.xs)
     )
 }

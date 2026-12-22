@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,11 +78,11 @@ fun HotspotBatchesTab(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(
                     "دفعات Hotspot المحفوظة محلياً (مشفرة)",
                     fontFamily = CairoFontFamily,
@@ -95,7 +97,7 @@ fun HotspotBatchesTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (profileFilter != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text(
                             "مفلترة بالباقة: $profileFilter",
                             fontFamily = CairoFontFamily,
@@ -133,7 +135,7 @@ fun HotspotBatchesTab(
             val needsConfirm = batch.printedAtEpochMs > 0L || stale ||
                 drift?.hasDrift == true
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radii.md),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
@@ -141,7 +143,7 @@ fun HotspotBatchesTab(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(Spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
@@ -193,7 +195,7 @@ fun HotspotBatchesTab(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Button(
                             enabled = frozen.isSuccess,
                             onClick = {

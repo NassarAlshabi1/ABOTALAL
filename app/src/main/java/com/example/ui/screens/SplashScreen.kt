@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
@@ -88,7 +90,7 @@ fun SplashScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 24.dp),
+                            .padding(horizontal = 20.dp, vertical = Spacing.xl),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         // Top Bar inside Splash card: Version on left, Status on right
@@ -103,7 +105,7 @@ fun SplashScreen(
                                 color = Brand.primary.copy(alpha = 0.5f)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -123,7 +125,7 @@ fun SplashScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(Spacing.xl))
 
                         // App Logo (صورة الشعار المرفوعة رسمياً من المستخدم)
                         Surface(
@@ -238,7 +240,7 @@ fun SplashScreen(
 
                 // حقوق المطوّر ورقم التواصل
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(Radii.lg),
                     color = Color.Black.copy(alpha = 0.35f),
                     border = CardDefaults.outlinedCardBorder().copy(
                         brush = Brush.horizontalGradient(
@@ -250,9 +252,9 @@ fun SplashScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.compose.material.icons.automirrored.filled.LastPage
 
@@ -174,7 +176,7 @@ private fun CardStatPill(modifier: Modifier, label: String, value: Int, color: C
         border = BorderStroke(1.dp, color.copy(alpha = 0.20f))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(value.toString(), fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = color)
@@ -372,13 +374,13 @@ fun UserManagerCardsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = 14.dp, vertical = Spacing.sm),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -420,9 +422,9 @@ fun UserManagerCardsScreen(
                                 color = if (isConnected) colors.successContainer else colors.surfaceSubtle
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -460,7 +462,7 @@ fun UserManagerCardsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = Spacing.md, vertical = Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Journaled bulk operation progress + cooperative cancel:
@@ -474,7 +476,7 @@ fun UserManagerCardsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(Spacing.md),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
@@ -516,7 +518,7 @@ fun UserManagerCardsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = Spacing.sm),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -526,7 +528,7 @@ fun UserManagerCardsScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(Radii.xs),
                                 color = colors.infoContainer,
                                 modifier = Modifier.size(28.dp)
                             ) {
@@ -582,7 +584,7 @@ fun UserManagerCardsScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                                    .padding(horizontal = Spacing.md, vertical = 2.dp)
                                     .clickable {
                                         selectedScope = scopeOption
                                         currentPage = 1
@@ -592,7 +594,7 @@ fun UserManagerCardsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                                        .padding(horizontal = 10.dp, vertical = Spacing.md),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -614,13 +616,13 @@ fun UserManagerCardsScreen(
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(Spacing.xl))
                     }
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     CardStatPill(Modifier.weight(1f), "الإجمالي", rawUsers.size, colors.primary)
                     CardStatPill(Modifier.weight(1f), "النشطة", activeCount, colors.success)
@@ -646,16 +648,16 @@ fun UserManagerCardsScreen(
                 // -------------------------------------------------------------
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Action / Export Button on the left (Teal rounded square with down arrow)
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         color = colors.primary,
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(Radii.sm))
                             .clickable {
                                 // Same password-export warning as the menu path.
                                 showExportCredentialsConfirmDialog = true
@@ -713,7 +715,7 @@ fun UserManagerCardsScreen(
                             focusedContainerColor = colors.cardBg,
                             unfocusedContainerColor = colors.cardBg
                         ),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radii.sm),
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
@@ -724,7 +726,7 @@ fun UserManagerCardsScreen(
                     // Filter Type Selector on the right (الاسم / الباقة / الخ)
                     Box {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(Radii.sm),
                             border = BorderStroke(1.dp, colors.borderStrong),
                             color = Color.White,
                             modifier = Modifier
@@ -734,7 +736,7 @@ fun UserManagerCardsScreen(
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ArrowDropDown,
@@ -778,7 +780,7 @@ fun UserManagerCardsScreen(
                 // Profile filter + sort (explicit, beyond scope/search)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     var profileMenuExpanded by remember { mutableStateOf(false) }
@@ -881,7 +883,7 @@ fun UserManagerCardsScreen(
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.CheckCircleOutline,
@@ -929,7 +931,7 @@ fun UserManagerCardsScreen(
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Block,
@@ -968,7 +970,7 @@ fun UserManagerCardsScreen(
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.DeleteOutline,
@@ -1004,9 +1006,9 @@ fun UserManagerCardsScreen(
                                 .testTag("cards_toggle_view_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.sm),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Menu,
@@ -1147,7 +1149,7 @@ fun UserManagerCardsScreen(
                 // 4. Data Table Container (Header + List Rows)
                 // -------------------------------------------------------------
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(Radii.sm),
                     border = BorderStroke(1.dp, colors.borderStrong),
                     color = Color.White,
                     modifier = Modifier
@@ -1164,7 +1166,7 @@ fun UserManagerCardsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = Spacing.md, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1213,7 +1215,7 @@ fun UserManagerCardsScreen(
                                         tint = colors.textMuted,
                                         modifier = Modifier.size(40.dp)
                                     )
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Spacer(modifier = Modifier.height(Spacing.sm))
                                     Text(
                                         text = "لا توجد كروت مطابقة لمعايير البحث",
                                         fontFamily = CairoFontFamily,
@@ -1247,7 +1249,7 @@ fun UserManagerCardsScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                                .padding(horizontal = Spacing.md, vertical = 9.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -1316,7 +1318,7 @@ fun UserManagerCardsScreen(
                                                     horizontalArrangement = Arrangement.SpaceBetween,
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                                         Text(
                                                             text = "الرمز: " +
                                                                 ltrIsolate(user.password.ifBlank { "غير معروفة/فارغة" }),
@@ -1339,7 +1341,7 @@ fun UserManagerCardsScreen(
                                                         OutlinedButton(
                                                             onClick = { cardToRenew = user },
                                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                            shape = RoundedCornerShape(6.dp),
+                                                            shape = RoundedCornerShape(Radii.xs),
                                                             modifier = Modifier.height(26.dp)
                                                         ) {
                                                             Text("تجديد", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.primary)
@@ -1420,11 +1422,11 @@ fun UserManagerCardsScreen(
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -1565,7 +1567,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.lg),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -1861,7 +1863,7 @@ fun UserManagerCardsScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(
                         "الصفوف التي لا تحمل باقة في الملف تأخذ اختيارك هنا فقط؛ " +
                             "لن تُسند أول باقة صامتاً.",

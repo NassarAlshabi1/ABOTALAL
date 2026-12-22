@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.theme.Radii
+import com.example.ui.theme.Spacing
 
 import androidx.core.content.edit
 
@@ -616,7 +618,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     val scanScroll = rememberScrollState()
                     Column(
                         modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(scanScroll).padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
                     ) {
                         DoctorSectionCard(title = "اتصال الراوتر", icon = Icons.Filled.Router, card = card, textColor = textColor) {
                             Text(
@@ -645,7 +647,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         }
 
                         if (!settingsReady) {
-                            Surface(color = colors.warningContainer, shape = RoundedCornerShape(14.dp)) {
+                            Surface(color = colors.warningContainer, shape = RoundedCornerShape(Radii.md)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -714,9 +716,9 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         diagnosis?.let { result ->
                             DoctorSectionCard(title = "التشخيص والاقتراحات", icon = Icons.Filled.HealthAndSafety, card = card, textColor = textColor) {
                                 Text("توصيات مولدة من مزود AI وليست أوامر مؤكدة. لا يُطبق أي إصلاح تلقائيًا؛ تختار أنت ما تريد ثم تؤكد، مع نسخة احتياطية إلزامية. حاجز التوافق ليس مدققًا كاملًا، لذا راجع كل أمر.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = warningColor)
-                                Surface(color = colors.cardBgAlt, shape = RoundedCornerShape(10.dp)) {
+                                Surface(color = colors.cardBgAlt, shape = RoundedCornerShape(Radii.sm)) {
                                     SelectionContainer {
-                                        Text(result, modifier = Modifier.fillMaxWidth().padding(12.dp), fontFamily = CairoFontFamily, fontSize = 12.sp, color = textColor, textAlign = TextAlign.Start)
+                                        Text(result, modifier = Modifier.fillMaxWidth().padding(Spacing.md), fontFamily = CairoFontFamily, fontSize = 12.sp, color = textColor, textAlign = TextAlign.Start)
                                     }
                                 }
 
@@ -786,7 +788,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             if (history.isEmpty()) {
                                 Text("لا تشخيصات محفوظة بعد.", fontFamily = CairoFontFamily, fontSize = 12.sp, color = subdued)
                             } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                     OutlinedButton(onClick = {
                                         shareHistoryText(AiDoctorHistory.exportAllText(history) { historyDateText(it) })
                                     }) { Text("مشاركة الكل", fontFamily = CairoFontFamily, fontSize = 12.sp) }
@@ -800,7 +802,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 }
                                 history.forEach { entry ->
                                     Surface(color = colors.cardBgAlt, shape = RoundedCornerShape(12.dp)) {
-                                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                             Text(
                                                 "${historyDateText(entry)} — ${entry.providerLabel} / ${entry.modelName}",
                                                 fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold,
@@ -844,7 +846,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     val providerScroll = rememberScrollState()
                     Column(
                         modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(providerScroll).padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
                     ) {
                         Surface(
                             color = if (darkMode) Color(0xFF13343B) else Color(0xFFE6F4F2),
@@ -880,7 +882,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             Text("اختر مزود الذكاء الاصطناعي:", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
                             Row(
                                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 FilterChip(
                                     selected = provider == "kiyara",
@@ -963,7 +965,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                     else Text("جلب نماذج Gemini", fontFamily = CairoFontFamily)
                                 }
                                 geminiModelsStatus?.let { Text(it, fontFamily = CairoFontFamily, fontSize = 11.sp, color = if (geminiModels.isNotEmpty()) successColor else subdued) }
-                                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                     geminiModels.forEach { fetchedModel ->
                                         FilterChip(
                                             selected = geminiModel == fetchedModel.id,
@@ -977,7 +979,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 Text("نماذج Meta Muse المعلنة:", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     AiDoctorDefaults.metaModelPresets.forEach { preset ->
                                         FilterChip(
@@ -1001,7 +1003,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                     else Text("جلب نماذج Meta Muse", fontFamily = CairoFontFamily)
                                 }
                                 metaModelsStatus?.let { Text(it, fontFamily = CairoFontFamily, fontSize = 11.sp, color = if (metaModels.isNotEmpty()) successColor else subdued) }
-                                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                     metaModels.forEach { fetchedModel ->
                                         FilterChip(
                                             selected = metaModel == fetchedModel.id,
@@ -1015,7 +1017,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 Text("نماذج Kiyara السريعة:", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
                                     AiDoctorDefaults.modelPresets.forEach { preset ->
                                         FilterChip(
@@ -1032,7 +1034,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 Text("تحذير: HTTP غير مشفّر؛ قد يُكشف تقرير الراوتر وأي بيانات اعتماد على الشبكة. استخدم HTTPS أو نقطة نهاية محلية على شبكة موثوقة/VPN.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = warningColor)
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                 Button(onClick = { testApi() }, enabled = !isTestingApi, modifier = Modifier.weight(1f)) {
                                     if (isTestingApi) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                     else Text("اختبار API", fontFamily = CairoFontFamily)
@@ -1078,7 +1080,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             }
                         }
 
-                        Surface(color = colors.cardBgAlt, shape = RoundedCornerShape(14.dp)) {
+                        Surface(color = colors.cardBgAlt, shape = RoundedCornerShape(Radii.md)) {
                             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("الخصوصية والتوافق", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = textColor)
                                 Text("تُحفظ API Key والترويسات الحساسة مشفّرة عبر Android Keystore. يدعم التحليل واجهات chat-completions المتوافقة مع OpenAI؛ لا يعني إدخال URL وحده أن الموصل موجود أو متوافق.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
@@ -1233,7 +1235,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Text(
                         "سيتم أولًا إنشاء نسخة احتياطية على الراوتر، ثم تنفيذ الأوامر التالية بالترتيب على إصدار RouterOS المكتشف. راجعها بعناية، فقد يؤثر بعضها على الاتصال.",
@@ -1337,7 +1339,7 @@ private fun ProviderSummaryCard(
         modifier = Modifier.fillMaxWidth(),
         color = card
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Filled.Cloud, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -1429,7 +1431,7 @@ private fun DoctorSectionCard(
     val colors = netCraftColors()
     Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(16.dp)) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Icon(icon, contentDescription = null, tint = colors.accent)
                 Text(title, fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = textColor)
             }
