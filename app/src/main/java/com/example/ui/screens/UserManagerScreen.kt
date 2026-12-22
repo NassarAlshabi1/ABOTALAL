@@ -1307,6 +1307,7 @@ fun UserManagerScreen(
                         value = bindingMac,
                         onValueChange = { bindingMac = it; bindingError = null },
                         label = { Text("عنوان MAC الجهاز", fontFamily = CairoFontFamily) },
+                        singleLine = true,
                         placeholder = { Text("AA:BB:CC:11:22:33") },
                         enabled = !isSubmittingBinding,
                         isError = bindingMac.isNotBlank() &&
@@ -1326,6 +1327,7 @@ fun UserManagerScreen(
                         value = bindingIp,
                         onValueChange = { bindingIp = it; bindingError = null },
                         label = { Text("عنوان IP (اختياري)", fontFamily = CairoFontFamily) },
+                        singleLine = true,
                         placeholder = { Text("172.16.0.50") },
                         enabled = !isSubmittingBinding,
                         isError = bindingIp.isNotBlank() &&

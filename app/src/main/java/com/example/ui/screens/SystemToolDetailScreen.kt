@@ -243,6 +243,7 @@ fun SystemToolDetailScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it; page = 0 },
+                        singleLine = true,
                         placeholder = { Text("بحث في السجلات والبيانات...", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         modifier = Modifier
@@ -259,8 +260,8 @@ fun SystemToolDetailScreen(
                     if (toolKey == "netwatch") {
                         NetwatchAddCard(
                             host = nwHost, onHostChange = { nwHost = it },
-                            interval = nwInterval, onIntervalChange = { nwInterval = it.filter { c -> c.isDigit() } },
-                            timeout = nwTimeout, onTimeoutChange = { nwTimeout = it.filter { c -> c.isDigit() } },
+                            interval = nwInterval, onIntervalChange = { nwInterval = com.example.domain.cards.CardCreationOptions.normalizeDigits(it).filter { c -> c.isDigit() }.take(6) },
+                            timeout = nwTimeout, onTimeoutChange = { nwTimeout = com.example.domain.cards.CardCreationOptions.normalizeDigits(it).filter { c -> c.isDigit() }.take(6) },
                             comment = nwComment, onCommentChange = { nwComment = it },
                             enabled = !isMutating,
                             onAddClick = {
@@ -588,11 +589,13 @@ private fun NetwatchAddCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = interval, onValueChange = onIntervalChange, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                     label = { Text("الفاصل (ثوانٍ)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = timeout, onValueChange = onTimeoutChange, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                     label = { Text("المهلة (ثوانٍ)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                     modifier = Modifier.weight(1f)
                 )

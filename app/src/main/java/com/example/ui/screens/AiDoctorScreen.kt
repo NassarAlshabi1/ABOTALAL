@@ -1396,6 +1396,10 @@ private fun DoctorField(
         singleLine = minLines == 1,
         minLines = minLines,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = if (secret) androidx.compose.ui.text.input.KeyboardType.Password else androidx.compose.ui.text.input.KeyboardType.Text,
+            autoCorrectEnabled = !secret
+        ),
         trailingIcon = trailing
     )
 }

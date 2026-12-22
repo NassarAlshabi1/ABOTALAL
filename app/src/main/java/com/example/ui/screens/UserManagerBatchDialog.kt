@@ -2488,6 +2488,7 @@ fun UserManagerBatchFullDialog(
                                                     },
                                                     visualTransformation =
                                                         PasswordVisualTransformation(),
+                                                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
                                                     modifier = Modifier.fillMaxWidth(),
                                                     shape = RoundedCornerShape(10.dp)
                                                 )
@@ -4399,6 +4400,7 @@ fun UserManagerBatchFullDialog(
                         singleLine = true,
                         label = { Text("كلمة مرور الراوتر", fontFamily = CairoFontFamily) },
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
                     )

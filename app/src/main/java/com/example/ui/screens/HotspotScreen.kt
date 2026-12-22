@@ -1004,7 +1004,7 @@ fun AddUserDialog(
     var expandedDropdown by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = { Text("إنشاء حساب مستخدم هوتسبوت جديد", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
@@ -1015,7 +1015,10 @@ fun AddUserDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("اسم المستخدم / اسم الكارت (مطلوب)") },
+                    isError = name.isEmpty(),
+                    supportingText = if (name.isEmpty()) ({ Text("اسم المستخدم مطلوب") }) else null,
                     singleLine = true,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1043,6 +1046,7 @@ fun AddUserDialog(
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { expandedDropdown = true },
+                        enabled = !isSubmitting,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -1069,6 +1073,7 @@ fun AddUserDialog(
                     onValueChange = { limitUptime = it },
                     label = { Text("الحد الزمني للكارت (مثال: 12h, 1d, unlimited)") },
                     singleLine = true,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1077,6 +1082,7 @@ fun AddUserDialog(
                     onValueChange = { comment = it },
                     label = { Text("ملاحظات / فئة الكارت") },
                     singleLine = true,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

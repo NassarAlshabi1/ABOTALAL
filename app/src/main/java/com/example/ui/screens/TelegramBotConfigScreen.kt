@@ -444,6 +444,7 @@ fun TelegramBotConfigScreen(
                         value = newName,
                         onValueChange = { newName = it },
                         label = { Text("اسم البوت (مثال: بوت المبيعات)") },
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -451,6 +452,7 @@ fun TelegramBotConfigScreen(
                         onValueChange = { newToken = it },
                         label = { Text("توكن البوت (Bot Token)") },
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -458,6 +460,7 @@ fun TelegramBotConfigScreen(
                         value = newChatId,
                         onValueChange = { newChatId = it },
                         label = { Text("معرف المحادثة (Chat ID - اختياري)") },
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -823,6 +826,7 @@ private fun BotConnectionTab(
                         value = botName,
                         onValueChange = onBotNameChange,
                         label = { Text("اسم البوت التوضيحي", fontFamily = CairoFontFamily) },
+                        singleLine = true,
                         leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -831,10 +835,12 @@ private fun BotConnectionTab(
                         value = botToken,
                         onValueChange = onBotTokenChange,
                         label = { Text("توكن البوت (API Token)", fontFamily = CairoFontFamily) },
+                        singleLine = true,
                         placeholder = { Text("1234567890:AAHq...") },
                         leadingIcon = { Icon(Icons.Filled.Key, contentDescription = null) },
                         visualTransformation = if (tokenVisible) VisualTransformation.None
                         else PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { tokenVisible = !tokenVisible }) {
@@ -859,6 +865,7 @@ private fun BotConnectionTab(
                         value = chatId,
                         onValueChange = onChatIdChange,
                         label = { Text("معرف المحادثة أو القناة (Chat ID)", fontFamily = CairoFontFamily) },
+                        singleLine = true,
                         placeholder = { Text("مثال: 987654321 أو @channel_name") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null) },
                         trailingIcon = {

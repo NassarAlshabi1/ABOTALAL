@@ -678,7 +678,7 @@ fun CloudScreen(
             ?: backupPolicy.passwordError(backupPassword, backupPasswordConfirm)
 
         AlertDialog(
-            onDismissRequest = { showUploadBackupDialog = false },
+            onDismissRequest = { if (!isUploading) showUploadBackupDialog = false },
             title = {
                 Text(
                     text = "رفع نسخة احتياطية إلى الكلاود",
@@ -708,6 +708,7 @@ fun CloudScreen(
                         onValueChange = { backupName = it },
                         label = { Text("اسم النسخة") },
                         singleLine = true,
+                        enabled = !isUploading,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
                     )
@@ -719,6 +720,7 @@ fun CloudScreen(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
+                        enabled = !isUploading,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
                     )
@@ -730,6 +732,7 @@ fun CloudScreen(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
+                        enabled = !isUploading,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
                     )
@@ -740,8 +743,8 @@ fun CloudScreen(
                         fontSize = 12.sp,
                         color = Brand.warning
                     )
-                    if (backupPassword.isNotEmpty() || backupPasswordConfirm.isNotEmpty()) {
-                        backupInputError?.let { error ->
+                    backupInputError?.let { error ->
+                        if (backupName.isNotBlank() || backupPassword.isNotEmpty() || backupPasswordConfirm.isNotEmpty()) {
                             Text(
                                 text = error,
                                 fontFamily = CairoFontFamily,
@@ -781,7 +784,7 @@ fun CloudScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showUploadBackupDialog = false }) {
+                TextButton(onClick = { showUploadBackupDialog = false }, enabled = !isUploading) {
                     Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }

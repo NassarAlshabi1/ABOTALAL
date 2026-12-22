@@ -1,4 +1,6 @@
 package com.example.ui.screens.designs
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import com.example.ui.components.AppFeedback
@@ -324,6 +326,13 @@ fun NumField(
     modifier: Modifier = Modifier
 ) {
     val clamp = { v: Float -> min(max, max(min, v)) }
+    // Local text so the field can be cleared or hold a partial value
+    // ("1.", "-") and Arabic-Indic digits; parent updates on parse.
+    var text by remember(label) { mutableStateOf(String.format(Locale.US, "%.${decimals}f", value)) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(value, focused) {
+        if (!focused) text = String.format(Locale.US, "%.${decimals}f", value)
+    }
     
     Column(modifier = modifier) {
         Text(
@@ -340,18 +349,26 @@ fun NumField(
         ) {
             IconButton(
                 onClick = { onValueChange(clamp(value - step)) },
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Text("-", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
             
             OutlinedTextField(
-                value = String.format(Locale.US, "%.${decimals}f", value),
-                onValueChange = { newValue ->
-                    val parsed = newValue.toFloatOrNull()
-                    if (parsed != null) onValueChange(clamp(parsed))
+                value = text,
+                onValueChange = { raw ->
+                    val normalized = com.example.domain.cards.CardCreationOptions.normalizeDigits(raw)
+                        .replace('٫', '.').replace(',', '.')
+                    if (normalized.length <= 12 && normalized.all { it.isDigit() || it == '.' || it == '-' }) {
+                        text = normalized
+                        normalized.toFloatOrNull()?.let { onValueChange(clamp(it)) }
+                    }
                 },
-                modifier = Modifier.weight(1f),
+                label = { Text(label) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
+                ),
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
                 textStyle = MaterialTheme.typography.bodySmall.copy(
                     textAlign = TextAlign.Center,
                     fontWeight = FontWeight.Bold
@@ -362,7 +379,7 @@ fun NumField(
             
             IconButton(
                 onClick = { onValueChange(clamp(value + step)) },
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Text("+", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
@@ -836,7 +853,12 @@ fun ColorPickerDialog(
                 
                 OutlinedTextField(
                     value = customHex,
-                    onValueChange = { customHex = it },
+                    onValueChange = { raw ->
+                        val filtered = raw.filter { it == '#' || it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+                        if (filtered.length <= 9) customHex = filtered
+                    },
+                    isError = customHex.isNotEmpty() && !Regex("^#?[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$").matches(customHex),
+                    supportingText = { Text("مثال: #4338CA") },
                     label = { Text("رمز اللون Hex") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -847,6 +869,7 @@ fun ColorPickerDialog(
         confirmButton = {
             Button(
                 onClick = { onColorSelected(customHex) },
+                enabled = Regex("^#?[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$").matches(customHex),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
             ) {
                 Text("تأكيد")

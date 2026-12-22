@@ -696,7 +696,7 @@ fun LoginScreen(
                                                 OutlinedTextField(
                                                     value = routerPort,
                                                     onValueChange = { value ->
-                                                        routerPort = value.filter { it.isDigit() }.take(5)
+                                                        routerPort = com.example.domain.cards.CardCreationOptions.normalizeDigits(value).filter { it.isDigit() }.take(5)
                                                         useSsl = sslForTypedPort(routerPort, useSsl)
                                                     },
                                                     label = { Text("بورت") },
@@ -727,7 +727,7 @@ fun LoginScreen(
                                                 OutlinedTextField(
                                                     value = routerPort,
                                                     onValueChange = { value ->
-                                                        routerPort = value.filter { it.isDigit() }.take(5)
+                                                        routerPort = com.example.domain.cards.CardCreationOptions.normalizeDigits(value).filter { it.isDigit() }.take(5)
                                                         useSsl = sslForTypedPort(routerPort, useSsl)
                                                     },
                                                     label = { Text("بورت") },
@@ -742,6 +742,7 @@ fun LoginScreen(
                                                     value = routerCloudDns,
                                                     onValueChange = { routerCloudDns = it },
                                                     label = { Text("كلاود DDNS أو سيريال الراوتر") },
+                                                    singleLine = true,
                                                     placeholder = { Text("e.g. 4f8205f2a1b3.sn.mynetname.net") },
                                                     leadingIcon = {
                                                         Icon(
@@ -800,7 +801,7 @@ fun LoginScreen(
                                                 OutlinedTextField(
                                                     value = routerPort,
                                                     onValueChange = { value ->
-                                                        routerPort = value.filter { it.isDigit() }.take(5)
+                                                        routerPort = com.example.domain.cards.CardCreationOptions.normalizeDigits(value).filter { it.isDigit() }.take(5)
                                                         useSsl = sslForTypedPort(routerPort, useSsl)
                                                     },
                                                     label = { Text("بورت") },
@@ -815,6 +816,7 @@ fun LoginScreen(
                                                     value = routerDomain,
                                                     onValueChange = { routerDomain = it },
                                                     label = { Text("رابط الدومين / السيرفر") },
+                                                    singleLine = true,
                                                     placeholder = { Text("example.sn.mynetname.net") },
                                                     leadingIcon = {
                                                         Icon(
@@ -848,6 +850,7 @@ fun LoginScreen(
                                                     value = l2tpServer,
                                                     onValueChange = { l2tpServer = it },
                                                     label = { Text("خادم L2TP") },
+                                                    singleLine = true,
                                                     placeholder = { Text("ath.vpnbersama.us") },
                                                     supportingText = {
                                                         Text("يمكن إضافة المنفذ: ath.vpnbersama.us:13196", fontSize = 11.sp)
@@ -883,6 +886,7 @@ fun LoginScreen(
                                                 value = l2tpPsk,
                                                 onValueChange = { l2tpPsk = it },
                                                 label = { Text("مفتاح IPsec PSK") },
+                                                singleLine = true,
                                                 placeholder = { Text("المفتاح المشترك من مزود VPN") },
                                                 leadingIcon = {
                                                     Icon(
@@ -918,6 +922,7 @@ fun LoginScreen(
                                                     value = l2tpUser,
                                                     onValueChange = { l2tpUser = it },
                                                     label = { Text("مستخدم VPN") },
+                                                    singleLine = true,
                                                     leadingIcon = {
                                                         Icon(
                                                             imageVector = Icons.Filled.Person,
@@ -933,6 +938,7 @@ fun LoginScreen(
                                                     value = l2tpPassword,
                                                     onValueChange = { l2tpPassword = it },
                                                     label = { Text("كلمة مرور VPN") },
+                                                    singleLine = true,
                                                     trailingIcon = {
                                                         IconButton(onClick = { l2tpPasswordVisible = !l2tpPasswordVisible }) {
                                                             Icon(
@@ -1038,6 +1044,7 @@ fun LoginScreen(
                                                     value = vpnServerLink,
                                                     onValueChange = { vpnServerLink = it },
                                                     label = { Text("عنوان الراوتر داخل النفق (اختياري)") },
+                                                    singleLine = true,
                                                     placeholder = {
                                                         Text(
                                                             l2tpStatus.peerAddress
@@ -1061,7 +1068,7 @@ fun LoginScreen(
                                                 OutlinedTextField(
                                                     value = vpnPort,
                                                     onValueChange = { value ->
-                                                        vpnPort = value.filter { it.isDigit() }.take(5)
+                                                        vpnPort = com.example.domain.cards.CardCreationOptions.normalizeDigits(value).filter { it.isDigit() }.take(5)
                                                         useSsl = sslForTypedPort(vpnPort, useSsl)
                                                     },
                                                     label = { Text("منفذ API") },
@@ -1154,6 +1161,7 @@ fun LoginScreen(
                                     value = routerUser,
                                     onValueChange = { routerUser = it },
                                     label = { Text("اسم المستخدم") },
+                                    singleLine = true,
                                     placeholder = { Text("أدخل اسم المستخدم للراوتر") },
                                     leadingIcon = {
                                         Icon(
@@ -1174,6 +1182,7 @@ fun LoginScreen(
                                     value = routerPassword,
                                     onValueChange = { routerPassword = it },
                                     label = { Text("كلمة المرور") },
+                                    singleLine = true,
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Lock,
@@ -1387,6 +1396,7 @@ fun LoginScreen(
                                             value = routerCustomName,
                                             onValueChange = { routerCustomName = it },
                                             label = { Text("اسم الراوتر (اختياري)") },
+                                            singleLine = true,
                                             placeholder = { Text("راوتر الفرع الرئيسي") },
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(10.dp)
@@ -1916,6 +1926,7 @@ fun LoginScreen(
                         value = newName,
                         onValueChange = { newName = it },
                         label = { Text("اسم الراوتر") },
+                        singleLine = true,
                         placeholder = { Text("راوتر الشبكة") }
                     )
                     OutlinedTextField(
@@ -1926,10 +1937,11 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = newPort,
                         onValueChange = { value ->
-                            newPort = value.filter { it.isDigit() }.take(5)
+                            newPort = com.example.domain.cards.CardCreationOptions.normalizeDigits(value).filter { it.isDigit() }.take(5)
                             newUseSsl = sslForTypedPort(newPort, newUseSsl)
                         },
                         label = { Text("المنفذ (Port)") },
+                        singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     OutlinedTextField(
@@ -1941,6 +1953,7 @@ fun LoginScreen(
                         value = newPass,
                         onValueChange = { newPass = it },
                         label = { Text("كلمة المرور") },
+                        singleLine = true,
                         visualTransformation = PasswordVisualTransformation()
                     )
                     Row(
