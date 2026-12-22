@@ -259,7 +259,7 @@ fun ServiceCard(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
-                        contentDescription = title,
+                        contentDescription = null, // decorative; title Text below is read once
                         tint = contentColor,
                         modifier = Modifier.size(18.dp)
                     )
@@ -297,10 +297,10 @@ fun WideServiceCard(
     Surface(
         modifier = modifier
             .heightIn(min = 68.dp)
-            .shadow(elevation = 2.dp, shape = RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radii.lg))
+            .clip(RoundedCornerShape(Radii.lg))
             .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(Radii.lg),
         color = backgroundColor,
         border = BorderStroke(1.dp, colors.cardBorder)
     ) {
@@ -319,7 +319,7 @@ fun WideServiceCard(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
-                        contentDescription = title,
+                        contentDescription = null, // decorative; title Text below is read once
                         tint = contentColor,
                         modifier = Modifier.size(20.dp)
                     )

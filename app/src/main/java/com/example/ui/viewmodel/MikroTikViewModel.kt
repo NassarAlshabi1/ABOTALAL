@@ -39,6 +39,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
@@ -1031,6 +1033,95 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
 
     fun lastOperationsSyncAt(): Long =
         repository.lastOperationsSyncAt(currentConnection.value)
+
+    // ---- Dashboard snapshot, built off the main thread ----
+    // The home screen used to collect 19 flows at its root and map whole
+    // user/batch/ledger lists inside remember{} on the UI thread. The
+    // snapshot is now combined here and built on Dispatchers.Default;
+    // the screen renders one immutable DashboardSnapshot.
+    private val _dashboardLastRefreshAt = MutableStateFlow(0L)
+
+    fun markDashboardRefreshed() {
+        _dashboardLastRefreshAt.value = System.currentTimeMillis()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    val dashboardSnapshot: StateFlow<com.example.domain.operations.DashboardSnapshot> = combine(
+        isConnected, currentConnection, routerStats, userManagerUsers,
+        hotspotUsers, userManagerProfiles, hotspotProfiles, activeHotspot,
+        batchHistory, distributors, distributorEntries,
+        incompleteBatchJournals, cardOutbox, operationsSyncState,
+        activityLogs, _dashboardLastRefreshAt,
+    ) { v ->
+        val connected = v[0] as Boolean
+        val conn = v[1] as RouterConnection?
+        val stats = v[2] as com.example.data.model.RouterStats?
+        val umUsers = v[3] as List<UserManagerUser>
+        val hsUsers = v[4] as List<HotspotUser>
+        val umProfiles = v[5] as List<UserManagerProfile>
+        val hsProfiles = v[6] as List<HotspotProfile>
+        val active = v[7] as List<*>
+        val batches = v[8] as List<GeneratedBatchEntity>
+        val dists = v[9] as List<*>
+        val entries = v[10] as List<com.example.data.local.LedgerEntryEntity>
+        val journals = v[11] as List<BatchJournalEntity>
+        val outbox = v[12] as List<CardOutboxEntity>
+        val syncState = v[13] as OperationsSyncState
+        val logs = v[14] as List<RouterLogEntry>
+        val lastRefresh = v[15] as Long
+        com.example.domain.operations.DashboardSnapshotBuilder.build(
+            com.example.domain.operations.DashboardSnapshotInput(
+                connected = connected,
+                hasCurrentRouter = conn != null,
+                umCards = umUsers.map {
+                    com.example.domain.operations.DashboardUmCardFact(
+                        it.active, it.isConfirmedExpired, it.profile,
+                    )
+                },
+                hotspotCardsDisabled = hsUsers.map { it.disabled },
+                profilePrices = umProfiles.associate { it.name to it.price },
+                profilesCount = umProfiles.size + hsProfiles.size,
+                activeSessions = active.size,
+                batches = batches.map {
+                    com.example.domain.operations.DashboardBatchFact(
+                        it.count, it.pricePerCard, it.createdAtEpochMs,
+                    )
+                },
+                distributors = dists.size,
+                ledger = entries.map {
+                    com.example.domain.operations.DashboardLedgerFact(it.type, it.amount)
+                },
+                pendingOperations = journals.size +
+                    outbox.count { it.state != "DONE" && it.state != "CANCELLED" },
+                conflicts = syncState.conflicts.size,
+                cpuPercent = stats?.cpuUsage,
+                memoryUsedPercent = stats?.let {
+                    com.example.domain.operations.RouterHealthPolicy.usedPercent(
+                        it.totalMemoryBytes, it.freeMemoryBytes,
+                    )
+                },
+                lastSyncAtEpochMs = maxOf(
+                    syncState.lastSuccessAtEpochMs,
+                    repository.lastOperationsSyncAt(conn),
+                ),
+                lastRefreshAtEpochMs = lastRefresh,
+                activities = logs.map {
+                    com.example.domain.operations.DashboardActivityFact(
+                        it.timestamp, it.action, it.details,
+                    )
+                },
+                nowEpochMs = System.currentTimeMillis(),
+            ),
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5_000),
+            com.example.domain.operations.DashboardSnapshotBuilder.build(
+                com.example.domain.operations.DashboardSnapshotInput(
+                    connected = false, hasCurrentRouter = false,
+                ),
+            ),
+        )
 
     fun syncOperations(
         scope: SyncScope,

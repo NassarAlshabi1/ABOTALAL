@@ -44,17 +44,11 @@ import com.example.BuildConfig
 import com.example.data.model.RouterBackupFile
 import com.example.R
 import com.example.ui.components.LiveLineChart
+import com.example.ui.components.LtrText
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.netCraftColors
-import com.example.domain.operations.DashboardActivityFact
-import com.example.domain.operations.DashboardBatchFact
-import com.example.domain.operations.DashboardLedgerFact
 import com.example.domain.operations.DashboardRefreshPolicy
-import com.example.domain.operations.DashboardSnapshotBuilder
-import com.example.domain.operations.DashboardSnapshotInput
-import com.example.domain.operations.DashboardUmCardFact
-import com.example.domain.operations.RouterHealthPolicy
 import com.example.domain.operations.NeighborNetwatchPolicy
 import com.example.domain.operations.RouterTemperaturePolicy
 import com.example.domain.operations.TemperatureLevel
@@ -77,20 +71,12 @@ fun DashboardScreen(
 ) {
     val stats by viewModel.routerStats.collectAsStateWithLifecycle()
     val conn by viewModel.currentConnection.collectAsStateWithLifecycle()
-    val logs by viewModel.activityLogs.collectAsStateWithLifecycle()
-    val hotspotUsers by viewModel.hotspotUsers.collectAsStateWithLifecycle()
-    val userManagerUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
     val profiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
-    val activeHotspot by viewModel.activeHotspot.collectAsStateWithLifecycle()
-    val hotspotProfiles by viewModel.hotspotProfiles.collectAsStateWithLifecycle()
     val batchHistory by viewModel.batchHistory.collectAsStateWithLifecycle()
     val distributors by viewModel.distributors.collectAsStateWithLifecycle()
-    val incompleteJournals by viewModel.incompleteBatchJournals.collectAsStateWithLifecycle()
-    val cardOutbox by viewModel.cardOutbox.collectAsStateWithLifecycle()
     val operationsSyncState by viewModel.operationsSyncState.collectAsStateWithLifecycle()
     val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
     val interfaces by viewModel.interfaces.collectAsStateWithLifecycle()
-    val distributorEntries by viewModel.distributorEntries.collectAsStateWithLifecycle()
     val neighbors by viewModel.neighbors.collectAsStateWithLifecycle()
     val neighborsUpdatedAt by viewModel.neighborsUpdatedAtEpochMs
         .collectAsStateWithLifecycle()
@@ -99,7 +85,8 @@ fun DashboardScreen(
     var temperatureLoading by remember { mutableStateOf(false) }
     // Temperature comes only from a real health reading; until one exists
     // the assessment stays UNKNOWN instead of showing a fabricated value.
-    val temperature = remember(routerHealth, isConnected) {
+    var temperatureTick by remember { mutableStateOf(0L) }
+    val temperature = remember(routerHealth, isConnected, temperatureTick) {
         RouterTemperaturePolicy.assess(
             celsius = routerHealth?.input?.temperatureCelsius,
             checkedAtEpochMs = routerHealth?.checkedAtEpochMs ?: 0L,
@@ -109,53 +96,10 @@ fun DashboardScreen(
     }
     var lastRefreshAtEpochMs by remember { mutableStateOf(0L) }
 
-    // Home snapshot: every derived number is computed once here, keyed on the
-    // state it reads, by pure logic (DashboardSnapshotBuilder). Composables
-    // below only render it — no counting/summing/sorting during composition,
-    // and unknown values stay null ("غير متاح") instead of invented zeroes.
-    val snapshot = remember(
-        isConnected, conn, stats, userManagerUsers, hotspotUsers, profiles,
-        hotspotProfiles, activeHotspot, batchHistory, distributors,
-        distributorEntries, incompleteJournals, cardOutbox,
-        operationsSyncState, logs, lastRefreshAtEpochMs,
-    ) {
-        DashboardSnapshotBuilder.build(
-            DashboardSnapshotInput(
-                connected = isConnected,
-                hasCurrentRouter = conn != null,
-                umCards = userManagerUsers.map {
-                    DashboardUmCardFact(it.active, it.isConfirmedExpired, it.profile)
-                },
-                hotspotCardsDisabled = hotspotUsers.map { it.disabled },
-                profilePrices = profiles.associate { it.name to it.price },
-                profilesCount = profiles.size + hotspotProfiles.size,
-                activeSessions = activeHotspot.size,
-                batches = batchHistory.map {
-                    DashboardBatchFact(it.count, it.pricePerCard, it.createdAtEpochMs)
-                },
-                distributors = distributors.size,
-                ledger = distributorEntries.map {
-                    DashboardLedgerFact(it.type, it.amount)
-                },
-                pendingOperations = incompleteJournals.size +
-                    cardOutbox.count { it.state != "DONE" && it.state != "CANCELLED" },
-                conflicts = operationsSyncState.conflicts.size,
-                cpuPercent = stats?.cpuUsage,
-                memoryUsedPercent = stats?.let {
-                    RouterHealthPolicy.usedPercent(it.totalMemoryBytes, it.freeMemoryBytes)
-                },
-                lastSyncAtEpochMs = maxOf(
-                    operationsSyncState.lastSuccessAtEpochMs,
-                    viewModel.lastOperationsSyncAt(),
-                ),
-                lastRefreshAtEpochMs = lastRefreshAtEpochMs,
-                activities = logs.map {
-                    DashboardActivityFact(it.timestamp, it.action, it.details)
-                },
-                nowEpochMs = System.currentTimeMillis(),
-            ),
-        )
-    }
+    // Home snapshot: combined and built in the ViewModel on
+    // Dispatchers.Default (see MikroTikViewModel.dashboardSnapshot);
+    // this screen renders one immutable snapshot, no list mapping here.
+    val snapshot by viewModel.dashboardSnapshot.collectAsStateWithLifecycle()
 
     val coroutineScope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -181,25 +125,16 @@ fun DashboardScreen(
     var showPrintingSystemDialog by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
 
-    // Refresh animation rotation
-    val infiniteTransition = rememberInfiniteTransition(label = "refresh_rotation")
-    val refreshRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "refresh_spin"
-    )
-
     fun doRefresh() {
         if (isRefreshing) return
         isRefreshing = true
         refreshResultMessage = null
         viewModel.refreshAllData { error ->
             isRefreshing = false
-            if (error == null) lastRefreshAtEpochMs = System.currentTimeMillis()
+            if (error == null) {
+                lastRefreshAtEpochMs = System.currentTimeMillis()
+                viewModel.markDashboardRefreshed()
+            }
             refreshResultMessage = error?.let { "تعذر تحديث البيانات: $it" } ?: "تم تحديث البيانات بنجاح"
         }
     }
@@ -235,22 +170,31 @@ fun DashboardScreen(
         }
     }
 
-    // ── Live metric history (sampled from the 3-second stats ticker) ──
+    // ── Live metric history (sampled from the stats ticker) ──
+    // Collected only while RESUMED; every sample is appended (equal
+    // consecutive values included) so CPU/memory share one time axis,
+    // and a missing memory total never blocks the CPU series.
     val cpuHistory = remember { mutableStateListOf<Int>() }
     val memHistory = remember { mutableStateListOf<Int>() }
-    LaunchedEffect(Unit) {
-        viewModel.routerStats.collect { s ->
-            val cpu = s?.cpuUsage ?: return@collect
-            val total = s.totalMemoryBytes
-            val free = s.freeMemoryBytes
-            val memPct = if (total > 0) (((total - free) * 100) / total).toInt() else return@collect
-            if (cpuHistory.lastOrNull() != cpu) {
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Re-assess temperature staleness once a minute while visible.
+            launch {
+                while (true) {
+                    delay(60_000)
+                    temperatureTick = System.currentTimeMillis()
+                }
+            }
+            viewModel.routerStats.collect { s ->
+                val cpu = s?.cpuUsage ?: return@collect
                 cpuHistory.add(cpu)
                 if (cpuHistory.size > 40) cpuHistory.removeAt(0)
-            }
-            if (memHistory.lastOrNull() != memPct) {
-                memHistory.add(memPct)
-                if (memHistory.size > 40) memHistory.removeAt(0)
+                val total = s.totalMemoryBytes
+                if (total > 0) {
+                    val memPct = (((total - s.freeMemoryBytes) * 100) / total).toInt()
+                    memHistory.add(memPct)
+                    if (memHistory.size > 40) memHistory.removeAt(0)
+                }
             }
         }
     }
@@ -265,7 +209,7 @@ fun DashboardScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = Spacing.screen),
         contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -321,7 +265,7 @@ fun DashboardScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
+                            LtrText(
                                 text = conn?.let { "${it.host}:${it.port}" }
                                     ?: DASHBOARD_UNAVAILABLE,
                                 fontFamily = CairoFontFamily,
@@ -373,19 +317,9 @@ fun DashboardScreen(
                                 .clickable { doRefresh() },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "تحديث بيانات الراوتر",
+                                RefreshSpinIcon(
+                                    spinning = isRefreshing,
                                     tint = appColors.textOnPrimary,
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .then(
-                                            if (isRefreshing) {
-                                                Modifier.rotate(refreshRotation)
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
                                 )
                             }
                         }
@@ -1875,3 +1809,38 @@ Brush.horizontalGradient(appColors.headerGradient)
 // -------------------------------------------------------------
 // مكونات واجهة المستخدم المخصصة المطابقة لقطة الشاشة
 // -------------------------------------------------------------
+
+
+/**
+ * Refresh icon whose infinite rotation exists only while [spinning]:
+ * creating rememberInfiniteTransition unconditionally at the screen root
+ * scheduled animation frames forever, even when idle.
+ */
+@Composable
+private fun RefreshSpinIcon(spinning: Boolean, tint: androidx.compose.ui.graphics.Color) {
+    if (!spinning) {
+        Icon(
+            imageVector = Icons.Filled.Refresh,
+            contentDescription = "تحديث بيانات الراوتر",
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "refresh_rotation")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "refresh_spin",
+    )
+    Icon(
+        imageVector = Icons.Filled.Refresh,
+        contentDescription = "جارٍ تحديث بيانات الراوتر",
+        tint = tint,
+        modifier = Modifier.size(22.dp).rotate(rotation),
+    )
+}
