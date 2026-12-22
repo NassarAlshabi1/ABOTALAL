@@ -41,6 +41,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.example.core.telemetry.CrashReportStore
 import com.example.ui.components.AppExitConfirmationDialog
 import com.example.ui.components.AppFeedback
 import com.example.ui.components.AppFeedbackHost
@@ -66,6 +70,7 @@ class MainActivity : ComponentActivity() {
                 factory = MikroTikViewModel.Factory(application)
             )
             val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+            var crashReport by remember { mutableStateOf(CrashReportStore(application.filesDir).read()) }
 
             MyApplicationTheme(darkTheme = isDarkMode) {
                 val view = LocalView.current
@@ -85,6 +90,59 @@ class MainActivity : ComponentActivity() {
                 // here instead of system toasts.
                 Box(modifier = Modifier.fillMaxSize()) {
                     MainAppNavigation(viewModel)
+                    crashReport?.let { report ->
+                        AlertDialog(
+                            onDismissRequest = { crashReport = null },
+                            title = {
+                                Text(
+                                    "انهار التطبيق في المرة السابقة",
+                                    fontFamily = CairoFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            text = {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 320.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    Text(
+                                        "هذا تقرير منقّح من الأسرار. لن يُرسل شيء إلا إذا ضغطت مشاركة.",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 12.sp
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(report, fontSize = 11.sp)
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    runCatching {
+                                        val send = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "تقرير انهيار NetCraft")
+                                            putExtra(Intent.EXTRA_TEXT, report)
+                                        }
+                                        context.startActivity(
+                                            Intent.createChooser(send, "مشاركة تقرير الانهيار")
+                                        )
+                                    }
+                                }) { Text("مشاركة", fontFamily = CairoFontFamily) }
+                            },
+                            dismissButton = {
+                                Row {
+                                    TextButton(onClick = { crashReport = null }) {
+                                        Text("لاحقاً", fontFamily = CairoFontFamily)
+                                    }
+                                    TextButton(onClick = {
+                                        CrashReportStore(application.filesDir).clear()
+                                        crashReport = null
+                                    }) { Text("حذف", fontFamily = CairoFontFamily) }
+                                }
+                            }
+                        )
+                    }
                     AppFeedbackHost(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

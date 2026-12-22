@@ -88,7 +88,7 @@ object DiagnosticReportSanitizer {
      * Username values are masked too: a card username is half a credential.
      */
     private val assignment = Regex(
-        """(?i)((?<![A-Za-z0-9_-])["']?(?:password|passwd|passphrase|eap[-_ ]?password|wpa[-_ ]?psk|psk|pwd|pass|secret|client[-_ ]?secret|access[-_ ]?token|refresh[-_ ]?token|token|api[-_ ]?key|apikey|auth[-_ ]?key|private[-_ ]?key|router[-_ ]?key|community|authorization|credential|username|user[-_ ]?name|login|pin|key|كلمة المرور|كلمه المرور|كلمة السر|رمز المرور|الباسورد|التوكن|المفتاح السري|مفتاح الوصول|مفتاح API|اسم المستخدم)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s"',;}\]]+)"""
+        """(?i)((?<![A-Za-z0-9_-])["']?(?:password|passwd|passphrase|eap[-_ ]?password|wpa[-_ ]?psk|psk|pwd|pass|secret|client[-_ ]?secret|access[-_ ]?token|refresh[-_ ]?token|token|api[-_ ]?key|apikey|auth[-_ ]?key|private[-_ ]?key|router[-_ ]?key|community|authorization|credential|username|user[-_ ]?name|user|login|pin|key|كلمة المرور|كلمه المرور|كلمة السر|رمز المرور|الباسورد|التوكن|المفتاح السري|مفتاح الوصول|مفتاح API|اسم المستخدم)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s"',;}\]]+)"""
     )
 
     // "password is hunter2" / "كلمة المرور هي ..." without a separator.
