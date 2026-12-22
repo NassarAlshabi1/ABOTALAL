@@ -108,6 +108,7 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.feature.print.CardPrintAndExportHelper
 import com.example.ui.components.RefreshableListContainer
+import com.example.ui.components.LtrText
 import com.example.ui.theme.netCraftColors
 import kotlinx.coroutines.launch
 import java.io.File
@@ -199,7 +200,7 @@ fun CardDetailsDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
+                                    LtrText(
                                         text = user.username,
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
@@ -211,7 +212,7 @@ fun CardDetailsDialog(
                                             clipboard.setPrimaryClip(ClipData.newPlainText("username", user.username))
                                             AppFeedback.success("تم نسخ اسم المستخدم")
                                         },
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(Icons.Filled.ContentCopy, contentDescription = "نسخ", modifier = Modifier.size(14.dp))
                                     }
@@ -237,7 +238,7 @@ fun CardDetailsDialog(
                                     // An empty password is unknown — it is
                                     // shown as such and never copied as the
                                     // username (audit H5/B03).
-                                    Text(
+                                    LtrText(
                                         text = user.password.ifBlank { "غير معروفة/فارغة" },
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
@@ -245,7 +246,7 @@ fun CardDetailsDialog(
                                         color = if (user.password.isBlank()) {
                                             colors.error
                                         } else {
-                                            Color(0xFF1E293B)
+                                            colors.textPrimary
                                         }
                                     )
                                     IconButton(
@@ -254,7 +255,7 @@ fun CardDetailsDialog(
                                             AppFeedback.success("تم نسخ كلمة المرور")
                                         },
                                         enabled = user.password.isNotBlank(),
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             Icons.Filled.ContentCopy,

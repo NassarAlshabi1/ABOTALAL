@@ -116,6 +116,8 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.feature.print.CardPrintAndExportHelper
 import com.example.ui.components.RefreshableListContainer
+import com.example.ui.components.LtrText
+import com.example.ui.components.ltrIsolate
 import com.example.ui.theme.netCraftColors
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -1265,7 +1267,7 @@ fun UserManagerCardsScreen(
                                                     },
                                                     colors = CheckboxDefaults.colors(checkedColor = colors.primary)
                                                 )
-                                                Text(
+                                                LtrText(
                                                     text = user.username,
                                                     fontFamily = CairoFontFamily,
                                                     fontWeight = FontWeight.Bold,
@@ -1317,7 +1319,7 @@ fun UserManagerCardsScreen(
                                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         Text(
                                                             text = "الرمز: " +
-                                                                user.password.ifBlank { "غير معروفة/فارغة" },
+                                                                ltrIsolate(user.password.ifBlank { "غير معروفة/فارغة" }),
                                                             fontFamily = CairoFontFamily,
                                                             fontSize = 11.sp,
                                                             color = colors.primary,

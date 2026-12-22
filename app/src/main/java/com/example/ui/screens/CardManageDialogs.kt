@@ -34,6 +34,7 @@ import com.example.ui.components.CardSummaryStrip
 import com.example.ui.components.CardWarningBanner
 import com.example.ui.components.LiveCardPreview
 import com.example.ui.components.SecretTextField
+import com.example.ui.components.ltrIsolate
 
 /**
  * Dialogs for the bulk card-management actions: file import preview,
@@ -117,7 +118,7 @@ fun CardImportPreviewDialog(
                 if (result.rejected.isNotEmpty()) {
                     Text("أسباب الرفض (أول 10):", fontWeight = FontWeight.Bold)
                     result.rejected.take(10).forEach {
-                        Text("سطر ${it.sourceLine}: ${it.username} — ${it.reasonAr}")
+                        Text("سطر ${it.sourceLine}: ${ltrIsolate(it.username)} — ${it.reasonAr}")
                     }
                 }
                 if (result.requiresWeakConfirmation) {
