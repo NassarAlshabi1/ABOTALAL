@@ -215,14 +215,20 @@ internal object DatabaseMigration8To9 {
         return 0L
     }
 
-    /** Reads every row, applies [transform], recreates the table, copies back. */
+    /**
+     * Streams rows one at a time into the new table (never loads a whole
+     * table into memory: batch/journal tables can hold large encrypted
+     * JSON on low-memory phones). Room's migration transaction makes the
+     * create/copy/drop/rename atomic.
+     */
     private fun rebuild(
         db: SupportSQLiteDatabase,
         table: String,
         createSql: String,
         transform: (MutableMap<String, Any?>) -> Unit
     ) {
-        val rows = mutableListOf<MutableMap<String, Any?>>()
+        db.execSQL(createSql.trimIndent())
+        val newTable = "${table}_new"
         db.query("SELECT * FROM `$table`").use { cursor ->
             val columns = cursor.columnNames.toList()
             while (cursor.moveToNext()) {
@@ -237,26 +243,21 @@ internal object DatabaseMigration8To9 {
                     }
                 }
                 transform(row)
-                rows.add(row)
-            }
-        }
-        db.execSQL(createSql.trimIndent())
-        val newTable = "${table}_new"
-        for (row in rows) {
-            val values = ContentValues()
-            for ((column, value) in row) {
-                when (value) {
-                    null -> values.putNull(column)
-                    is String -> values.put(column, value)
-                    is Long -> values.put(column, value)
-                    is Int -> values.put(column, value)
-                    is Double -> values.put(column, value)
-                    is ByteArray -> values.put(column, value)
-                    else -> values.put(column, value.toString())
+                val values = ContentValues()
+                for ((column, value) in row) {
+                    when (value) {
+                        null -> values.putNull(column)
+                        is String -> values.put(column, value)
+                        is Long -> values.put(column, value)
+                        is Int -> values.put(column, value)
+                        is Double -> values.put(column, value)
+                        is ByteArray -> values.put(column, value)
+                        else -> values.put(column, value.toString())
+                    }
                 }
+                val inserted = db.insert(newTable, SQLiteDatabase.CONFLICT_ABORT, values)
+                check(inserted != -1L) { "Migration 8->9 failed copying table $table" }
             }
-            val inserted = db.insert(newTable, SQLiteDatabase.CONFLICT_ABORT, values)
-            check(inserted != -1L) { "Migration 8->9 failed copying table $table" }
         }
         db.execSQL("DROP TABLE `$table`")
         db.execSQL("ALTER TABLE `$newTable` RENAME TO `$table`")
