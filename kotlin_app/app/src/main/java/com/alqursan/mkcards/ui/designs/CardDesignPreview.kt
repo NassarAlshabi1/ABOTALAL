@@ -145,13 +145,13 @@ fun CardDesignPreview(
             OutlinedTextField(
                 value = cardWidthMm.toString(),
                 onValueChange = { },
-                label = { Text(MkStrings.cardWidthMmLabel()) },
+                label = { Text(cardWidthMmLabel()) },
                 modifier = Modifier.weight(1f),
             )
             OutlinedTextField(
                 value = cardHeightMm.toString(),
                 onValueChange = { },
-                label = { Text(MkStrings.cardHeightMmLabel()) },
+                label = { Text(cardHeightMmLabel()) },
                 modifier = Modifier.weight(1f),
             )
             OutlinedButton(onClick = { /* _calculate_a4_autofit_local */ }, modifier = Modifier.height(56.dp)) {

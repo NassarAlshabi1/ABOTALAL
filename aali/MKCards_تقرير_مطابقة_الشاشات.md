@@ -1,4 +1,4 @@
-# تقرير التحقق: مطابقة شاشات إنشاء الكروت والمعاينة والباقات مع MKCards الأصلية
+# تقرير التحقق: مطابقة شاشات إنشاء الكروت والمعاينة والباقات والمزامنة والرئيسية والصيانة مع MKCards الأصلية
 
 > **المرجع:** البايت كود الفعلي لتطبيق MKCards v2.0.1 (build 26111103) بعد فك التشفير —
 > `unpacked/pyc/mkcards_ui_flet_views_{hotspot,usermanager}_add_cards*.pyc` و `views_plans.pyc`
@@ -102,3 +102,78 @@
 6. توصيل النصوص بجدول i18n بدل النصوص المباشرة (استبدل تدريجياً من `kotlin_app/.../Strings.kt` الموسّع).
 
 > **ملاحظة تحقق:** كل نصوص الأصل في هذا التقرير منقولة حرفياً من جدول i18n الداخلي للتطبيق (`i18n_dump.json` — 3322 مفتاحاً) ومن ثوابت البايت كود، وليست من إعادة صياغة.
+
+---
+
+## 6) الشاشة الرئيسية والمزامنة والصيانة — تحقق على مستوى الدوال (من البايت كود)
+
+الوحدات الأصلية محل الفحص لهذه الشاشات (22 وحدة منفكّة + 16 وحدة سابقة = 38):
+- **الرئيسية**: `views/main.py` + `views/dashboard_content.py` + `dashboard_sections/*` (8 وحدات) + `dashboard_snapshot.py` + `dashboard_announcement.py`
+- **المزامنة**: `views/ledger_sync_status.py` + `views/movement_sync_indicator.py` + `controller/pages/owner_ledger_sync.py` + `owner_distributor_sync.py` + `dialogs/local_router_sync.py` + `um_sync_policy.py`
+- **الصيانة**: `views/usermanager_system.py` (`_build_mobile_maintenance_view`) + `dialogs/selected_um_repairs.py`
+
+### 6-1) مطابقة الدوال (اسم الدالة الأصلي ← التنفيذ Kotlin)
+
+| الدالة الأصلية (من البايت كود) | التنفيذ في `kotlin_app/` | الحالة |
+| --- | --- | --- |
+| `_build_dashboard_stat_strip(ctx, snapshot, current_system_name)` | `DashboardScreen.StatStrip` + `StatCard` | مطابق |
+| `_build_mobile_wallet_card(...)` + `_router_metric(label, value, icon, progress_value, ...)` | `WalletCard` + `RouterMetric` | مطابق |
+| `_build_router_info_panel` (dashboard_sections/router_panel) | `RouterInfoPanel` + `InfoItem` | مطابق |
+| `_build_neighbor_panel(...)` + `_build_neighbor_pagination_footer` + `_neighbor_column_keys/_label` | `NeighborsPanel` + ترقيم الجيران | مطابق |
+| `_build_support_help_panel(ctx)` + `_open_link/_contact_button` | `SupportHelpPanel` | مطابق |
+| `_build_about_app_panel(ctx)` | `AboutAppPanel` | مطابق |
+| `_build_theme_ctx(ctrl)` — ألوان الأقسام `#2DD4BF/#0F766E/#FBBF24/#B7791F/#34D399/#047857` | ثوابت القسم في `DashboardScreen` | مطابق حرفياً |
+| `_dashboard_fmt_money/_fmt_number` | `formatMoney` | مطابق |
+| `_build_mobile_detail_header/_loading_panel` | `MobileDetailPage` | مطابق |
+| `_SyncStatusBanner.__init__/did_mount/will_unmount/is_current` | `LedgerSyncStatusBanner` (`detailsOpen` = `_sync_details`) | مطابق |
+| `_guarded_sync_action(callback, can_run)` | زر «مزامنة الآن» `enabled = canSync && !busy` | مطابق |
+| `preserve_ledger_sync_details(previous, replacement)` | حفظ حالة الكشف بين إعادة البناء | مطابق |
+| `_tr(ctrl, ar, en)` | `tr(isArabic, ar, en)` — النصوص الثنائية مضمّنة حرفياً | مطابق |
+| `_show_owner_reconciliation_review(ctrl, tokens, review_current)` + `current/dispose/close/update/apply` | `LedgerReconciliationReviewDialog` + `ReviewResult` | مطابق |
+| `_confirm_conflict_dismissal(ctrl, item, context, tokens, callback)` + `submit` | `LedgerConflictDismissalDialog` | مطابق |
+| `_queue_dialog(...)` + `page_changed/render` — صفحة بحجم 50 | `LedgerQueueDialog` (50 لكل صفحة) | مطابق |
+| `received_movement_sync_state(ctrl, row, collection)` — أولوية: `_pending_local`/`tag_pending_local` → status failed/pending → `_portal_snapshot.role` → `_sync.local_mode` → synced → unknown | `receivedMovementSyncState(row)` بنفس ترتيب الأولوية حرفياً | مطابق |
+| `build_movement_sync_indicator(ctrl, state, key)` — «نفس رمز الأسهم لكل الحالات» + 18 فونت | `MovementSyncIndicator` (18dp) | مطابق |
+| `read_owner_movement_sync_states(ctrl, record_type, entries, router_id)` | `MovementRow` + قراءة دفعة واحدة للصفحة المرئية | مطابق |
+| `LocalRouterSyncDialog.__init__/update_stage/finish_success/finish_deferred/_continue/_dismissed` | `LocalRouterSyncDialog` + `LocalRouterSyncStage/UiState/Terminal` | مطابق |
+| `build_usermanager_system_view(ctrl)` + `_expired_maintenance_*` (9 دوال مساعدة) | `ExpiredMaintenanceScreen` + `ExpiredMaintenanceState` | مطابق |
+| `_build_mobile_maintenance_view` — الخطوات بألوانها الحرفية `#C4B5FD/#6D28D9` … | `MaintenanceStep` (ألوان مطابقة من co_consts) | مطابق حرفياً |
+| `_format_expired_maintenance_stage(ctrl, label, total)` | تنسيق مراحل الخطوة `{stage} {label} {total}` | مطابق |
+
+### 6-2) الثوابت الحرجة المثبتة من co_consts (وفُحصت آلياً)
+
+| الثابت | القيمة في البايت كود | الاستخدام |
+| --- | --- | --- |
+| نقاط توقف الرئيسية | `920 / 560 / 1280 / 1540` | compact/narrow/wide/large-desktop |
+| مهلة تسوية التحميل | `15` ثانية (`_schedule_loading_settle`) | build_dashboard_view |
+| تأجيل تحديث النظرة العامة | `0.35` ثانية | `_deferred_overview_refresh` |
+| السحب للتحديث | مسافة الزناد `2.0` ومهلة `1.15` ثانية | `_on_mobile_dashboard_scroll` |
+| ألوان خطوات الصيانة | `#C4B5FD/#6D28D9/#38BDF8/#0369A1/#F87171/#B91C1C/#93C5FD/#1D4ED8` | بطاقات الخطوات (مؤكد من co_consts) |
+| حجم صفحة حوار الإرسال | `50` | `_queue_dialog` |
+| فونت مؤشر الحركة | `18` | `build_movement_sync_indicator` |
+| ألوان SYNC_PENDING | داكن `#A16207` / فاتح `#FBBF24` | مؤشر الحركات |
+
+### 6-3) مفاتيح i18n المستخرجة آلياً (126 مفتاحاً)
+
+استخراج آلي بـ `dis.get_instructions()` (نمط `LOAD_ATTR t` + `LOAD_CONST` خلال 4 تعليمات) من 22 وحدة للشاشات الثلاث → **126 مفتاحاً فريداً**، **0 مفقود** في `MkStrings` (1690 مدخلاً). وحدات المزامنة تستخدم `_tr` بنصوص مضمّنة بدل الكتالوج — وهذا مطابق في التنفيذ.
+
+منطق حوار المزامنة المحلية المثبت من الفك (`update_stage/finish_success/finish_deferred`):
+- `_STAGE_KEYS`: `preparing/checking/preserving/updating/finishing` → نصوص `local_router_sync_stage_*`
+- `update_stage`: `done = min(total, max(0, completed))` — `progress = done/total` — العدّاد `t('local_router_sync_counter').format(done, total)`
+- `finish_success`: `_terminal='success'`، `progress=1` بلون النجاح، `result_text=t(local_router_sync_success_hint)`
+- `finish_deferred(reason)`: `account=(reason=='account')` — `stage_text=t(account ? local_router_sync_account_required : local_router_sync_failed)` بلون الخطأ؛ عند الحساب يتغير العنوان إلى `t(local_router_sync_account_title)`؛ `reason_text=t('local_router_sync_reason_<reason>')` مرئي فقط عند وجود المفتاح (`_REASON_KEYS: conflict/storage/busy/account`)؛ `result_text=t(account ? local_router_sync_account_hint : local_router_sync_deferred_hint)`
+
+### 6-4) حالة بيانات الرئيسية (dashboard_snapshot.py من البايت كود)
+
+`DashboardSnapshot`: `key / loaded_at / selected_router_id / selected_router_name / preferred_system / router_map / plan_map / recent_batches / total_card_count / recent_batch_window_count / recent_card_window_count / router_panel_state / needs_overview_refresh` — و`RouterPanelState`: `router_status_text/tone/icon / router_type_value / version_value / temperature_value(+requires_cooling) / cpu_value / active_count_value / neighbor_count_value / neighbor_rows / usermanager_cards_total / hotspot_cards_total / usermanager_plan_count / hotspot_plan_count / host_value / identity_value / uptime_value / memory_value(+note/progress) / last_update_value / overview_error` — منفذة في `ui/dashboard/DashboardModels.kt` بنفس الحقول.
+
+### 6-5) إصلاحات الترجمة المكتشفة بالبناء الفعلي
+
+البناء الكامل (`./gradlew :app:assembleDebug`) كشف انحدارات سابقة أُصلحت:
+1. `Modifier.scrollable(..., reverseDirection = true)` — الاسم الصحيح للمعامل (كان `reverseScrolling` خطأً).
+2. إعادة `import androidx.compose.material3.Icon` في `PlanOptionsForm` و`RegisterBox` (كان محذوفاً مع بقاء الاستخدام).
+3. استدعاءات الدوال المحلية `usermanagerPrintModeLabel()/cardWidthMmLabel()/cardHeightMmLabel()` بدون بادئة `MkStrings.` (ليست أعضاء في الكائن).
+4. إضافة `overviewError` إلى `RouterPanelState` (حقل `overview_error` المثبت) و`DashboardModels.kt` بأنواع `DashboardSnapshot/MkDashBatch/RouterPanelState/NeighborRow`.
+5. إنشاء `ui/sync/LocalRouterSyncDialog.kt` بالمنطق المفكوك أعلاه (كان مُستوردًا من MainActivity دون تعريف).
+
+**نتيجة البناء النهائية: `BUILD SUCCESSFUL` — `app-debug.apk` (16MB)** بعد إضافة الشاشات الثلاث (DashboardScreen 722 سطراً + DashboardModels 79 / LedgerSyncStatus 513 + LocalRouterSyncDialog 197 / ExpiredMaintenanceScreen 469) و`Strings.kt` بـ1690 مدخلاً (1944 سطراً).

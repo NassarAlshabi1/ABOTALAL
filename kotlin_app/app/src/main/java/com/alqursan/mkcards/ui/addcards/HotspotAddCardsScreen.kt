@@ -62,7 +62,7 @@ fun HotspotAddCardsScreen(
         modifier = modifier
             .fillMaxSize()
             .padding(12.dp)
-            .scrollable(rememberScrollState(), Orientation.Vertical, reverseScrolling = true),
+            .scrollable(rememberScrollState(), Orientation.Vertical, reverseDirection = true),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // العمود الأيسر (في RTL يظهر أولاً يميناً) — الترتيب نفسه كما في الأصل

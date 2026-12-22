@@ -71,7 +71,7 @@ fun PrintBox(
         SectionHeader(MkStrings.hotspotPlanOptionsTitle, hint = null)
         Spacer(Modifier.height(8.dp))
 
-        Text(MkStrings.usermanagerPrintModeLabel(), style = MaterialTheme.typography.labelMedium)
+        Text(usermanagerPrintModeLabel(), style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = mode == PrintMode.DEFAULT,
