@@ -2,8 +2,13 @@ package com.example.ui.screens
 
 import androidx.core.content.edit
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -24,6 +29,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ai.AiDoctorClient
+import com.example.data.ai.AiDoctorHistory
 import com.example.data.ai.AiDoctorDefaults
 import com.example.data.ai.AiDoctorProviderKeys
 import com.example.data.ai.AiProvider
@@ -49,6 +56,7 @@ import com.example.data.ai.LegacyKeyMigration
 import com.example.data.ai.AiFix
 import com.example.data.ai.AiFixGuard
 import com.example.core.routeros.RouterOsV6AdviceGuard
+import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.core.security.CryptoManager
@@ -130,7 +138,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     var isLoadingMetaModels by remember { mutableStateOf(false) }
     var metaModelsStatus by remember { mutableStateOf<String?>(null) }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showKey by remember { mutableStateOf(false) }
     var settingsMessage by remember { mutableStateOf<String?>(null) }
     var settingsMessageIsError by remember { mutableStateOf(false) }
@@ -142,10 +150,17 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     var isTestingRouter by remember { mutableStateOf(false) }
     var isCollecting by remember { mutableStateOf(false) }
     var isAnalyzing by remember { mutableStateOf(false) }
+    // Deliberately NOT saveable: the snapshot can be large and holds raw
+    // router data. After recreation it is gone and must be re-collected;
+    // nothing is re-sent automatically. Tab/sections/diagnosis below are
+    // saveable so the user keeps their place without an extra send.
     var pendingSnapshot by remember { mutableStateOf<String?>(null) }
     var showUploadConfirmation by remember { mutableStateOf(false) }
-    var diagnosis by remember { mutableStateOf<String?>(null) }
-    var selectedSections by remember { mutableStateOf(setOf("all")) }
+    var diagnosis by rememberSaveable { mutableStateOf<String?>(null) }
+    // Sections survive recreation as CSV (a Set is not saveable as-is).
+    var selectedSectionsCsv by rememberSaveable { mutableStateOf("all") }
+    val selectedSections: Set<String> =
+        selectedSectionsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     var allowFixes by remember { mutableStateOf(prefs.getBoolean("allow_fixes", false)) }
     var suggestedFixes by remember { mutableStateOf<List<AiFix>>(emptyList()) }
     var selectedFixes by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -153,8 +168,51 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     // First-send consent gate: which action is waiting for key-send consent.
     var pendingKeySendAction by remember { mutableStateOf<String?>(null) }
     var isApplying by remember { mutableStateOf(false) }
-    var applyStatus by remember { mutableStateOf<String?>(null) }
+    var applyStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var applyStatusIsError by remember { mutableStateOf(false) }
+
+    // Local redacted diagnosis history (separate prefs file so provider
+    // "restore defaults" never silently erases it). The router snapshot
+    // is never stored; entries hold redacted diagnosis text only.
+    val historyPrefs = remember {
+        context.getSharedPreferences(AiDoctorHistory.PREFS_NAME, Context.MODE_PRIVATE)
+    }
+    var history by remember {
+        mutableStateOf(AiDoctorHistory.decode(historyPrefs.getString(AiDoctorHistory.PREFS_KEY, null)))
+    }
+    var showClearHistoryConfirm by remember { mutableStateOf(false) }
+    fun persistHistory(entries: List<AiDoctorHistory.Entry>) {
+        history = entries
+        historyPrefs.edit { putString(AiDoctorHistory.PREFS_KEY, AiDoctorHistory.encode(entries)) }
+    }
+    fun historyDateText(entry: AiDoctorHistory.Entry): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+            .format(java.util.Date(entry.createdAtMillis))
+    fun shareHistoryText(text: String) {
+        try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            context.startActivity(Intent.createChooser(intent, "مشاركة تشخيص AI Doctor المنقّح"))
+        } catch (e: Exception) {
+            AppFeedback.error("تعذر فتح قائمة المشاركة على هذا الجهاز")
+        }
+    }
+    val exportHistoryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val text = AiDoctorHistory.exportAllText(history) { historyDateText(it) }
+            val written = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(text.toByteArray(Charsets.UTF_8))
+                } ?: error("no stream")
+            }.isSuccess
+            if (written) AppFeedback.success("صُدّر سجل التشخيص المنقّح إلى الملف المختار")
+            else AppFeedback.error("تعذر كتابة ملف التصدير")
+        }
+    }
 
     val background = if (darkMode) Brand.textPrimary else Brand.surfaceSubtle
     val card = if (darkMode) Color(0xFF1E293B) else Color.White
@@ -462,6 +520,14 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                 if (incompatiblePaths.isEmpty()) {
                     diagnosis = prose
                     suggestedFixes = parsedFixes
+                    AiDoctorHistory.makeEntry(
+                        id = java.util.UUID.randomUUID().toString(),
+                        createdAtMillis = System.currentTimeMillis(),
+                        providerLabel = currentProvider.displayName,
+                        modelName = modelName,
+                        sections = selectedSections,
+                        rawDiagnosis = prose,
+                    )?.let { persistHistory(AiDoctorHistory.prepend(history, it)) }
                 } else {
                     diagnosis = "تم حجب الرد بالكامل لأن اقتراح AI تضمّن مسار أمر غير متوافق مع إصدار الراوتر المكتشف ($routerVersion). الأنماط المرصودة: ${incompatiblePaths.joinToString()}. لم يُنفذ أي أمر. أعد التحليل بمزود أو نموذج يلتزم بتوافق الإصدار."
                     suggestedFixes = emptyList()
@@ -605,9 +671,12 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         FilterChip(
                                             selected = selected,
                                             onClick = {
-                                                selectedSections = when (choice.id) {
-                                                    "all" -> if (selected) emptySet() else setOf("all")
-                                                    else -> (selectedSections - "all").let { current -> if (selected) current - choice.id else current + choice.id }
+                                                selectedSectionsCsv = when (choice.id) {
+                                                    "all" -> if (selected) "" else "all"
+                                                    else -> (selectedSections - "all").let { current ->
+                                                        (if (selected) current - choice.id else current + choice.id)
+                                                            .joinToString(",")
+                                                    }
                                                 }
                                             },
                                             label = { Text(choice.title, fontFamily = CairoFontFamily, fontSize = 10.sp) },
@@ -708,6 +777,66 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 }
                             }
                         }
+                        DoctorSectionCard(title = "سجل التشخيص المحلي المنقّح", icon = Icons.Filled.Info, card = card, textColor = textColor) {
+                            Text(
+                                "يُحفظ على هذا الجهاز فقط آخر ${AiDoctorHistory.MAX_ENTRIES} تشخيصاً بعد تنقيحه (حذف الأسرار وتقنيع العناوين)، دون لقطة بيانات الراوتر. لا يُرسل شيء من السجل إلا بمشاركة أو تصدير صريح منك.",
+                                fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued
+                            )
+                            if (history.isEmpty()) {
+                                Text("لا تشخيصات محفوظة بعد.", fontFamily = CairoFontFamily, fontSize = 12.sp, color = subdued)
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = {
+                                        shareHistoryText(AiDoctorHistory.exportAllText(history) { historyDateText(it) })
+                                    }) { Text("مشاركة الكل", fontFamily = CairoFontFamily, fontSize = 12.sp) }
+                                    OutlinedButton(onClick = {
+                                        exportHistoryLauncher.launch("ai-doctor-history.txt")
+                                    }) { Text("تصدير ملف", fontFamily = CairoFontFamily, fontSize = 12.sp) }
+                                    OutlinedButton(
+                                        onClick = { showClearHistoryConfirm = true },
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = errorColor)
+                                    ) { Text("مسح السجل", fontFamily = CairoFontFamily, fontSize = 12.sp) }
+                                }
+                                history.forEach { entry ->
+                                    Surface(color = if (darkMode) Brand.textPrimary else Brand.surfaceSubtle, shape = RoundedCornerShape(12.dp)) {
+                                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                "${historyDateText(entry)} — ${entry.providerLabel} / ${entry.modelName}",
+                                                fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp, color = textColor
+                                            )
+                                            Text(
+                                                entry.diagnosis.take(160).replace("\n", " ") + if (entry.diagnosis.length > 160) "…" else "",
+                                                fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                TextButton(onClick = { diagnosis = entry.diagnosis }) {
+                                                    Text("عرض", fontFamily = CairoFontFamily, fontSize = 12.sp)
+                                                }
+                                                TextButton(onClick = {
+                                                    shareHistoryText(AiDoctorHistory.exportText(entry, historyDateText(entry)))
+                                                }) { Text("مشاركة", fontFamily = CairoFontFamily, fontSize = 12.sp) }
+                                                TextButton(onClick = {
+                                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    clipboard.setPrimaryClip(
+                                                        ClipData.newPlainText(
+                                                            "AI Doctor diagnosis",
+                                                            AiDoctorHistory.exportText(entry, historyDateText(entry))
+                                                        )
+                                                    )
+                                                    AppFeedback.success("نُسخ التشخيص المنقّح")
+                                                }) { Text("نسخ", fontFamily = CairoFontFamily, fontSize = 12.sp) }
+                                                TextButton(
+                                                    onClick = { persistHistory(history.filter { it.id != entry.id }) },
+                                                    colors = ButtonDefaults.textButtonColors(contentColor = errorColor)
+                                                ) { Text("حذف", fontFamily = CairoFontFamily, fontSize = 12.sp) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Spacer(Modifier.height(24.dp))
                     }
                 } else {
@@ -966,6 +1095,34 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     // Shown before the key is sent anywhere for the first time (fetch models /
     // test / analysis); replacing the key or changing the endpoint requires
     // fresh consent.
+    if (showClearHistoryConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryConfirm = false },
+            title = { Text("مسح سجل التشخيص؟", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "سيُحذف ${history.size} تشخيصاً محفوظاً محلياً نهائياً. لا يؤثر هذا على إعدادات المزود أو الراوتر.",
+                    fontFamily = CairoFontFamily, fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        persistHistory(emptyList())
+                        showClearHistoryConfirm = false
+                        AppFeedback.success("مُسح سجل التشخيص المحلي")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = errorColor)
+                ) { Text("مسح نهائي", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryConfirm = false }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
     pendingKeySendAction?.let { action ->
         AlertDialog(
             onDismissRequest = { pendingKeySendAction = null },
@@ -1056,7 +1213,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                Button(onClick = { runAnalysis() }, enabled = !isAnalyzing) {
+                Button(onClick = { runAnalysis() }, enabled = !isAnalyzing && pendingSnapshot != null) {
                     if (isAnalyzing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     else Text("أوافق وأرسل للتحليل", fontFamily = CairoFontFamily)
                 }
