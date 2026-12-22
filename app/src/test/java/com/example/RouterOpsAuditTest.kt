@@ -207,7 +207,8 @@ class RouterOpsAuditTest {
             }
             val repo = connectRepoToMockRouter(server)
             var success = false; var error: String? = null
-            repo.uploadCloudBackup("new-backup", "secret",
+            // Password must satisfy CloudBackupPolicy.MIN_PASSWORD_LENGTH (8).
+            repo.uploadCloudBackup("new-backup", "secret123",
                 onSuccess = { success = true },
                 onError = { error = it })
             pumpMainUntil { success || error != null }
