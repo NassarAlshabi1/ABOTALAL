@@ -1665,6 +1665,7 @@ fun UserManagerBatchFullDialog(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
                                             .weight(1f)
+                                            .heightIn(min = 48.dp)
                                             .clickable(enabled = !controlsLocked) { selectedTopTab = 0 }
                                             .padding(vertical = 8.dp)
                                     ) {
@@ -1703,6 +1704,7 @@ fun UserManagerBatchFullDialog(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
                                             .weight(1f)
+                                            .heightIn(min = 48.dp)
                                             .clickable(enabled = !controlsLocked) { selectedTopTab = 1 }
                                             .padding(vertical = 8.dp)
                                     ) {

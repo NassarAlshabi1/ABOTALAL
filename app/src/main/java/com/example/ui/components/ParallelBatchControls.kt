@@ -2,6 +2,8 @@ package com.example.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.FilterChip
@@ -25,6 +27,7 @@ import com.example.ui.theme.CairoFontFamily
  * cancel button. Cancelling aborts the pool sessions; the batch journal
  * stays resumable, which the caption states honestly.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ParallelSessionSelector(
     sessions: Int,
@@ -39,7 +42,7 @@ fun ParallelSessionSelector(
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             (ParallelBatchConfig.MIN_SESSIONS..ParallelBatchConfig.MAX_SESSIONS).forEach { count ->
                 FilterChip(
                     selected = sessions == count,

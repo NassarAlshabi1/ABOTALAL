@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -851,7 +852,7 @@ fun UserManagerCardsScreen(
                             shape = RoundedCornerShape(8.dp),
                             color = Color(0xFF99F6E4), // Soft Cyan/Teal as in screenshot
                             modifier = Modifier
-                                .height(36.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
                                     val selected = selectedUsernames.value
@@ -899,7 +900,7 @@ fun UserManagerCardsScreen(
                             shape = RoundedCornerShape(8.dp),
                             color = Color(0xFFFDE68A),
                             modifier = Modifier
-                                .height(36.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
                                     val selected = selectedUsernames.value
@@ -947,7 +948,7 @@ fun UserManagerCardsScreen(
                             shape = RoundedCornerShape(8.dp),
                             color = Color(0xFFFCA5A5), // Soft Pink/Red as in screenshot
                             modifier = Modifier
-                                .height(36.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
                                     val selected = selectedUsernames.value
@@ -993,7 +994,7 @@ fun UserManagerCardsScreen(
                             border = BorderStroke(1.dp, Brand.primary),
                             color = if (isFullView) Brand.primary else Color.White,
                             modifier = Modifier
-                                .height(36.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { isFullView = !isFullView }
                                 .testTag("cards_toggle_view_button")
@@ -1260,8 +1261,7 @@ fun UserManagerCardsScreen(
                                                         if (checked) cur.add(user.username) else cur.remove(user.username)
                                                         selectedUsernames.value = cur
                                                     },
-                                                    colors = CheckboxDefaults.colors(checkedColor = Brand.primary),
-                                                    modifier = Modifier.size(20.dp)
+                                                    colors = CheckboxDefaults.colors(checkedColor = Brand.primary)
                                                 )
                                                 Text(
                                                     text = user.username,
@@ -1411,7 +1411,7 @@ fun UserManagerCardsScreen(
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, Brand.borderStrong),
                                 color = Color.White,
-                                modifier = Modifier.height(36.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp),
@@ -1454,7 +1454,7 @@ fun UserManagerCardsScreen(
                                 border = BorderStroke(1.dp, Brand.borderStrong),
                                 color = Color.White,
                                 modifier = Modifier
-                                    .height(36.dp)
+                                    .heightIn(min = 48.dp)
                                     .clickable { pageSizeMenuExpanded = true }
                             ) {
                                 Row(
@@ -1519,7 +1519,7 @@ fun UserManagerCardsScreen(
                             border = BorderStroke(1.dp, Brand.borderStrong),
                             color = if (safeCurrentPage > 1) Color.White else Brand.surfaceSubtle,
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = safeCurrentPage > 1) { currentPage = 1 }
                         ) {
@@ -1539,13 +1539,13 @@ fun UserManagerCardsScreen(
                             border = BorderStroke(1.dp, Brand.borderStrong),
                             color = if (safeCurrentPage < totalPages) Color.White else Brand.surfaceSubtle,
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = safeCurrentPage < totalPages) { currentPage++ }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
+                                    imageVector = Icons.Filled.ChevronLeft,
                                     contentDescription = "التالي",
                                     tint = if (safeCurrentPage < totalPages) Brand.primary else Brand.textMuted,
                                     modifier = Modifier.size(18.dp)
@@ -1558,7 +1558,7 @@ fun UserManagerCardsScreen(
                             shape = RoundedCornerShape(20.dp),
                             border = BorderStroke(1.dp, Brand.borderStrong),
                             color = Color.White,
-                            modifier = Modifier.height(34.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -1580,13 +1580,13 @@ fun UserManagerCardsScreen(
                             border = BorderStroke(1.dp, Brand.borderStrong),
                             color = if (safeCurrentPage > 1) Color.White else Brand.surfaceSubtle,
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = safeCurrentPage > 1) { currentPage-- }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Filled.ChevronLeft,
+                                    imageVector = Icons.Filled.ChevronRight,
                                     contentDescription = "السابق",
                                     tint = if (safeCurrentPage > 1) Brand.primary else Brand.textMuted,
                                     modifier = Modifier.size(18.dp)
@@ -1600,7 +1600,7 @@ fun UserManagerCardsScreen(
                             border = BorderStroke(1.dp, Brand.borderStrong),
                             color = if (safeCurrentPage < totalPages) Color.White else Brand.surfaceSubtle,
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = safeCurrentPage < totalPages) { currentPage = totalPages }
                         ) {

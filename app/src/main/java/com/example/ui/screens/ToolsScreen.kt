@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -271,7 +272,7 @@ fun ToolsScreen(
                                         Text("AI Doctor", fontFamily = CairoFontFamily, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                         Text("فحص قراءة فقط وتشخيص RouterOS v6", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFFBAE6FD))
                                     }
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "فتح", tint = Color.White)
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "فتح", tint = Color.White)
                                 }
                             }
                         }
@@ -473,7 +474,7 @@ fun ToolsScreen(
                                             fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted
                                         )
                                     }
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "فتح", tint = Brand.textMuted)
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "فتح", tint = Brand.textMuted)
                                 }
                             }
                         }

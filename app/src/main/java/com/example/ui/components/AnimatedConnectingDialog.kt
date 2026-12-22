@@ -184,7 +184,7 @@ fun AnimatedConnectingDialog(
                     onClick = onCancel,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, Brand.border)
                 ) {

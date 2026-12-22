@@ -552,7 +552,7 @@ fun LoginScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
-                                        contentDescription = "Dismiss",
+                                        contentDescription = "إغلاق",
                                         tint = Brand.error,
                                         modifier = Modifier.size(18.dp)
                                     )
