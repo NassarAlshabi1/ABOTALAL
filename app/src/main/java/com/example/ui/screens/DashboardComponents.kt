@@ -198,7 +198,7 @@ fun StatCardItem(
             Text(
                 text = footer,
                 fontFamily = CairoFontFamily,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Normal,
                 color = colors.textSecondary,
                 maxLines = 1,
@@ -1247,7 +1247,7 @@ internal fun RecentActivitiesPanel(
                         Text(
                             text = dashboardTimestampText(activity.timestampEpochMs),
                             fontFamily = CairoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = colors.textSecondary,
                         )
                     }

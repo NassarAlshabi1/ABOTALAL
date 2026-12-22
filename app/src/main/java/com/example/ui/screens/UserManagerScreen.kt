@@ -998,7 +998,7 @@ fun UserManagerScreen(
                                                 color = Brand.onWarningContainer
                                             )
                                         }
-                                        Text(text = "التاريخ: ${batch.date}", fontFamily = CairoFontFamily, fontSize = 10.sp, color = Color(0xFF94A3B8))
+                                        Text(text = "التاريخ: ${batch.date}", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),

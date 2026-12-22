@@ -483,7 +483,7 @@ private fun ConsoleTool(
     ) {
         Card(
             shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
             elevation = CardDefaults.cardElevation(2.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -574,7 +574,7 @@ private fun NetwatchAddCard(
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
         elevation = CardDefaults.cardElevation(1.5.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
     ) {
@@ -620,7 +620,7 @@ private fun GenericItemCard(
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
         elevation = CardDefaults.cardElevation(1.5.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -645,7 +645,7 @@ private fun GenericItemCard(
                         Text(
                             text = item.status,
                             fontFamily = CairoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (item.isEnabled) Color(0xFF15803D) else Color(0xFFB91C1C),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)

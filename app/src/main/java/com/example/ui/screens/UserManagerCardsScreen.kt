@@ -174,7 +174,7 @@ private fun CardStatPill(modifier: Modifier, label: String, value: Int, color: C
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(value.toString(), fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = color)
-            Text(label, fontFamily = CairoFontFamily, fontSize = 10.sp, color = Brand.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -403,7 +403,7 @@ fun UserManagerCardsScreen(
                                     Text(
                                         text = "نظام اليوزر مانجر • MikroTik User Manager",
                                         fontFamily = CairoFontFamily,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         color = Brand.textMuted
                                     )
                                 }
@@ -428,7 +428,7 @@ fun UserManagerCardsScreen(
                                     Text(
                                         text = if (isConnected) "متصل" else "محلي",
                                         fontFamily = CairoFontFamily,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isConnected) Color(0xFF15803D) else Brand.primary
                                     )
@@ -679,7 +679,7 @@ fun UserManagerCardsScreen(
                                 text = "بحث",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
-                                color = Color(0xFF94A3B8)
+                                color = Brand.textMuted
                             )
                         },
                         leadingIcon = {
@@ -696,7 +696,7 @@ fun UserManagerCardsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Close,
                                         contentDescription = "مسح",
-                                        tint = Color(0xFF94A3B8),
+                                        tint = Brand.textMuted,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -1205,7 +1205,7 @@ fun UserManagerCardsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Search,
                                         contentDescription = null,
-                                        tint = Color(0xFF94A3B8),
+                                        tint = Brand.textMuted,
                                         modifier = Modifier.size(40.dp)
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -1338,7 +1338,7 @@ fun UserManagerCardsScreen(
                                                             shape = RoundedCornerShape(6.dp),
                                                             modifier = Modifier.height(26.dp)
                                                         ) {
-                                                            Text("تجديد", fontFamily = CairoFontFamily, fontSize = 10.sp, color = Brand.primary)
+                                                            Text("تجديد", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.primary)
                                                         }
 
                                                         // Quick delete button
@@ -1527,7 +1527,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.FirstPage,
                                     contentDescription = "الصفحة الأولى",
-                                    tint = if (safeCurrentPage > 1) Brand.primary else Color(0xFF94A3B8),
+                                    tint = if (safeCurrentPage > 1) Brand.primary else Brand.textMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1547,7 +1547,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.ChevronRight,
                                     contentDescription = "التالي",
-                                    tint = if (safeCurrentPage < totalPages) Brand.primary else Color(0xFF94A3B8),
+                                    tint = if (safeCurrentPage < totalPages) Brand.primary else Brand.textMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1588,7 +1588,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.ChevronLeft,
                                     contentDescription = "السابق",
-                                    tint = if (safeCurrentPage > 1) Brand.primary else Color(0xFF94A3B8),
+                                    tint = if (safeCurrentPage > 1) Brand.primary else Brand.textMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1608,7 +1608,7 @@ fun UserManagerCardsScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.LastPage,
                                     contentDescription = "الصفحة الأخيرة",
-                                    tint = if (safeCurrentPage < totalPages) Brand.primary else Color(0xFF94A3B8),
+                                    tint = if (safeCurrentPage < totalPages) Brand.primary else Brand.textMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

@@ -327,7 +327,7 @@ fun UserManagerProfilesDialog(
                                         Icon(
                                             imageVector = Icons.Outlined.LayersClear,
                                             contentDescription = null,
-                                            tint = Color(0xFF94A3B8),
+                                            tint = Brand.textMuted,
                                             modifier = Modifier.size(48.dp)
                                         )
                                         Text(
@@ -340,7 +340,7 @@ fun UserManagerProfilesDialog(
                                             text = "انقر على 'استيراد باقات اليوزر مانجر' أو 'إضافة باقة' للبدء",
                                             fontFamily = CairoFontFamily,
                                             fontSize = 12.sp,
-                                            color = Color(0xFF94A3B8)
+                                            color = Brand.textMuted
                                         )
                                     }
                                 }
@@ -395,7 +395,7 @@ fun UserManagerProfilesDialog(
                                                 Icon(
                                                     imageVector = Icons.Filled.ChevronRight,
                                                     contentDescription = "السابق",
-                                                    tint = if (currentPage > 1) Brand.primary else Color(0xFF94A3B8),
+                                                    tint = if (currentPage > 1) Brand.primary else Brand.textMuted,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Text(
@@ -403,7 +403,7 @@ fun UserManagerProfilesDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (currentPage > 1) Brand.primary else Color(0xFF94A3B8)
+                                                    color = if (currentPage > 1) Brand.primary else Brand.textMuted
                                                 )
                                             }
                                         }
@@ -461,12 +461,12 @@ fun UserManagerProfilesDialog(
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (currentPage < totalPages) Brand.primary else Color(0xFF94A3B8)
+                                                    color = if (currentPage < totalPages) Brand.primary else Brand.textMuted
                                                 )
                                                 Icon(
                                                     imageVector = Icons.Filled.ChevronLeft,
                                                     contentDescription = "التالي",
-                                                    tint = if (currentPage < totalPages) Brand.primary else Color(0xFF94A3B8),
+                                                    tint = if (currentPage < totalPages) Brand.primary else Brand.textMuted,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -930,7 +930,7 @@ fun ProfileEditDialog(
                         FilterChip(
                             selected = validity == duration,
                             onClick = { validity = duration },
-                            label = { Text(label, fontFamily = CairoFontFamily, fontSize = 10.sp) }
+                            label = { Text(label, fontFamily = CairoFontFamily, fontSize = 11.sp) }
                         )
                     }
                 }

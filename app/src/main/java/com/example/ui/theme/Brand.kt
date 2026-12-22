@@ -34,7 +34,7 @@ object BrandPalette {
     const val BorderStrong: Long = 0xFFC3CBDD
     const val TextPrimary: Long = 0xFF0F172A
     const val TextSecondary: Long = 0xFF475569
-    const val TextMuted: Long = 0xFF64748B
+    const val TextMuted: Long = 0xFF5B6B82
 
     // Neutrals (dark)
     const val BackgroundDark: Long = 0xFF0B1020

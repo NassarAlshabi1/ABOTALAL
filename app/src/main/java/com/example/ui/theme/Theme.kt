@@ -21,12 +21,12 @@ private val DarkColorScheme = darkColorScheme(
     onSecondary = OnSecondaryDark,
     onBackground = OnBackgroundDark,
     onSurface = OnSurfaceDark,
-    error = ErrorColor,
+    error = Color(BrandPalette.ErrorDark),
     primaryContainer = Color(0xFF312E81),
     onPrimaryContainer = Color(0xFFE0E7FF),
     surfaceVariant = Color(BrandPalette.SurfaceDarkAlt),
     onSurfaceVariant = Color(BrandPalette.TextSecondaryDark),
-    outline = Color(BrandPalette.BorderDark)
+    outline = Color(BrandPalette.TextMutedDark)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -44,7 +44,7 @@ private val LightColorScheme = lightColorScheme(
     onPrimaryContainer = Brand.onPrimaryContainer,
     surfaceVariant = Brand.surfaceSubtle,
     onSurfaceVariant = Brand.textSecondary,
-    outline = Brand.border
+    outline = Color(0xFF7A8699)
 )
 
 @Composable

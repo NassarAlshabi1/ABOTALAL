@@ -36,6 +36,9 @@ class ThemeContrastTest {
             BrandPalette.TextPrimary to BrandPalette.Background,
             BrandPalette.TextSecondary to BrandPalette.Surface,
             BrandPalette.TextMuted to BrandPalette.Surface,
+            BrandPalette.TextMuted to BrandPalette.Background,
+            BrandPalette.TextMuted to BrandPalette.SurfaceSubtle,
+            BrandPalette.TextMuted to BrandPalette.SurfaceMuted,
             BrandPalette.Primary to BrandPalette.Background,
             BrandPalette.OnPrimaryContainer to BrandPalette.PrimaryContainer,
             BrandPalette.OnSuccessContainer to BrandPalette.SuccessContainer,
@@ -56,6 +59,10 @@ class ThemeContrastTest {
             BrandPalette.TextSecondaryDark to BrandPalette.SurfaceDark,
             BrandPalette.TextMutedDark to BrandPalette.SurfaceDark,
             BrandPalette.PrimaryDarkTheme to BrandPalette.BackgroundDark,
+            BrandPalette.ErrorDark to BrandPalette.SurfaceDark,
+            BrandPalette.SuccessDark to BrandPalette.SurfaceDark,
+            BrandPalette.WarningDark to BrandPalette.SurfaceDark,
+            BrandPalette.InfoDark to BrandPalette.SurfaceDark,
             BrandPalette.BackgroundDark to BrandPalette.PrimaryDarkTheme,
         )
         for ((fg, bg) in pairs) {

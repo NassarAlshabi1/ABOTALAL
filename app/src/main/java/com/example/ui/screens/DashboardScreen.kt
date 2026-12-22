@@ -1075,7 +1075,7 @@ fun DashboardScreen(
                     ) {
                         Text(
                             text = "جديد",
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

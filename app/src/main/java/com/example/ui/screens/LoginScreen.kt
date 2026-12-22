@@ -778,7 +778,7 @@ fun LoginScreen(
                                                     ) {
                                                         Text(
                                                             text = "+ إضافة .sn.mynetname.net",
-                                                            fontSize = 10.sp,
+                                                            fontSize = 11.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = Brand.onSuccessContainer,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -850,7 +850,7 @@ fun LoginScreen(
                                                     label = { Text("خادم L2TP") },
                                                     placeholder = { Text("ath.vpnbersama.us") },
                                                     supportingText = {
-                                                        Text("يمكن إضافة المنفذ: ath.vpnbersama.us:13196", fontSize = 9.sp)
+                                                        Text("يمكن إضافة المنفذ: ath.vpnbersama.us:13196", fontSize = 11.sp)
                                                     },
                                                     leadingIcon = {
                                                         Icon(
@@ -869,7 +869,7 @@ fun LoginScreen(
                                                         l2tpPort = value.filter { it.isDigit() }.take(5)
                                                     },
                                                     label = { Text("منفذ L2TP") },
-                                                    supportingText = { Text("داخل IPsec عادة 1701", fontSize = 9.sp) },
+                                                    supportingText = { Text("داخل IPsec عادة 1701", fontSize = 11.sp) },
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                                     modifier = Modifier.width(96.dp),
                                                     shape = RoundedCornerShape(12.dp),
@@ -1051,7 +1051,7 @@ fun LoginScreen(
                                                                 "بوابة النفق: $peer — يمكنك تعديل العنوان يدويًا."
                                                             else
                                                                 "اتركه فارغًا ليُستخدم عنوان بوابة L2TP بعد الاتصال.",
-                                                            fontSize = 10.sp
+                                                            fontSize = 11.sp
                                                         )
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -1091,7 +1091,7 @@ fun LoginScreen(
                                                     ) {
                                                         Text(
                                                             text = chipLabel,
-                                                            fontSize = 10.sp,
+                                                            fontSize = 11.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = if (vpnPort == chipPort) MaterialTheme.colorScheme.onPrimary
                                                             else MaterialTheme.colorScheme.onSurfaceVariant,

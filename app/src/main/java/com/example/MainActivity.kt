@@ -347,7 +347,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                                 text = conn?.host?.takeIf { it.isNotBlank() } ?: "-",
                                                 fontFamily = CairoFontFamily,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                                                fontSize = 10.sp
+                                                fontSize = 11.sp
                                             )
                                         }
                                     }
@@ -377,7 +377,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                             text = "إدارة وطباعة الكروت",
                                             fontFamily = CairoFontFamily,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                                            fontSize = 9.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }

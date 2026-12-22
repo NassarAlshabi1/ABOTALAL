@@ -101,7 +101,7 @@ internal fun RowScope.AccessModeOption(
                 )
                 Text(
                     text = subtitle,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
@@ -142,7 +142,7 @@ internal fun RowScope.LocalModeChip(
             Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = label,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1

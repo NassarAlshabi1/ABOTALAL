@@ -41,6 +41,7 @@ import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.theme.Brand
+import com.example.ui.theme.netCraftColors
 
 sealed class ToolsActiveView {
     object MainList : ToolsActiveView()
@@ -196,7 +197,7 @@ fun ToolsScreen(
                                                 ) {
                                                     Text(
                                                         text = "PRO",
-                                                        fontSize = 10.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = Color.White,
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -279,7 +280,7 @@ fun ToolsScreen(
                         item {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                                 elevation = CardDefaults.cardElevation(3.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -358,7 +359,7 @@ fun ToolsScreen(
                         item {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                                 elevation = CardDefaults.cardElevation(3.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -374,14 +375,14 @@ fun ToolsScreen(
                                         ) {
                                             Surface(
                                                 shape = CircleShape,
-                                                color = Color(0xFF0088CC).copy(alpha = 0.15f),
+                                                color = Color(0xFF0077B3).copy(alpha = 0.15f),
                                                 modifier = Modifier.size(44.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         Icons.AutoMirrored.Filled.Send,
                                                         contentDescription = null,
-                                                        tint = Color(0xFF0088CC),
+                                                        tint = Color(0xFF0077B3),
                                                         modifier = Modifier.size(24.dp)
                                                     )
                                                 }
@@ -397,7 +398,7 @@ fun ToolsScreen(
                                                         fontFamily = CairoFontFamily,
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 15.sp,
-                                                        color = Color(0xFF0088CC)
+                                                        color = Color(0xFF0077B3)
                                                     )
                                                     Surface(
                                                         shape = RoundedCornerShape(6.dp),
@@ -405,9 +406,9 @@ fun ToolsScreen(
                                                     ) {
                                                         Text(
                                                             text = "VIP Bot",
-                                                            fontSize = 10.sp,
+                                                            fontSize = 11.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFF0088CC),
+                                                            color = Color(0xFF0077B3),
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                         )
                                                     }
@@ -416,7 +417,7 @@ fun ToolsScreen(
                                                     text = "إعداد بوت التيليجرام وتثبيت تنبيهات أحداث مجدولة على الراوتر بتأكيد",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
-                                                    color = Color.Gray
+                                                    color = Brand.textMuted
                                                 )
                                             }
                                         }
@@ -432,7 +433,7 @@ fun ToolsScreen(
                                             onClick = { activeSubView = ToolsActiveView.TelegramConfig },
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0088CC))
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077B3))
                                         ) {
                                             Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -447,7 +448,7 @@ fun ToolsScreen(
                         item {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                                 elevation = CardDefaults.cardElevation(3.dp),
                                 modifier = Modifier.fillMaxWidth().clickable { onOpenSettings() }
                             ) {
@@ -469,7 +470,7 @@ fun ToolsScreen(
                                         Text("مركز الإعدادات", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                         Text(
                                             "المظهر وجلسات الكروت والخدمات المرتبطة وحول/الدعم في مكان واحد",
-                                            fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.Gray
+                                            fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted
                                         )
                                     }
                                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "فتح", tint = Brand.textMuted)
@@ -703,7 +704,7 @@ private fun SectionHeader(title: String, count: Int) {
             fontFamily = CairoFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 15.sp,
-            color = Brand.textPrimary
+            color = netCraftColors().textPrimary
         )
         Surface(
             shape = RoundedCornerShape(10.dp),
@@ -736,7 +737,7 @@ private fun ToolsGrid(
                 rowItems.forEach { item ->
                     Card(
                         shape = RoundedCornerShape(10.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                         elevation = CardDefaults.cardElevation(1.5.dp),
                         modifier = Modifier
                             .weight(1f)

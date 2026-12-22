@@ -679,7 +679,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                                     }
                                                 }
                                             },
-                                            label = { Text(choice.title, fontFamily = CairoFontFamily, fontSize = 10.sp) },
+                                            label = { Text(choice.title, fontFamily = CairoFontFamily, fontSize = 11.sp) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -752,7 +752,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                                             command,
                                                             style = TextStyle(
                                                                 fontFamily = FontFamily.Monospace,
-                                                                fontSize = 10.sp,
+                                                                fontSize = 11.sp,
                                                                 textDirection = TextDirection.Ltr
                                                             ),
                                                             color = textColor
@@ -761,7 +761,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                                 }
                                             }
                                         }
-                                        Text("سيُنشئ التطبيق نسخة احتياطية تلقائيًا قبل التنفيذ، ويتوقف عند أول خطأ.", fontFamily = CairoFontFamily, fontSize = 10.sp, color = subdued)
+                                        Text("سيُنشئ التطبيق نسخة احتياطية تلقائيًا قبل التنفيذ، ويتوقف عند أول خطأ.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
                                         Button(
                                             onClick = { showApplyConfirmation = true },
                                             enabled = selectedFixes.isNotEmpty() && isConnected && !isApplying,
@@ -884,17 +884,17 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 FilterChip(
                                     selected = provider == "kiyara",
                                     onClick = { provider = AiProvider.KIYARA.storageId; showKey = false },
-                                    label = { Text("Kiyara", fontFamily = CairoFontFamily, fontSize = 10.sp) }
+                                    label = { Text("Kiyara", fontFamily = CairoFontFamily, fontSize = 11.sp) }
                                 )
                                 FilterChip(
                                     selected = provider == "gemini",
                                     onClick = { provider = AiProvider.GEMINI.storageId; showKey = false },
-                                    label = { Text("Google Gemini", fontFamily = CairoFontFamily, fontSize = 10.sp) }
+                                    label = { Text("Google Gemini", fontFamily = CairoFontFamily, fontSize = 11.sp) }
                                 )
                                 FilterChip(
                                     selected = provider == "meta",
                                     onClick = { provider = AiProvider.META.storageId; showKey = false },
-                                    label = { Text("Meta Muse", fontFamily = CairoFontFamily, fontSize = 10.sp) }
+                                    label = { Text("Meta Muse", fontFamily = CairoFontFamily, fontSize = 11.sp) }
                                 )
                             }
                             Text(
@@ -967,7 +967,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         FilterChip(
                                             selected = geminiModel == fetchedModel.id,
                                             onClick = { geminiModel = fetchedModel.id },
-                                            label = { Text(fetchedModel.label, fontFamily = CairoFontFamily, fontSize = 10.sp) }
+                                            label = { Text(fetchedModel.label, fontFamily = CairoFontFamily, fontSize = 11.sp) }
                                         )
                                     }
                                 }
@@ -982,7 +982,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         FilterChip(
                                             selected = metaModel.trim() == preset.id,
                                             onClick = { metaModel = preset.id },
-                                            label = { Text(preset.label, fontFamily = CairoFontFamily, fontSize = 10.sp) }
+                                            label = { Text(preset.label, fontFamily = CairoFontFamily, fontSize = 11.sp) }
                                         )
                                     }
                                 }
@@ -1005,7 +1005,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         FilterChip(
                                             selected = metaModel == fetchedModel.id,
                                             onClick = { metaModel = fetchedModel.id },
-                                            label = { Text(fetchedModel.label, fontFamily = CairoFontFamily, fontSize = 10.sp) }
+                                            label = { Text(fetchedModel.label, fontFamily = CairoFontFamily, fontSize = 11.sp) }
                                         )
                                     }
                                 }
@@ -1020,7 +1020,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         FilterChip(
                                             selected = kiyaraModel.trim() == preset.id,
                                             onClick = { kiyaraModel = preset.id },
-                                            label = { Text(preset.label, fontFamily = CairoFontFamily, fontSize = 10.sp) }
+                                            label = { Text(preset.label, fontFamily = CairoFontFamily, fontSize = 11.sp) }
                                         )
                                     }
                                 }
@@ -1246,7 +1246,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 command,
                                 style = TextStyle(
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     textDirection = TextDirection.Ltr
                                 )
                             )
@@ -1370,7 +1370,7 @@ private fun StatusPill(text: String, color: Color) {
             text,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
             fontFamily = CairoFontFamily,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = color
         )

@@ -200,7 +200,7 @@ fun PortsBandwidthScreen(
                     item {
                         Card(
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                             elevation = CardDefaults.cardElevation(3.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -266,7 +266,7 @@ fun PortsBandwidthScreen(
                                             Text(
                                                 text = "الحجم: ${formatBytes(totalRxBytes)}",
                                                 fontFamily = CairoFontFamily,
-                                                fontSize = 10.sp,
+                                                fontSize = 11.sp,
                                                 color = Brand.accent
                                             )
                                         }
@@ -306,7 +306,7 @@ fun PortsBandwidthScreen(
                                             Text(
                                                 text = "الحجم: ${formatBytes(totalTxBytes)}",
                                                 fontFamily = CairoFontFamily,
-                                                fontSize = 10.sp,
+                                                fontSize = 11.sp,
                                                 color = Color(0xFF9333EA)
                                             )
                                         }
@@ -490,7 +490,7 @@ private fun PortCard(
 ) {
     Card(
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
         elevation = CardDefaults.cardElevation(2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -556,7 +556,7 @@ private fun PortCard(
                         Text(
                             text = if (iface.running) "متصل وفعال" else "معطل / مفصول",
                             fontFamily = CairoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (iface.running) Color(0xFF15803D) else Color(0xFFB91C1C)
                         )
@@ -594,7 +594,7 @@ private fun PortCard(
                         Text(
                             text = "الحجم: ${formatBytes(iface.rxByte)}",
                             fontFamily = CairoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = Color.Gray
                         )
                     }
@@ -623,7 +623,7 @@ private fun PortCard(
                         Text(
                             text = "الحجم: ${formatBytes(iface.txByte)}",
                             fontFamily = CairoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = Color.Gray
                         )
                     }

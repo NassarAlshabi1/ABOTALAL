@@ -125,7 +125,7 @@ fun TelegramBotConfigScreen(
                                 Brush.horizontalGradient(
                                     listOf(
                                         Color(0xFF006699),
-                                        Color(0xFF0088CC),
+                                        Color(0xFF0077B3),
                                         Brand.primary
                                     )
                                 )
@@ -179,7 +179,7 @@ fun TelegramBotConfigScreen(
                                         ) {
                                             Text(
                                                 text = "VIP Bot",
-                                                fontSize = 10.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -240,7 +240,7 @@ fun TelegramBotConfigScreen(
                 TabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = Color.White,
-                    contentColor = Color(0xFF0088CC),
+                    contentColor = Color(0xFF0077B3),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Tab(
@@ -746,7 +746,7 @@ private fun BotConnectionTab(
         item {
             Card(
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                 elevation = CardDefaults.cardElevation(2.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -789,7 +789,7 @@ private fun BotConnectionTab(
                                     Icon(
                                         imageVector = if (bot.isConnected) Icons.Filled.CheckCircle else Icons.Filled.SmartToy,
                                         contentDescription = null,
-                                        tint = if (bot.isConnected) Brand.success else Color(0xFF0088CC),
+                                        tint = if (bot.isConnected) Brand.success else Color(0xFF0077B3),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -804,7 +804,7 @@ private fun BotConnectionTab(
         item {
             Card(
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                 elevation = CardDefaults.cardElevation(2.dp)
             ) {
                 Column(
@@ -816,7 +816,7 @@ private fun BotConnectionTab(
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = Color(0xFF0088CC)
+                        color = Color(0xFF0077B3)
                     )
 
                     OutlinedTextField(
@@ -847,7 +847,7 @@ private fun BotConnectionTab(
                                     if (isTestingConnection) {
                                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Icon(Icons.Filled.NetworkCheck, contentDescription = "فحص التوكن", tint = Color(0xFF0088CC))
+                                        Icon(Icons.Filled.NetworkCheck, contentDescription = "فحص التوكن", tint = Color(0xFF0077B3))
                                     }
                                 }
                             }
@@ -901,7 +901,7 @@ private fun BotConnectionTab(
         item {
             Card(
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                 elevation = CardDefaults.cardElevation(2.dp)
             ) {
                 Column(
@@ -922,9 +922,9 @@ private fun BotConnectionTab(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = Color(0xFF0088CC))
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = Color(0xFF0077B3))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("فتح المحادثة في تطبيق تيليجرام", fontFamily = CairoFontFamily, color = Color(0xFF0088CC), fontWeight = FontWeight.Bold)
+                        Text("فتح المحادثة في تطبيق تيليجرام", fontFamily = CairoFontFamily, color = Color(0xFF0077B3), fontWeight = FontWeight.Bold)
                     }
 
                     // Button: Test Send Message
@@ -932,7 +932,7 @@ private fun BotConnectionTab(
                         onClick = onSendTestMessage,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0088CC))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077B3))
                     ) {
                         if (isSendingTestMsg) {
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -1045,7 +1045,7 @@ private fun AlertToggleCard(
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
         elevation = CardDefaults.cardElevation(2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1063,14 +1063,14 @@ private fun AlertToggleCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (enabled && checked) Color(0xFF0088CC).copy(alpha = 0.12f) else Brand.surfaceSubtle,
+                    color = if (enabled && checked) Color(0xFF0077B3).copy(alpha = 0.12f) else Brand.surfaceSubtle,
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (enabled && checked) Color(0xFF0088CC) else Color.Gray,
+                            tint = if (enabled && checked) Color(0xFF0077B3) else Color.Gray,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -1106,7 +1106,7 @@ private fun AlertToggleCard(
                 checked = enabled && checked,
                 onCheckedChange = if (enabled) onCheckedChange else null,
                 enabled = enabled,
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF0088CC))
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF0077B3))
             )
         }
     }
@@ -1159,7 +1159,7 @@ private fun BotCommandsTab(
         items(commands) { cmd ->
             Card(
                 shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
                 elevation = CardDefaults.cardElevation(1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1175,7 +1175,7 @@ private fun BotCommandsTab(
                             text = cmd.first,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = Color(0xFF0088CC)
+                            color = Color(0xFF0077B3)
                         )
                         Text(
                             text = cmd.second,
@@ -1192,7 +1192,7 @@ private fun BotCommandsTab(
                         Text(
                             text = "غير مفعّل بعد",
                             fontFamily = CairoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = Color.Gray,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
