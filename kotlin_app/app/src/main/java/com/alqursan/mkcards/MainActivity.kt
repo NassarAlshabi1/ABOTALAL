@@ -4,21 +4,31 @@ package com.alqursan.mkcards
 // hotspot_tab_add_cards (إضافة كروت) / hotspot_tab_manage_plans (إدارة الباقات)
 // usermanager_tab_add_cards / usermanager_tab_manage_plans / التصاميم والمعاينة
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.alqursan.mkcards.i18n.MkStrings
 import com.alqursan.mkcards.ui.addcards.HotspotAddCardsScreen
 import com.alqursan.mkcards.ui.addcards.MkBatch
@@ -46,13 +56,60 @@ import com.alqursan.mkcards.ui.theme.MkCardsTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashLogger()
+        val lastCrashReport = readLastCrashReport()
         setContent {
             MkCardsTheme {
                 Surface(modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background) {
-                    AppRoot()
+                    AppRoot(crashReport = lastCrashReport)
                 }
             }
+        }
+    }
+
+    private fun crashFile(): java.io.File {
+        val dir = getExternalFilesDir(null) ?: filesDir
+        return java.io.File(dir, "last_crash.txt")
+    }
+
+    private fun readLastCrashReport(): String? = try {
+        val f = crashFile()
+        if (f.exists() && f.length() > 0) f.readText().take(4000) else null
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * مسجّل الأعطال: يكتب آخر انهيار إلى last_crash.txt في مجلد التطبيق الخارجي
+     * (Android/data/com.alqursan.mkcards/files/last_crash.txt) ليمكن مشاركته
+     * بدون adb — يبقى السلوك الأصلي كما هو (يمرّر الانهيار للمُعالج الافتراضي).
+     */
+    private fun installCrashLogger() {
+        val parent = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                val dir = getExternalFilesDir(null) ?: filesDir
+                val stamp = java.text.SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                    .format(java.util.Date())
+                val sb = StringBuilder()
+                sb.append("time: ").append(stamp).append('\n')
+                sb.append("thread: ").append(thread.name).append('\n')
+                sb.append(android.util.Log.getStackTraceString(error)).append('\n')
+                var cause = error.cause
+                var depth = 1
+                while (cause != null && depth < 8) {
+                    sb.append("---- cause #").append(depth).append(" ----\n")
+                    sb.append(android.util.Log.getStackTraceString(cause)).append('\n')
+                    cause = cause.cause
+                    depth++
+                }
+                java.io.File(dir, "last_crash.txt").writeText(sb.toString())
+            } catch (_: Throwable) {
+                // لا نعطل مسار الانهيار الأصلي أبداً
+            }
+            parent?.uncaughtException(thread, error)
         }
     }
 }
@@ -69,8 +126,13 @@ enum class AppDestination(val title: String) {
 }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(crashReport: String? = null) {
     var destination by remember { mutableStateOf(AppDestination.HOTSPOT_ADD_CARDS) }
+    var showCrashDialog by remember { mutableStateOf(crashReport != null) }
+
+    if (showCrashDialog && crashReport != null) {
+        LastCrashDialog(report = crashReport, onDismiss = { showCrashDialog = false })
+    }
 
     // بيانات العرض الحالية — تُستبدل لاحقاً بمزودات الحالة الحقيقية
     // (routers/plans/batches من infra/storage كما في الأصل)
@@ -157,3 +219,48 @@ private fun samplePlans() = listOf(
     MkPlan(id = "p3", name = "UM شهري", price = 10000.0, validityDays = 30,
         downloadGb = 100.0, mode = PlanMode.USERMANAGER),
 )
+
+/**
+ * حوار تقرير آخر انهيار — يظهر عند الإقلاع إذا وُجد last_crash.txt من تشغيل سابق.
+ * يتيح مشاركة نص التقرير (واتساب/تيليجرام/بريد…) أو حذفه — بدون الحاجة إلى adb.
+ */
+@Composable
+private fun LastCrashDialog(report: String, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تقرير آخر انهيار — آخر تشغيل") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(report, fontSize = 11.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                try {
+                    val send = Intent(Intent.ACTION_SEND)
+                    send.type = "text/plain"
+                    send.putExtra(Intent.EXTRA_SUBJECT, "MKCards last_crash.txt")
+                    send.putExtra(Intent.EXTRA_TEXT, report)
+                    ctx.startActivity(Intent.createChooser(send, "مشاركة تقرير الانهيار"))
+                } catch (_: Throwable) {
+                }
+            }) { Text("مشاركة التقرير") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                try {
+                    val dir = ctx.getExternalFilesDir(null) ?: ctx.filesDir
+                    java.io.File(dir, "last_crash.txt").delete()
+                } catch (_: Throwable) {
+                }
+                onDismiss()
+            }) { Text("حذف التقرير") }
+        },
+    )
+}
