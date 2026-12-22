@@ -71,7 +71,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,12 +140,12 @@ fun DesignsScreen(
     onBack: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val designs by viewModel.designs.collectAsState()
-    val selectedDesign by viewModel.selectedDesign.collectAsState()
-    val draftDesign by viewModel.draftDesign.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-    val isMutating by viewModel.isMutating.collectAsState()
-    val designFeedback by viewModel.feedback.collectAsState()
+    val designs by viewModel.designs.collectAsStateWithLifecycle()
+    val selectedDesign by viewModel.selectedDesign.collectAsStateWithLifecycle()
+    val draftDesign by viewModel.draftDesign.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val isMutating by viewModel.isMutating.collectAsStateWithLifecycle()
+    val designFeedback by viewModel.feedback.collectAsStateWithLifecycle()
     
     val activeDesign = draftDesign ?: selectedDesign
     

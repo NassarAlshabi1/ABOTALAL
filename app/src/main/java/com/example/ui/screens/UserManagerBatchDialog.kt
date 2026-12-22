@@ -3448,7 +3448,7 @@ fun UserManagerBatchFullDialog(
                                                                     reprintConfirmedId = null
                                                                     credentialWarningConfirmedId = null
                                                                     if (batch.credentialsStale) {
-                                                                        viewModel.repository.clearStaleBatch(batch.batchId)
+                                                                        viewModel.clearStaleBatch(batch.batchId)
                                                                     }
                                                                 },
                                                                 enabled = !controlsLocked,

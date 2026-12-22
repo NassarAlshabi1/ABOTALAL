@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
 import androidx.compose.ui.semantics.semantics
@@ -49,7 +50,7 @@ fun PortsBandwidthScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val interfaces by viewModel.interfaces.collectAsState()
+    val interfaces by viewModel.interfaces.collectAsStateWithLifecycle()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("الكل") } // الكل, إيثرنت, وايرلس, جسور

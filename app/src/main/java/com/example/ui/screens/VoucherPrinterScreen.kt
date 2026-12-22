@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
 import androidx.compose.ui.semantics.semantics
@@ -205,15 +206,15 @@ fun VoucherPrinterScreen(
     val scope = rememberCoroutineScope()
 
     // 1. Service Profiles State
-    val hotspotProfiles by viewModel.hotspotProfiles.collectAsState()
-    val userManagerProfiles by viewModel.userManagerProfiles.collectAsState()
-    val parallelSessions by viewModel.parallelVoucherSessions.collectAsState()
-    val batchProgress by viewModel.batchProgress.collectAsState()
-    val savedConnections by viewModel.savedConnections.collectAsState()
-    val currentConnection by viewModel.currentConnection.collectAsState()
-    val isConnectingRouter by viewModel.isConnecting.collectAsState()
-    val routerConnectionError by viewModel.connectionError.collectAsState()
-    val batchHistory by viewModel.batchHistory.collectAsState()
+    val hotspotProfiles by viewModel.hotspotProfiles.collectAsStateWithLifecycle()
+    val userManagerProfiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
+    val parallelSessions by viewModel.parallelVoucherSessions.collectAsStateWithLifecycle()
+    val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
+    val savedConnections by viewModel.savedConnections.collectAsStateWithLifecycle()
+    val currentConnection by viewModel.currentConnection.collectAsStateWithLifecycle()
+    val isConnectingRouter by viewModel.isConnecting.collectAsStateWithLifecycle()
+    val routerConnectionError by viewModel.connectionError.collectAsStateWithLifecycle()
+    val batchHistory by viewModel.batchHistory.collectAsStateWithLifecycle()
 
     // 2. Settings States
     var selectedMode by rememberSaveable(stateSaver = enumSaver()) { mutableStateOf(initialMode) }

@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -51,8 +52,8 @@ fun UserManagerProfilesDialog(
 ) {
     val colors = netCraftColors()
     val context = LocalContext.current
-    val profiles by viewModel.userManagerProfiles.collectAsState()
-    val userManagerUsers by viewModel.userManagerUsers.collectAsState()
+    val profiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
+    val userManagerUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
 
     // Dialogs state
     var showAddDialog by remember { mutableStateOf(false) }

@@ -146,11 +146,11 @@ fun UserManagerScreen(
     onCardFilterConsumed: () -> Unit = {},
 ) {
     val colors = netCraftColors()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val conn by viewModel.currentConnection.collectAsState()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val conn by viewModel.currentConnection.collectAsStateWithLifecycle()
     val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
-    val userManagerUsers by viewModel.userManagerUsers.collectAsState()
-    val userManagerProfiles by viewModel.userManagerProfiles.collectAsState()
+    val userManagerUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
+    val userManagerProfiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
 
     // Dialog & Screen states
@@ -185,24 +185,23 @@ fun UserManagerScreen(
     var printingBatchId by remember { mutableStateOf<String?>(null) }
     var journalDismissConfirmId by remember { mutableStateOf<String?>(null) }
     var resumingJournalId by remember { mutableStateOf<String?>(null) }
-    val batchProgress by viewModel.batchProgress.collectAsState()
+    val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
 
     // Batch records — persisted in Room (generated_batches) so history and
     // the exact created cards survive app restarts. batchHistory is already
     // filtered to the current router identity by the ViewModel;
     // legacyBatchHistory holds pre-v9 host-only rows, shown separately in
     // the dialog (delete-only) and never merged into this router's list.
-    val batchHistory by viewModel.batchHistory.collectAsState()
-    val legacyBatchHistory by viewModel.legacyBatchHistory.collectAsState()
-    val legacyReconciliationCount by viewModel.legacyReconciliationCount.collectAsState()
-    val incompleteJournals by viewModel.incompleteBatchJournals.collectAsState()
-    val cardOutbox by viewModel.cardOutbox.collectAsState()
-    val staleBatchIds by viewModel.repository.staleBatchIds
+    val batchHistory by viewModel.batchHistory.collectAsStateWithLifecycle()
+    val legacyBatchHistory by viewModel.legacyBatchHistory.collectAsStateWithLifecycle()
+    val legacyReconciliationCount by viewModel.legacyReconciliationCount.collectAsStateWithLifecycle()
+    val incompleteJournals by viewModel.incompleteBatchJournals.collectAsStateWithLifecycle()
+    val cardOutbox by viewModel.cardOutbox.collectAsStateWithLifecycle()
+    val staleBatchIds by viewModel.staleBatchIds
         .collectAsStateWithLifecycle(initialValue = emptySet())
-    val incompleteCredentialChanges by viewModel.repository
-        .incompleteCredentialChanges
+    val incompleteCredentialChanges by viewModel.incompleteCredentialChanges
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val credentialProgress by viewModel.repository.credentialChangeProgress
+    val credentialProgress by viewModel.credentialChangeProgress
         .collectAsStateWithLifecycle()
     var resumingCredentialId by remember { mutableStateOf<String?>(null) }
     var stalePrintConfirmedId by remember { mutableStateOf<String?>(null) }
@@ -565,7 +564,7 @@ fun UserManagerScreen(
                                     )
                                     TextButton(
                                         onClick = {
-                                            viewModel.repository.cancelCredentialChange()
+                                            viewModel.cancelCredentialChange()
                                         }
                                     ) {
                                         Text(
@@ -612,7 +611,7 @@ fun UserManagerScreen(
                                             onClick = {
                                                 if (resumingCredentialId != null) return@Button
                                                 resumingCredentialId = journal.operationId
-                                                viewModel.repository.resumeCredentialChange(
+                                                viewModel.resumeCredentialChange(
                                                     operationId = journal.operationId,
                                                     onSuccess = { count ->
                                                         resumingCredentialId = null
@@ -1063,7 +1062,7 @@ fun UserManagerScreen(
                                                         // system print dialog owns the rest.
                                                         stalePrintConfirmedId = null
                                                         if (batch.credentialsStale) {
-                                                            viewModel.repository.clearStaleBatch(batch.batchId)
+                                                            viewModel.clearStaleBatch(batch.batchId)
                                                         }
                                                         feedbackMessage = "تم تسليم ${cardsToPrint.size} كرت إلى نظام الطباعة؛ أكمل من نافذة الطباعة."
                                                     } catch (e: Exception) {

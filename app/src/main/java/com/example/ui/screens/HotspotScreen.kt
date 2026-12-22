@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
 import androidx.compose.ui.semantics.semantics
@@ -57,9 +58,9 @@ fun HotspotScreen(
     initialProfileFilter: String? = null,
     onProfileFilterConsumed: () -> Unit = {},
 ) {
-    val activeUsers by viewModel.activeHotspot.collectAsState()
-    val hotspotUsers by viewModel.hotspotUsers.collectAsState()
-    val profiles by viewModel.hotspotProfiles.collectAsState()
+    val activeUsers by viewModel.activeHotspot.collectAsStateWithLifecycle()
+    val hotspotUsers by viewModel.hotspotUsers.collectAsStateWithLifecycle()
+    val profiles by viewModel.hotspotProfiles.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableIntStateOf(0) }
     val tabs = listOf(

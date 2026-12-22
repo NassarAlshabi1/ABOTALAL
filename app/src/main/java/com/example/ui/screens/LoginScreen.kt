@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
@@ -74,12 +75,12 @@ fun LoginScreen(
     viewModel: MikroTikViewModel,
     onLoginSuccess: () -> Unit
 ) {
-    val savedConnections by viewModel.savedConnections.collectAsState()
-    val isConnecting by viewModel.isConnecting.collectAsState()
-    val connectionError by viewModel.connectionError.collectAsState()
-    val tlsTrustPrompt by viewModel.tlsTrustRequest.collectAsState()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val l2tpStatus by L2tpStatusRepository.state.collectAsState()
+    val savedConnections by viewModel.savedConnections.collectAsStateWithLifecycle()
+    val isConnecting by viewModel.isConnecting.collectAsStateWithLifecycle()
+    val connectionError by viewModel.connectionError.collectAsStateWithLifecycle()
+    val tlsTrustPrompt by viewModel.tlsTrustRequest.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val l2tpStatus by L2tpStatusRepository.state.collectAsStateWithLifecycle()
 
     // Back button confirmation dialog
     var showExitAppDialog by remember { mutableStateOf(false) }

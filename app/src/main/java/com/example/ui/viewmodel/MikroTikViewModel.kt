@@ -56,7 +56,7 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     private val routerDao = database.routerDao()
     private val logDao = database.activityLogDao()
     
-    val repository = MikroTikRepository(
+    private val repository = MikroTikRepository(
         application, logDao, database.cacheDao(),
         database.batchJournalDao(), database.generatedBatchDao(),
         database.cardOutboxDao()
@@ -1278,6 +1278,33 @@ class MikroTikViewModel(application: Application) : AndroidViewModel(application
     fun shutdownSystem(onSuccess: (String) -> Unit, onError: (String) -> Unit) {
         repository.shutdownRouter(onSuccess, onError)
     }
+
+    // Credential-change / stale-batch surface for UI (repository stays private)
+    val credentialChangeProgress = repository.credentialChangeProgress
+    val incompleteCredentialChanges = repository.incompleteCredentialChanges
+    val staleBatchIds = repository.staleBatchIds
+
+    fun cancelCredentialChange(): Boolean = repository.cancelCredentialChange()
+
+    fun resumeCredentialChange(
+        operationId: String,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit,
+    ) = repository.resumeCredentialChange(operationId, onSuccess, onError)
+
+    fun clearStaleBatch(batchId: String) = repository.clearStaleBatch(batchId)
+
+    fun backupUserManagerDatabase(
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit = {},
+        skipStorageCheck: Boolean = false,
+    ) = repository.backupUserManagerDatabase(onSuccess, onError, skipStorageCheck)
+
+    fun repairSelectedCards(
+        confirmedUsernames: List<String>,
+        onSuccess: (repaired: Int, skipped: Int) -> Unit,
+        onError: (String) -> Unit,
+    ) = repository.repairSelectedCards(confirmedUsernames, onSuccess, onError)
 
     val neighbors = repository.neighbors
     val neighborsUpdatedAtEpochMs = repository.neighborsUpdatedAtEpochMs

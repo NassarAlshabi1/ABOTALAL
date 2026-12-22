@@ -203,7 +203,7 @@ fun UserManagerCardsScreen(
     // Pull-to-refresh: re-syncs data from the router.
     var isPullRefreshing by remember { mutableStateOf(false) }
 
-    val bulkProgress by viewModel.repository.credentialChangeProgress
+    val bulkProgress by viewModel.credentialChangeProgress
         .collectAsStateWithLifecycle()
     val rawUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
     val profiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
@@ -497,7 +497,7 @@ fun UserManagerCardsScreen(
                             )
                             TextButton(
                                 onClick = {
-                                    viewModel.repository.cancelCredentialChange()
+                                    viewModel.cancelCredentialChange()
                                 }
                             ) {
                                 Text(

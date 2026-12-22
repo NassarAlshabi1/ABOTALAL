@@ -297,7 +297,7 @@ fun UserManagerMaintenanceWizardScreen(
                 )
             }
             MaintenanceStepId.BACKUP_UM -> run(index) { done ->
-                viewModel.repository.backupUserManagerDatabase(
+                viewModel.backupUserManagerDatabase(
                     onSuccess = { name ->
                         backupName = name
                         done(true, "حُفظت النسخة على الراوتر: ${SafeFailure.safeBackupName(name)}")
@@ -569,7 +569,7 @@ fun UserManagerMaintenanceWizardScreen(
                         if (!repairBusy && runningIndex == -1 && connected) {
                             repairBusy = true
                             repairMessage = null
-                            viewModel.repository.repairSelectedCards(
+                            viewModel.repairSelectedCards(
                                 confirmedNames,
                                 onSuccess = { repaired, skipped ->
                                     repairBusy = false

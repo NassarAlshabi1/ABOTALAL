@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.capped
 import com.example.ui.components.FieldLimits
 import com.example.ui.theme.Radii
@@ -69,7 +70,7 @@ fun LogScreen(
     viewModel: MikroTikViewModel,
     onBack: () -> Unit = {}
 ) {
-    val logs by viewModel.activityLogs.collectAsState()
+    val logs by viewModel.activityLogs.collectAsStateWithLifecycle()
 
     var searchQuery by remember { mutableStateOf("") }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -83,7 +84,7 @@ fun LogScreen(
     val routerTopics = remember(routerLogs) {
         (routerLogs ?: emptyList()).map { it.topics }.filter { it.isNotBlank() }.distinct().take(12)
     }
-    val isConnected by viewModel.isConnected.collectAsState()
+    val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
 
     // --- Diagnostic report sharing (user-reviewed preview only) ---
     // The report is built on tap from current state, shown in full for
@@ -92,15 +93,15 @@ fun LogScreen(
     // and card credentials are never passed to the builder (counts only),
     // and DiagnosticReportSanitizer scrubs/masks the assembled text.
     val context = LocalContext.current
-    val currentConnection by viewModel.currentConnection.collectAsState()
-    val routerStats by viewModel.routerStats.collectAsState()
-    val isConnecting by viewModel.isConnecting.collectAsState()
-    val connectionError by viewModel.connectionError.collectAsState()
-    val operationStatus by viewModel.operationStatus.collectAsState()
-    val incompleteJournals by viewModel.incompleteBatchJournals.collectAsState()
-    val batchHistory by viewModel.batchHistory.collectAsState()
-    val legacyBatchHistory by viewModel.legacyBatchHistory.collectAsState()
-    val parallelSessions by viewModel.parallelVoucherSessions.collectAsState()
+    val currentConnection by viewModel.currentConnection.collectAsStateWithLifecycle()
+    val routerStats by viewModel.routerStats.collectAsStateWithLifecycle()
+    val isConnecting by viewModel.isConnecting.collectAsStateWithLifecycle()
+    val connectionError by viewModel.connectionError.collectAsStateWithLifecycle()
+    val operationStatus by viewModel.operationStatus.collectAsStateWithLifecycle()
+    val incompleteJournals by viewModel.incompleteBatchJournals.collectAsStateWithLifecycle()
+    val batchHistory by viewModel.batchHistory.collectAsStateWithLifecycle()
+    val legacyBatchHistory by viewModel.legacyBatchHistory.collectAsStateWithLifecycle()
+    val parallelSessions by viewModel.parallelVoucherSessions.collectAsStateWithLifecycle()
     var diagnosticReport by remember { mutableStateOf<String?>(null) }
 
     fun openDiagnosticPreview() {

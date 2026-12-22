@@ -55,7 +55,7 @@ fun HotspotBatchesTab(
     val context = LocalContext.current
     val batchHistory by viewModel.batchHistory.collectAsStateWithLifecycle()
     val hotspotUsers by viewModel.hotspotUsers.collectAsStateWithLifecycle()
-    val staleBatchIds by viewModel.repository.staleBatchIds
+    val staleBatchIds by viewModel.staleBatchIds
         .collectAsStateWithLifecycle(initialValue = emptySet())
     var confirmedBatchId by remember { mutableStateOf<String?>(null) }
     var deleteBatchId by remember { mutableStateOf<String?>(null) }
@@ -261,8 +261,7 @@ fun HotspotBatchesTab(
                                         )
                                     viewModel.markBatchPrinted(batch.batchId)
                                     if (stale) {
-                                        viewModel.repository
-                                            .clearStaleBatch(batch.batchId)
+                                        viewModel.clearStaleBatch(batch.batchId)
                                     }
                                     confirmedBatchId = null
                                     AppFeedback.success(
