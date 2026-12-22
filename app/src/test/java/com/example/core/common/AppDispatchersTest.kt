@@ -2,7 +2,6 @@ package com.example.core.common
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Unconfined
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
