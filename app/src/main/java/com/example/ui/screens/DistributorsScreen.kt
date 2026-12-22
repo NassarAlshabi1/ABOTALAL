@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.components.capped
+import com.example.ui.components.FieldLimits
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -220,7 +222,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         OutlinedTextField(
                             value = searchQuery,
-                            onValueChange = { searchQuery = it },
+                            onValueChange = { searchQuery = it.capped(FieldLimits.SEARCH) },
                             label = { Text("بحث بالاسم أو الهاتف أو الملاحظة أو الباقة أو الدفعة") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),

@@ -1,4 +1,8 @@
 package com.example.ui.screens
+import com.example.ui.components.capped
+import com.example.ui.components.FieldLimits
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -1383,12 +1387,12 @@ fun VoucherPrinterScreen(
             )
             if (showSearch) OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = { query = it.capped(FieldLimits.SEARCH) },
                 enabled = !controlsLocked,
                 singleLine = true,
                 placeholder = { Text("ابحث…") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.semantics { contentDescription = "ابحث" }.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             )
             Row(
@@ -1765,7 +1769,7 @@ fun VoucherPrinterScreen(
                     // the profile chips and the saved-router list.
                     OutlinedTextField(
                         value = optionsSearchQuery,
-                        onValueChange = { optionsSearchQuery = it },
+                        onValueChange = { optionsSearchQuery = it.capped(FieldLimits.SEARCH) },
                         enabled = !controlsLocked,
                         singleLine = true,
                         placeholder = { Text("ابحث في الباقات والراوترات…") },
@@ -1773,7 +1777,7 @@ fun VoucherPrinterScreen(
                             Icon(Icons.Filled.Search, contentDescription = null)
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.semantics { contentDescription = "ابحث في الباقات والراوترات" }.fillMaxWidth()
                     )
                     Text(
                         text = "الراوتر الحالي: " + (
@@ -3664,7 +3668,7 @@ fun VoucherPrinterScreen(
             text = {
                 OutlinedTextField(
                     value = newPosInput,
-                    onValueChange = { newPosInput = it },
+                    onValueChange = { newPosInput = it.capped(FieldLimits.NAME) },
                     enabled = !controlsLocked,
                     singleLine = true,
                     label = { Text("اسم نقطة البيع أو المتجر") },
@@ -3721,7 +3725,7 @@ fun VoucherPrinterScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = newProfileNameInput,
-                        onValueChange = { newProfileNameInput = it },
+                        onValueChange = { newProfileNameInput = it.capped(FieldLimits.NAME) },
                         enabled = !controlsLocked,
                         singleLine = true,
                         label = { Text("اسم الباقة") },
@@ -3884,7 +3888,7 @@ fun VoucherPrinterScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = newRouterNameInput,
-                        onValueChange = { newRouterNameInput = it },
+                        onValueChange = { newRouterNameInput = it.capped(FieldLimits.NAME) },
                         enabled = !controlsLocked,
                         singleLine = true,
                         label = { Text("اسم الراوتر") },
@@ -3893,7 +3897,7 @@ fun VoucherPrinterScreen(
                     )
                     OutlinedTextField(
                         value = newRouterHostInput,
-                        onValueChange = { newRouterHostInput = it },
+                        onValueChange = { newRouterHostInput = it.capped(FieldLimits.HOST) },
                         enabled = !controlsLocked,
                         singleLine = true,
                         label = { Text("العنوان (IP أو نطاق)") },
@@ -3918,7 +3922,7 @@ fun VoucherPrinterScreen(
                     )
                     OutlinedTextField(
                         value = newRouterUserInput,
-                        onValueChange = { newRouterUserInput = it },
+                        onValueChange = { newRouterUserInput = it.capped(FieldLimits.USERNAME) },
                         enabled = !controlsLocked,
                         singleLine = true,
                         label = { Text("اسم مستخدم الراوتر") },

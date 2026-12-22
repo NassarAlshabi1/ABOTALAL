@@ -48,7 +48,7 @@ fun SecretTextField(
     var visible by remember(resetKey) { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = { onValueChange(it.capped(FieldLimits.SECRET)) },
         label = { Text(label, fontFamily = CairoFontFamily) },
         placeholder = placeholder?.let { { Text(it, fontFamily = CairoFontFamily) } },
         supportingText = supportingText?.let { { Text(it, fontFamily = CairoFontFamily) } },

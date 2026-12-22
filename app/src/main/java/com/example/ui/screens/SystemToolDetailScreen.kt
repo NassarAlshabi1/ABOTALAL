@@ -1,4 +1,8 @@
 package com.example.ui.screens
+import com.example.ui.components.capped
+import com.example.ui.components.FieldLimits
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -244,11 +248,11 @@ fun SystemToolDetailScreen(
                     }
                     OutlinedTextField(
                         value = searchQuery,
-                        onValueChange = { searchQuery = it; page = 0 },
+                        onValueChange = { searchQuery = it.capped(FieldLimits.SEARCH); page = 0 },
                         singleLine = true,
                         placeholder = { Text("بحث في السجلات والبيانات...", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        modifier = Modifier
+                        modifier = Modifier.semantics { contentDescription = "بحث في السجلات والبيانات" }
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = Spacing.sm)
                             .height(48.dp),

@@ -1,4 +1,8 @@
 package com.example.ui.screens
+import com.example.ui.components.capped
+import com.example.ui.components.FieldLimits
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -292,7 +296,7 @@ fun HotspotScreen(
                     0 -> ActiveConnectionsTab(
                         activeList = filteredActive,
                         searchQuery = searchActiveQuery,
-                        onSearchChange = { searchActiveQuery = it },
+                        onSearchChange = { searchActiveQuery = it.capped(FieldLimits.SEARCH) },
                         operatingIds = operatingIds.toSet(),
                         onKick = { id, user ->
                             if (id !in operatingIds) kickConfirm = id to user
@@ -301,7 +305,7 @@ fun HotspotScreen(
                     1 -> HotspotUsersTab(
                         usersList = filteredUsers,
                         searchQuery = searchUserQuery,
-                        onSearchChange = { searchUserQuery = it },
+                        onSearchChange = { searchUserQuery = it.capped(FieldLimits.SEARCH) },
                         operatingIds = operatingIds.toSet(),
                         onDelete = { id, name ->
                             if (id !in operatingIds) deleteConfirm = id to name
@@ -610,7 +614,7 @@ fun ActiveConnectionsTab(
             placeholder = { Text("ابحث عن مستخدم نشط...") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
-            modifier = Modifier
+            modifier = Modifier.semantics { contentDescription = "ابحث عن مستخدم نشط" }
                 .fillMaxWidth()
                 .padding(bottom = Spacing.md),
             shape = RoundedCornerShape(12.dp)
@@ -743,7 +747,7 @@ fun HotspotUsersTab(
             placeholder = { Text("ابحث باسم الحساب...") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
-            modifier = Modifier
+            modifier = Modifier.semantics { contentDescription = "ابحث باسم الحساب" }
                 .fillMaxWidth()
                 .padding(bottom = Spacing.md),
             shape = RoundedCornerShape(12.dp)

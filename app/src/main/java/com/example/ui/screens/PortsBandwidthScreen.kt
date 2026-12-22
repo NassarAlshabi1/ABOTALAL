@@ -1,4 +1,8 @@
 package com.example.ui.screens
+import com.example.ui.components.capped
+import com.example.ui.components.FieldLimits
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -327,10 +331,10 @@ fun PortsBandwidthScreen(
                         ) {
                             OutlinedTextField(
                                 value = searchQuery,
-                                onValueChange = { searchQuery = it },
+                                onValueChange = { searchQuery = it.capped(FieldLimits.SEARCH) },
                                 placeholder = { Text("بحث عن اسم المنفذ...", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                modifier = Modifier
+                                modifier = Modifier.semantics { contentDescription = "بحث عن اسم المنفذ" }
                                     .weight(1f)
                                     .height(50.dp),
                                 shape = RoundedCornerShape(12.dp),

@@ -1,4 +1,8 @@
 package com.example.ui.screens
+import com.example.ui.components.capped
+import com.example.ui.components.FieldLimits
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -678,7 +682,7 @@ fun UserManagerCardsScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = {
-                            searchQuery = it
+                            searchQuery = it.capped(FieldLimits.SEARCH)
                             currentPage = 1
                         },
                         placeholder = {
@@ -717,7 +721,7 @@ fun UserManagerCardsScreen(
                         ),
                         shape = RoundedCornerShape(Radii.sm),
                         singleLine = true,
-                        modifier = Modifier
+                        modifier = Modifier.semantics { contentDescription = "بحث في الكروت" }
                             .weight(1f)
                             .height(48.dp)
                             .testTag("cards_search_field")

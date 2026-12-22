@@ -1,4 +1,8 @@
 package com.example.ui.screens
+import com.example.ui.components.capped
+import com.example.ui.components.FieldLimits
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -1331,7 +1335,7 @@ fun UserManagerBatchFullDialog(
             )
             if (showSearch) OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = { query = it.capped(FieldLimits.SEARCH) },
                 enabled = !controlsLocked,
                 singleLine = true,
                 placeholder = {
@@ -1340,7 +1344,7 @@ fun UserManagerBatchFullDialog(
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = null)
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.semantics { contentDescription = "ابحث" }.fillMaxWidth(),
                 shape = RoundedCornerShape(Radii.sm)
             )
             Row(
@@ -1940,7 +1944,7 @@ fun UserManagerBatchFullDialog(
                                         // field filters both lists below.
                                         OutlinedTextField(
                                             value = optionsSearchQuery,
-                                            onValueChange = { optionsSearchQuery = it },
+                                            onValueChange = { optionsSearchQuery = it.capped(FieldLimits.SEARCH) },
                                             enabled = !controlsLocked,
                                             singleLine = true,
                                             placeholder = {
@@ -1956,7 +1960,7 @@ fun UserManagerBatchFullDialog(
                                                     contentDescription = null
                                                 )
                                             },
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.semantics { contentDescription = "ابحث في الباقات والراوترات" }.fillMaxWidth(),
                                             shape = RoundedCornerShape(Radii.sm)
                                         )
 
@@ -2178,7 +2182,7 @@ fun UserManagerBatchFullDialog(
                                         // نقطة البيع (POS Selector)
                                         OutlinedTextField(
                                             value = posSearchQuery,
-                                            onValueChange = { posSearchQuery = it },
+                                            onValueChange = { posSearchQuery = it.capped(FieldLimits.SEARCH) },
                                             enabled = !controlsLocked,
                                             singleLine = true,
                                             placeholder = {
@@ -2194,7 +2198,7 @@ fun UserManagerBatchFullDialog(
                                                     contentDescription = null
                                                 )
                                             },
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.semantics { contentDescription = "ابحث في نقاط البيع" }.fillMaxWidth(),
                                             shape = RoundedCornerShape(Radii.sm)
                                         )
                                         Text(
@@ -2715,7 +2719,7 @@ fun UserManagerBatchFullDialog(
                                             enabled = !controlsLocked,
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.semantics { contentDescription = "مثلاً 51 أو 650" }.fillMaxWidth(),
                                             shape = RoundedCornerShape(Radii.sm),
                                             placeholder = { Text("مثلاً 51 أو 650", fontFamily = CairoFontFamily, fontSize = 12.sp) }
                                         )
@@ -2736,7 +2740,7 @@ fun UserManagerBatchFullDialog(
                                             },
                                             enabled = !controlsLocked,
                                             singleLine = true,
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.semantics { contentDescription = "نهاية اختيارية (مثلاً 99)" }.fillMaxWidth(),
                                             shape = RoundedCornerShape(Radii.sm),
                                             placeholder = { Text("نهاية اختيارية (مثلاً 99)", fontFamily = CairoFontFamily, fontSize = 12.sp) }
                                         )
@@ -2757,7 +2761,7 @@ fun UserManagerBatchFullDialog(
                                             },
                                             enabled = !controlsLocked,
                                             singleLine = true,
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.semantics { contentDescription = "بادئة اختيارية (مثلاً TK أو 77)" }.fillMaxWidth(),
                                             shape = RoundedCornerShape(Radii.sm),
                                             placeholder = { Text("بادئة اختيارية (مثلاً TK أو 77)", fontFamily = CairoFontFamily, fontSize = 12.sp) }
                                         )
@@ -2829,11 +2833,11 @@ fun UserManagerBatchFullDialog(
                                         if (excludeCharEnabled) {
                                             OutlinedTextField(
                                                 value = excludedCharInput,
-                                                onValueChange = { excludedCharInput = it },
+                                                onValueChange = { excludedCharInput = it.capped(FieldLimits.PREFIX) },
                                             enabled = !controlsLocked,
                                                 singleLine = true,
                                                 placeholder = { Text("أحرف مستبعدة (مثال: 0O1Il)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
-                                                modifier = Modifier.fillMaxWidth(),
+                                                modifier = Modifier.semantics { contentDescription = "أحرف مستبعدة (مثال: 0O1Il)" }.fillMaxWidth(),
                                                 shape = RoundedCornerShape(Radii.sm)
                                             )
                                         }
@@ -3876,9 +3880,9 @@ fun UserManagerBatchFullDialog(
 
                                         OutlinedTextField(
                                             value = importRawText,
-                                            onValueChange = { importRawText = it },
+                                            onValueChange = { importRawText = it.capped(FieldLimits.IMPORT_TEXT) },
                                             enabled = !controlsLocked,
-                                            modifier = Modifier
+                                            modifier = Modifier.semantics { contentDescription = "نص استيراد الكروت" }
                                                 .fillMaxWidth()
                                                 .height(160.dp),
                                             shape = RoundedCornerShape(12.dp),
@@ -3941,7 +3945,7 @@ fun UserManagerBatchFullDialog(
                 ) {
                     OutlinedTextField(
                         value = templateSearchQuery,
-                        onValueChange = { templateSearchQuery = it },
+                        onValueChange = { templateSearchQuery = it.capped(FieldLimits.SEARCH) },
                         singleLine = true,
                         placeholder = {
                             Text("ابحث في القوالب…", fontFamily = CairoFontFamily, fontSize = 12.sp)
@@ -3949,7 +3953,7 @@ fun UserManagerBatchFullDialog(
                         leadingIcon = {
                             Icon(Icons.Filled.Search, contentDescription = null)
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.semantics { contentDescription = "ابحث في القوالب" }.fillMaxWidth(),
                         shape = RoundedCornerShape(Radii.sm)
                     )
                     Text(
@@ -4027,7 +4031,7 @@ fun UserManagerBatchFullDialog(
             text = {
                 OutlinedTextField(
                     value = newPosInput,
-                    onValueChange = { newPosInput = it },
+                    onValueChange = { newPosInput = it.capped(FieldLimits.NAME) },
                     enabled = !controlsLocked,
                     label = { Text("اسم نقطة البيع أو المتجر", fontFamily = CairoFontFamily) },
                     singleLine = true,
@@ -4076,7 +4080,7 @@ fun UserManagerBatchFullDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = newProfileNameInput,
-                        onValueChange = { newProfileNameInput = it },
+                        onValueChange = { newProfileNameInput = it.capped(FieldLimits.NAME) },
                     enabled = !controlsLocked,
                         label = { Text("اسم الباقة (مثلاً: باقة 2000 د.ع)", fontFamily = CairoFontFamily) },
                         singleLine = true,
@@ -4350,7 +4354,7 @@ fun UserManagerBatchFullDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = newRouterNameInput,
-                        onValueChange = { newRouterNameInput = it },
+                        onValueChange = { newRouterNameInput = it.capped(FieldLimits.NAME) },
                         enabled = !controlsLocked,
                         singleLine = true,
                         label = { Text("اسم الراوتر", fontFamily = CairoFontFamily) },
@@ -4359,7 +4363,7 @@ fun UserManagerBatchFullDialog(
                     )
                     OutlinedTextField(
                         value = newRouterHostInput,
-                        onValueChange = { newRouterHostInput = it },
+                        onValueChange = { newRouterHostInput = it.capped(FieldLimits.HOST) },
                         enabled = !controlsLocked,
                         singleLine = true,
                         label = { Text("العنوان (IP أو نطاق)", fontFamily = CairoFontFamily) },
@@ -4381,7 +4385,7 @@ fun UserManagerBatchFullDialog(
                     )
                     OutlinedTextField(
                         value = newRouterUserInput,
-                        onValueChange = { newRouterUserInput = it },
+                        onValueChange = { newRouterUserInput = it.capped(FieldLimits.USERNAME) },
                         enabled = !controlsLocked,
                         singleLine = true,
                         label = { Text("اسم مستخدم الراوتر", fontFamily = CairoFontFamily) },

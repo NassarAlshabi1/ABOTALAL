@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.ui.components.capped
+import com.example.ui.components.FieldLimits
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -386,7 +388,7 @@ fun LogScreen(
                 // Search Bar
                 OutlinedTextField(
                     value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                    onValueChange = { searchQuery = it.capped(FieldLimits.SEARCH) },
                     placeholder = {
                         Text(
                             if (selectedTab == 0) "ابحث في سجل العمليات والتحكم..."
