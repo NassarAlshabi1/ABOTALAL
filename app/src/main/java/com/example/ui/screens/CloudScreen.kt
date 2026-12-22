@@ -760,9 +760,9 @@ fun CloudScreen(
                 ) {
                     if (isUploading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                    } else {
-                        Text(if (cloudBackups.isNotEmpty()) "استبدال النسخة الحالية ورفع" else "رفع النسخة", fontFamily = CairoFontFamily)
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                     }
+                    Text(if (cloudBackups.isNotEmpty()) "استبدال النسخة الحالية ورفع" else "رفع النسخة", fontFamily = CairoFontFamily)
                 }
             },
             dismissButton = {

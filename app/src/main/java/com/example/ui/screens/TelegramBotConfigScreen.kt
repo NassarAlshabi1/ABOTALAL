@@ -651,9 +651,9 @@ fun TelegramBotConfigScreen(
                 ) {
                     if (isInstallingScript) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("تأكيد الكتابة على الراوتر", fontFamily = CairoFontFamily)
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                     }
+                    Text("تأكيد الكتابة على الراوتر", fontFamily = CairoFontFamily)
                 }
             },
             dismissButton = {

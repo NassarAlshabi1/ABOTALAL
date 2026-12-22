@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.designsystem.PrimaryButton
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 
@@ -627,7 +628,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 fontFamily = CairoFontFamily, fontSize = 12.sp, color = textColor
                             )
                             Text("يعيد AI Doctor استخدام جلسة الراوتر المحفوظة ولا يطلب كلمة مرور مكررة. يدعم API وAPI-SSL؛ لا يعتمد على REST، ويعمل مع RouterOS v6 (6.x) عبر API/API-SSL فقط.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
-                            Button(
+                            PrimaryButton(
                                 onClick = {
                                     isTestingRouter = true
                                     routerStatus = "جارٍ اختبار اتصال RouterOS..."
@@ -636,11 +637,11 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         onError = { routerStatus = "فشل الاتصال: $it"; isTestingRouter = false }
                                     )
                                 },
-                                enabled = isConnected && !isTestingRouter
-                            ) {
-                                if (isTestingRouter) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                else Text("اختبار اتصال الراوتر", fontFamily = CairoFontFamily)
-                            }
+                                enabled = isConnected,
+                                loading = isTestingRouter,
+                                disabledReason = if (!isConnected) "اتصل بالراوتر أولاً" else null,
+                                text = "اختبار اتصال الراوتر",
+                            )
                             routerStatus?.let {
                                 Text(it, fontFamily = CairoFontFamily, fontSize = 12.sp, color = if (it.startsWith("اتصال ناجح")) successColor else errorColor)
                             }
@@ -689,7 +690,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                     if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
-                            Button(
+                            PrimaryButton(
                                 onClick = {
                                     isCollecting = true
                                     diagnosis = null
@@ -699,12 +700,17 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         onError = { error -> settingsMessage = "فشل جمع بيانات الراوتر: $error"; settingsMessageIsError = true; isCollecting = false }
                                     )
                                 },
-                                enabled = isConnected && !isCollecting && !isAnalyzing && selectedSections.isNotEmpty(),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                if (isCollecting) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
-                                else Text("جمع البيانات الفعلية والتحليل", fontFamily = CairoFontFamily)
-                            }
+                                enabled = isConnected && !isAnalyzing && selectedSections.isNotEmpty(),
+                                loading = isCollecting,
+                                disabledReason = when {
+                                    !isConnected -> "اتصل بالراوتر أولاً"
+                                    selectedSections.isEmpty() -> "اختر قسماً واحداً على الأقل للفحص"
+                                    isAnalyzing -> "التحليل جارٍ الآن"
+                                    else -> null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                text = "جمع البيانات الفعلية والتحليل",
+                            )
                             pendingSnapshot?.let {
                                 Text("تم جمع بيانات حقيقية للقراءة فقط. لن تُرسل إلى خدمة AI قبل موافقتك في التأكيد التالي.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = successColor)
                             }
