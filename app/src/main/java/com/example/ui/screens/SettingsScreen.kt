@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val parallelSessions by viewModel.parallelVoucherSessions.collectAsStateWithLifecycle()
+    var showRadiusCloud by rememberSaveable { mutableStateOf(false) }
     val connection by viewModel.currentConnection.collectAsStateWithLifecycle()
     val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
 
@@ -80,6 +82,11 @@ fun SettingsScreen(
         } catch (e: Exception) {
             AppFeedback.error(failureMessage)
         }
+    }
+
+    if (showRadiusCloud) {
+        RadiusCloudScreen(onBack = { showRadiusCloud = false })
+        return
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -230,6 +237,12 @@ fun SettingsScreen(
                             title = "سحابة MikroTik",
                             subtitle = "DDNS والنسخ السحابي المشفر بكلمة مرور",
                             onClick = onOpenCloud
+                        )
+                        SettingsLinkRow(
+                            icon = Icons.Filled.CloudQueue,
+                            title = "RADIUS السحابي",
+                            subtitle = "كروت مركزية على Cloudflare Worker لعدة راوترات",
+                            onClick = { showRadiusCloud = true }
                         )
                         SettingsLinkRow(
                             icon = Icons.Filled.DesignServices,
