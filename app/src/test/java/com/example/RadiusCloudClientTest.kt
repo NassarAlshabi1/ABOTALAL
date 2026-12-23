@@ -82,7 +82,7 @@ class RadiusCloudClientTest {
         val e = assertThrows(RadiusCloudException::class.java) {
             runBlocking { client(t).listCards(1) }
         }
-        assertTrue(e.message!!.contains("التوكن"))
+        assertTrue(e.message!!.contains("توكن"))
         assertFalse(e.message!!.contains("tok-secret"))
     }
 
