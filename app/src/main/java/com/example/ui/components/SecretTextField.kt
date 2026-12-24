@@ -63,6 +63,7 @@ fun SecretTextField(
         trailingIcon = {
             IconButton(
                 onClick = { visible = !visible },
+                enabled = enabled,
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(

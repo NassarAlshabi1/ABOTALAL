@@ -111,13 +111,17 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
         return true
     }
 
-    fun run(label: String, block: suspend () -> String) {
+    fun run(label: String, saveFirst: Boolean = true, block: suspend () -> String) {
         if (busy) return
         busy = true; status = null; isError = false
         scope.launch {
             try {
-                if (!saveSettings()) return@launch
+                if (saveFirst && !saveSettings()) return@launch
                 status = block()
+                // Test-connection path saves only after the server
+                // accepted these settings, so a wrong token typed for a
+                // test never destroys the working saved one.
+                if (!saveFirst) saveSettings()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RadiusCloudException) {
@@ -142,7 +146,7 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                 Surface(modifier = Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
                     Box(
                         modifier = Modifier.fillMaxWidth()
-                            .background(Brush.horizontalGradient(listOf(colors.primarySolid, colors.primary, colors.accent)))
+                            .background(Brush.horizontalGradient(colors.headerGradient))
                             .statusBarsPadding()
                     ) {
                         Row(
@@ -195,7 +199,7 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             Button(
                                 onClick = {
-                                    run("اختبار الاتصال") {
+                                    run("اختبار الاتصال", saveFirst = false) {
                                         val c = client()
                                         if (!c.health()) throw RadiusCloudException("الخادم رد دون تأكيد الصحة")
                                         val op = operatorId.toLongOrNull()

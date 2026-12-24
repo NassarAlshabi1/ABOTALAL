@@ -2633,7 +2633,8 @@ class MikroTikRepository(
                     txByte = txBytes,
                     rxSpeedKbps = rxSpeed,
                     txSpeedKbps = txSpeed,
-                    running = row["running"]?.equals("true", ignoreCase = true) ?: true
+                    running = row["running"]?.equals("true", ignoreCase = true) ?: true,
+                    disabled = row["disabled"]?.equals("true", ignoreCase = true) ?: false
                 )
             }
         } catch (e: Exception) {

@@ -97,9 +97,7 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                Brush.horizontalGradient(
-                                    listOf(colors.primarySolid, colors.primary, colors.accent)
-                                )
+                                Brush.horizontalGradient(colors.headerGradient)
                             )
                             .statusBarsPadding()
                     ) {

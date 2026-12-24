@@ -60,7 +60,7 @@ fun SegmentedIpField(
         octet1 = o1
         octet2 = o2
         octet3 = o3
-        onIpChange("$o0.$o1.$o2.$o3")
+        onIpChange(if (listOf(o0, o1, o2, o3).all { it.isBlank() }) "" else "$o0.$o1.$o2.$o3")
     }
 
     fun handlePasteOrInput(rawText: String, currentIndex: Int) {
@@ -70,10 +70,16 @@ fun SegmentedIpField(
         // If user pasted a full IP address like "192.168.88.1"
         if (text.contains(".")) {
             val parts = text.split(".")
-            val o0 = parts.getOrNull(0)?.filter { it.isDigit() }?.take(3) ?: octet0
-            val o1 = parts.getOrNull(1)?.filter { it.isDigit() }?.take(3) ?: octet1
-            val o2 = parts.getOrNull(2)?.filter { it.isDigit() }?.take(3) ?: octet2
-            val o3 = parts.getOrNull(3)?.filter { it.isDigit() }?.take(3) ?: octet3
+            fun octet(index: Int, fallback: String): String {
+                val raw = parts.getOrNull(index)?.substringBefore(':')
+                    ?.filter { it.isDigit() }?.take(3) ?: return fallback
+                val num = raw.toIntOrNull() ?: return fallback
+                return if (num > 255) "255" else raw
+            }
+            val o0 = octet(0, octet0)
+            val o1 = octet(1, octet1)
+            val o2 = octet(2, octet2)
+            val o3 = octet(3, octet3)
             updateAndNotify(o0, o1, o2, o3)
             focusRequester3.requestFocus()
             return

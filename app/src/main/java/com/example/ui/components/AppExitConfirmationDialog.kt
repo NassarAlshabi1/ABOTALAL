@@ -220,7 +220,7 @@ fun AppExitConfirmationDialog(
                             onDismiss()
                             (context as? Activity)?.finishAffinity()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White),
                         shape = RoundedCornerShape(Radii.xl),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1.3f)

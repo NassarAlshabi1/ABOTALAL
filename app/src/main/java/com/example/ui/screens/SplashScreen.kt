@@ -193,14 +193,14 @@ fun SplashScreen(
                                 ) {
                                     Column {
                                         Text(
-                                            text = "جارٍ التهيئة والاتصال...",
+                                            text = "جارٍ فتح التطبيق...",
                                             color = Color.White,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "تحميل المحركات وقاعدة البيانات المحلية",
-                                            color = netCraftColors().textMuted,
+                                            text = "NetCraft لإدارة MikroTik RouterOS v6",
+                                            color = Color(0xFF9DB2C3),
                                             fontSize = 11.sp
                                         )
                                     }

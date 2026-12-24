@@ -146,6 +146,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showKey by remember { mutableStateOf(false) }
     var settingsMessage by remember { mutableStateOf<String?>(null) }
+    var showResetConfirm by remember { mutableStateOf(false) }
     var settingsMessageIsError by remember { mutableStateOf(false) }
     var apiStatus by remember { mutableStateOf<String?>(null) }
     var connectorStatus by remember { mutableStateOf<String?>(null) }
@@ -877,7 +878,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued
                                     )
                                 }
-                                TextButton(onClick = { restoreDefaults() }, enabled = !isTestingApi) {
+                                TextButton(onClick = { showResetConfirm = true }, enabled = !isTestingApi) {
                                     Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("افتراضي", fontFamily = CairoFontFamily, fontSize = 12.sp)
@@ -885,6 +886,33 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             }
                         }
 
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("استعادة الافتراضي؟", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "سيُمسح كل شيء: مفاتيح المزودين الثلاثة (Kiyara وGemini وMeta) وموافقات الإرسال ونماذجها ونقاط الاتصال. لا يمكن التراجع، وستحتاج إعادة إدخال مفتاحك.",
+                    fontFamily = CairoFontFamily
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showResetConfirm = false; restoreDefaults() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = netCraftColors().errorSolid,
+                        contentColor = Color.White
+                    )
+                ) { Text("نعم، امسح الكل", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
                         DoctorSectionCard(title = "بيانات المزود", icon = Icons.Filled.Tune, card = card, textColor = textColor) {
                             Text("اختر مزود الذكاء الاصطناعي:", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
                             Row(

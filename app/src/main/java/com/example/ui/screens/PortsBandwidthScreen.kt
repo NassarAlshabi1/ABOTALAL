@@ -66,10 +66,15 @@ fun PortsBandwidthScreen(
     var isOperating by remember { mutableStateOf(false) }
 
     // Summary stats
-    val totalRxBytes = interfaces.sumOf { it.rxByte }
-    val totalTxBytes = interfaces.sumOf { it.txByte }
-    val totalRxSpeed = interfaces.sumOf { it.rxSpeedKbps }
-    val totalTxSpeed = interfaces.sumOf { it.txSpeedKbps }
+    // Bridge/VLAN counters aggregate their members; summing every
+    // interface double-counts. Totals cover physical ether/wlan only.
+    val physicalInterfaces = interfaces.filter {
+        it.type.equals("ether", true) || it.type.equals("wlan", true)
+    }.ifEmpty { interfaces }
+    val totalRxBytes = physicalInterfaces.sumOf { it.rxByte }
+    val totalTxBytes = physicalInterfaces.sumOf { it.txByte }
+    val totalRxSpeed = physicalInterfaces.sumOf { it.rxSpeedKbps }
+    val totalTxSpeed = physicalInterfaces.sumOf { it.txSpeedKbps }
     val activeCount = interfaces.count { it.running }
 
     val filteredList = interfaces.filter { iface ->
@@ -78,7 +83,7 @@ fun PortsBandwidthScreen(
                 iface.type.contains(searchQuery, ignoreCase = true)
         val matchesFilter = when (selectedFilter) {
             "إيثرنت" -> iface.name.contains("ether", ignoreCase = true) || iface.type.contains("ether", ignoreCase = true)
-            "وايرلس" -> iface.name.contains("wlan", ignoreCase = true) || iface.type.contains("wireless", ignoreCase = true)
+            "وايرلس" -> iface.type.equals("wlan", true) || iface.type.contains("wireless", ignoreCase = true) || iface.name.contains("wlan", ignoreCase = true)
             "جسور" -> iface.name.contains("bridge", ignoreCase = true) || iface.type.contains("bridge", ignoreCase = true)
             else -> true
         }
@@ -99,13 +104,7 @@ fun PortsBandwidthScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFF034E54),
-                                        Brand.primary,
-                                        Brand.accent
-                                    )
-                                )
+                                Brush.horizontalGradient(netCraftColors().headerGradient)
                             )
                             .statusBarsPadding()
                     ) {
@@ -398,14 +397,14 @@ fun PortsBandwidthScreen(
     // Toggle Port Dialog
     if (showToggleDialog && actionTargetInterface != null) {
         val target = actionTargetInterface!!
-        val actionText = if (target.running) "تعطيل المنفذ" else "تشغيل المنفذ"
+        val actionText = if (!target.disabled) "تعطيل المنفذ" else "تشغيل المنفذ"
         AlertDialog(
             onDismissRequest = { if (!isOperating) showToggleDialog = false },
             title = { Text("$actionText (${target.name})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    text = if (target.running) {
-                        "هل أنت متأكد من رغبتك في تعطيل المنفذ (${target.name})؟ سيؤدي ذلك لقطع الاتصال عن الكيبل أو الأجهزة المتصلة به."
+                    text = if (!target.disabled) {
+                        "هل أنت متأكد من رغبتك في تعطيل المنفذ (${target.name})؟ سيؤدي ذلك لقطع الاتصال عن الكيبل أو الأجهزة المتصلة به. تنبيه: إن كان هذا منفذ وصول التطبيق إلى الراوتر فسينقطع اتصال التطبيق نفسه."
                     } else {
                         "هل تريد تفعيل وتشغيل المنفذ (${target.name}) الآن؟"
                     },
@@ -421,7 +420,7 @@ fun PortsBandwidthScreen(
                         isOperating = true
                         viewModel.toggleInterface(
                             interfaceName = target.name,
-                            enable = !target.running,
+                            enable = target.disabled,
                             onSuccess = {
                                 isOperating = false
                                 showToggleDialog = false
@@ -434,14 +433,15 @@ fun PortsBandwidthScreen(
                         )
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (target.running) Brand.error else Brand.success
+                        containerColor = if (!target.disabled) netCraftColors().errorSolid else netCraftColors().successSolid,
+                        contentColor = Color.White
                     )
                 ) {
                     Text(
                         when {
                             isOperating -> "جارٍ التنفيذ..."
-                            target.running -> "نعم، عطل المنفذ"
-                            else -> "نعم، شغل المنفذ"
+                            !target.disabled -> "نعم، عطّل المنفذ"
+                            else -> "نعم، شغّل المنفذ"
                         },
                         fontFamily = CairoFontFamily
                     )
@@ -487,7 +487,7 @@ fun PortsBandwidthScreen(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White)
                 ) {
                     Text(if (isOperating) "جارٍ التصفير..." else "تصفير العدادات الآن", fontFamily = CairoFontFamily)
                 }
@@ -530,14 +530,14 @@ private fun PortCard(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (iface.running) Brand.infoContainer else Brand.errorContainer,
+                        color = when { iface.disabled -> netCraftColors().errorContainer; iface.running -> netCraftColors().infoContainer; else -> netCraftColors().warningContainer },
                         modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (iface.name.contains("wlan")) Icons.Filled.Wifi else Icons.Filled.Router,
                                 contentDescription = null,
-                                tint = if (iface.running) Brand.accent else Brand.error,
+                                tint = when { iface.disabled -> netCraftColors().onErrorContainer; iface.running -> netCraftColors().onInfoContainer; else -> netCraftColors().onWarningContainer },
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -561,7 +561,7 @@ private fun PortCard(
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (iface.running) Brand.successContainer else Brand.errorContainer
+                    color = when { iface.disabled -> netCraftColors().errorContainer; iface.running -> netCraftColors().successContainer; else -> netCraftColors().warningContainer }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
@@ -571,14 +571,14 @@ private fun PortCard(
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
-                                .background(if (iface.running) Brand.success else Brand.error, CircleShape)
+                                .background(when { iface.disabled -> netCraftColors().error; iface.running -> netCraftColors().success; else -> netCraftColors().warning }, CircleShape)
                         )
                         Text(
-                            text = if (iface.running) "متصل وفعال" else "معطل / مفصول",
+                            text = when { iface.disabled -> "معطّل"; iface.running -> "متصل"; else -> "مفعّل بلا رابط" },
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (iface.running) netCraftColors().success else netCraftColors().error
+                            color = when { iface.disabled -> netCraftColors().onErrorContainer; iface.running -> netCraftColors().onSuccessContainer; else -> netCraftColors().onWarningContainer }
                         )
                     }
                 }

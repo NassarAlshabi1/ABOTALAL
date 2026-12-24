@@ -1095,7 +1095,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showBatchReportsDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -1183,7 +1183,7 @@ fun UserManagerScreen(
                                                     }
                                                 },
                                                 enabled = session.id !in cuttingSessionIds,
-                                                colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid),
+                                                colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid, contentColor = Color.White),
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
@@ -1230,7 +1230,7 @@ fun UserManagerScreen(
                                         )
                                     },
                                     enabled = !cutting,
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid)
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid, contentColor = Color.White)
                                 ) {
                                     Text(if (cutting) "جارٍ القطع..." else "نعم، اقطع الجلسة", fontFamily = CairoFontFamily)
                                 }
@@ -1248,7 +1248,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showDeviceReportsDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
@@ -1444,7 +1444,7 @@ fun UserManagerScreen(
                     Button(
                         onClick = { submitBinding() },
                         enabled = !isSubmittingBinding,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid)
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid, contentColor = Color.White)
                     ) {
                         Text(
                             if (isSubmittingBinding) "جارٍ الإضافة..." else "أفهم الأثر، فعّل التجاوز",
@@ -1496,7 +1496,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showAdvancedDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("فهمت", fontFamily = CairoFontFamily)
                 }
@@ -1551,7 +1551,7 @@ fun UserManagerScreen(
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White),
                         enabled = !isGeneratingBackup
                     ) {
                         if (isGeneratingBackup) {
@@ -1608,7 +1608,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { showAddServiceDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("فهمت", fontFamily = CairoFontFamily)
                 }
@@ -1670,7 +1670,7 @@ fun UserManagerScreen(
                         }
                     },
                     enabled = powerAction != null && !isPowerOperating,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid, contentColor = Color.White)
                 ) {
                     Text(
                         when {
@@ -1706,7 +1706,7 @@ fun UserManagerScreen(
                         showExitDialog = false
                         viewModel.logout()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.warningSolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.warningSolid, contentColor = Color.White)
                 ) {
                     Text("تسجيل الخروج", fontFamily = CairoFontFamily)
                 }
@@ -1736,7 +1736,7 @@ fun UserManagerScreen(
                         viewModel.dismissBatchJournal(batchId)
                         journalDismissConfirmId = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.warningSolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.warningSolid, contentColor = Color.White)
                 ) { Text("تمت المصالحة، إخفاء", fontFamily = CairoFontFamily) }
             },
             dismissButton = {
@@ -1756,7 +1756,7 @@ fun UserManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { feedbackMessage = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
                 }

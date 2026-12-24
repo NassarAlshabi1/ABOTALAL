@@ -771,7 +771,7 @@ fun LoginScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = "اتصال سحابي مشفر عبر سحابة مايكروتيك (MikroTik Cloud)",
+                                                    text = "اسم DDNS من MikroTik Cloud يشير إلى راوترك؛ الاتصال مباشر إليه، والتشفير فقط مع API-SSL (8729)",
                                                     fontSize = 11.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -836,7 +836,7 @@ fun LoginScreen(
                                                 )
                                             }
                                             Text(
-                                                text = "يدعم دومينات مايكروتيك السحابية (Cloud DDNS) ومنافذ الـ API والـ Web",
+                                                text = "يدعم دومينات MikroTik Cloud DDNS ومنفذ API فقط (لا WebFig)",
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(top = Spacing.xs, start = Spacing.xs)
@@ -1019,7 +1019,7 @@ fun LoginScreen(
                                             }
 
                                             Text(
-                                                text = "التطبيق ينشئ النفق بنفسه عبر خدمة VPN في أندرويد، ثم يسجل الدخول إلى RouterOS من خلاله. يستخدم هذا الإصدار L2TP/IPsec PSK؛ إن كان حسابك L2TP بدون IPsec فلن يتصل.",
+                                                text = "التطبيق ينشئ النفق بنفسه عبر خدمة VPN في أندرويد، ثم يسجل الدخول إلى RouterOS من خلاله. تنبيه: أثناء تشغيل النفق تمر كل حركة هاتفك عبر مزوّد VPN هذا، لا حركة التطبيق فقط. يستخدم هذا الإصدار L2TP/IPsec PSK؛ إن كان حسابك L2TP بدون IPsec فلن يتصل.",
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(top = 6.dp, start = Spacing.xs)
@@ -1865,7 +1865,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { testResultDialog = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White)
                 ) {
                     Text("إغلاق")
                 }
@@ -1890,7 +1890,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { pendingPlainAction = null; action() },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error, contentColor = Color.White)
                 ) { Text("أفهم الخطر، متابعة دون تشفير") }
             },
             dismissButton = {
@@ -2000,7 +2000,7 @@ fun LoginScreen(
                         )
                         showAddRouterDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White)
                 ) {
                     Text("حفظ الراوتر")
                 }
@@ -2025,7 +2025,7 @@ fun LoginScreen(
                         viewModel.deleteSavedConnection(conn)
                         deleteConfirmRouter = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error, contentColor = Color.White)
                 ) {
                     Text("نعم، احذف")
                 }
@@ -2049,7 +2049,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { showBackupRestoreDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White)
                 ) {
                     Text("حسناً")
                 }
@@ -2075,7 +2075,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { loginErrorDialog = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White)
                 ) {
                     Text("حسناً")
                 }
@@ -2191,7 +2191,7 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = { viewModel.respondTlsTrust(prompt.id, true) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White)
                 ) { Text("قارنتها — قبول") }
             },
             dismissButton = {

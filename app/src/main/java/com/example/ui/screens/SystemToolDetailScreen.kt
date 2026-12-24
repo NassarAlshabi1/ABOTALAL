@@ -535,7 +535,7 @@ private fun ConsoleTool(
                     )
                     Button(
                         onClick = onRun,
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White),
                         enabled = !isRunning && target.isNotBlank()
                     ) {
                         if (isRunning) {
@@ -656,14 +656,14 @@ private fun GenericItemCard(
                 if (item.status.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(Radii.xs),
-                        color = if (item.isEnabled) Brand.successContainer else Brand.errorContainer
+                        color = if (item.isEnabled) netCraftColors().successContainer else netCraftColors().errorContainer
                     ) {
                         Text(
                             text = item.status,
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (item.isEnabled) netCraftColors().success else netCraftColors().error,
+                            color = if (item.isEnabled) netCraftColors().onSuccessContainer else netCraftColors().onErrorContainer,
                             modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp)
                         )
                     }

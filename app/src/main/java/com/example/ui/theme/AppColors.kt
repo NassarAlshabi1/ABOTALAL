@@ -40,6 +40,7 @@ data class NetCraftColors(
     // accent/success lighten in dark mode and would fail under white).
     val accentSolid: Color,
     val successSolid: Color,
+    val errorSolid: Color,
     val warningSolid: Color,
     val errorSolid: Color,
     val surfaceMuted: Color,
@@ -98,6 +99,7 @@ val LightNetCraftColors = NetCraftColors(
     accent = Brand.accent,
     accentSolid = Brand.accent,
     successSolid = Brand.success,
+    errorSolid = Brand.error,
     warningSolid = Brand.warning,
     errorSolid = Brand.error,
     surfaceMuted = Brand.surfaceMuted,
@@ -148,6 +150,7 @@ val DarkNetCraftColors = NetCraftColors(
     accent = Color(BrandPalette.AccentDarkTheme),
     accentSolid = Brand.accent,
     successSolid = Brand.success,
+    errorSolid = Brand.error,
     warningSolid = Brand.warning,
     errorSolid = Brand.error,
     surfaceMuted = Color(BrandPalette.SurfaceDarkAlt),

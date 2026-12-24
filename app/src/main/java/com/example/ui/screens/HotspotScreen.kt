@@ -125,13 +125,7 @@ fun HotspotScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Brand.primaryDark,
-                                        Brand.primary,
-                                        Brand.accent
-                                    )
-                                )
+                                Brush.horizontalGradient(netCraftColors().headerGradient)
                             )
                             .statusBarsPadding()
                     ) {

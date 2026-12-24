@@ -387,7 +387,7 @@ fun CloudScreen(
                                 },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(Radii.sm),
-                                colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                                colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White),
                                 enabled = !isUpdatingDdns
                             ) {
                                 if (isUpdatingDdns) {
@@ -589,7 +589,7 @@ fun CloudScreen(
                                     }
                                 },
                                 shape = RoundedCornerShape(Radii.sm),
-                                colors = ButtonDefaults.buttonColors(containerColor = Brand.accent),
+                                colors = ButtonDefaults.buttonColors(containerColor = Brand.accent, contentColor = Color.White),
                                 enabled = !isPinging
                             ) {
                                 if (isPinging) {
@@ -698,10 +698,13 @@ fun CloudScreen(
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp
                     )
-                    if (cloudBackups.isNotEmpty()) {
+                    // Always warn: an empty list can also mean the fetch
+                    // failed, and the repository always sends replace=.
+                    run {
                         Text(
-                            text = "⚠️ توجد نسخة سحابية حالية (${cloudBackups.joinToString("، ") { it.name }}). " +
-                                "لدى RouterOS v6 خانة سحابية واحدة، وسيتم استبدال النسخة الحالية نهائياً بالنسخة الجديدة ولا يمكن التراجع.",
+                            text = "⚠️ لدى RouterOS v6 خانة سحابية واحدة" +
+                                (if (cloudBackups.isNotEmpty()) " (الحالية: ${cloudBackups.joinToString("، ") { it.name }})" else "") +
+                                "، ورفع نسخة جديدة يستبدل أي نسخة حالية نهائياً ولا يمكن التراجع.",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
                             color = netCraftColors().warning
@@ -758,14 +761,14 @@ fun CloudScreen(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White),
                     enabled = !isUploading && backupInputError == null
                 ) {
                     if (isUploading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(Spacing.sm))
                     }
-                    Text(if (cloudBackups.isNotEmpty()) "استبدال النسخة الحالية ورفع" else "رفع النسخة", fontFamily = CairoFontFamily)
+                    Text("رفع واستبدال أي نسخة حالية", fontFamily = CairoFontFamily)
                 }
             },
             dismissButton = {

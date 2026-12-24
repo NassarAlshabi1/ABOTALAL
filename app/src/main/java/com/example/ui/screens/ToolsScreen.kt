@@ -70,10 +70,14 @@ fun ToolsScreen(
     viewModel: MikroTikViewModel,
     onBack: () -> Unit = {},
     initialSubView: ToolsActiveView = ToolsActiveView.MainList,
+    onInitialSubViewConsumed: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    var activeSubView by remember(initialSubView) { mutableStateOf(initialSubView) }
+    var activeSubView by remember { mutableStateOf(initialSubView) }
+    // One-shot: a Settings shortcut must not pin every later Tools tap
+    // to Telegram/AI Doctor. Consume after first composition.
+    LaunchedEffect(Unit) { onInitialSubViewConsumed() }
 
     var showRebootDialog by remember { mutableStateOf(false) }
     var isOperating by remember { mutableStateOf(false) }
@@ -268,7 +272,7 @@ fun ToolsScreen(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().background(
-                                        Brush.horizontalGradient(listOf(Brand.primaryDark, Brand.primary, Brand.accent))
+                                        Brush.horizontalGradient(netCraftColors().headerGradient)
                                     ).padding(Spacing.lg),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -297,12 +301,7 @@ fun ToolsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    Brand.primary,
-                                                    Brand.accent
-                                                )
-                                            )
+                                            Brush.horizontalGradient(netCraftColors().headerGradient)
                                         )
                                         .padding(Spacing.lg),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -441,7 +440,7 @@ fun ToolsScreen(
                                             onClick = { activeSubView = ToolsActiveView.TelegramConfig },
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(Radii.sm),
-                                            colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid)
+                                            colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid, contentColor = Color.White)
                                         ) {
                                             Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -603,7 +602,7 @@ fun ToolsScreen(
                                     ToolGridItem("ping", "Ping (فحص الاتصال)", Icons.Filled.Radar, Brand.primary),
                                     ToolGridItem("traceroute", "Traceroute (تتبع محدود)", Icons.Filled.Route, Brand.accent),
                                     ToolGridItem("sniffer", "إعدادات Sniffer (عرض فقط)", Icons.Filled.Troubleshoot, Color(0xFF7C3AED)),
-                                    ToolGridItem("torch", "Torch (مراقبة الحزم)", Icons.Filled.FlashlightOn, Brand.warning),
+                                    ToolGridItem("torch", "Torch (غير متاح في التطبيق — WinBox)", Icons.Filled.FlashlightOn, Brand.warning),
                                     ToolGridItem("netwatch", "مراقبة الشبكة Netwatch", Icons.Filled.Visibility, Brand.success),
                                     ToolGridItem("graphing", "إعدادات الرسوم Graphing (عرض فقط)", Icons.Filled.BarChart, Brand.accent),
                                     ToolGridItem("email", "إعدادات البريد الإلكتروني (عرض فقط)", Icons.Filled.Email, Brand.error),
@@ -684,7 +683,7 @@ fun ToolsScreen(
                         )
                     },
                     enabled = !isOperating,
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error, contentColor = Color.White)
                 ) {
                     Text(if (isOperating) "جارٍ إرسال الأمر…" else "نعم، أعد التشغيل الآن", fontFamily = CairoFontFamily)
                 }

@@ -68,13 +68,7 @@ fun InterfacesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Brand.primaryDark,
-                                        Brand.primary,
-                                        Brand.accent
-                                    )
-                                )
+                                Brush.horizontalGradient(netCraftColors().headerGradient)
                             )
                             .statusBarsPadding()
                     ) {
@@ -123,7 +117,7 @@ fun InterfacesScreen(
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
-                                        color = netCraftColors().onPrimaryContainer
+                                        color = Color.White.copy(alpha = 0.85f)
                                     )
                                 }
                             }
@@ -176,7 +170,7 @@ fun InterfacesScreen(
                         Card(
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+                                containerColor = netCraftColors().errorSolidContainer.copy(alpha = 0.4f)
                             ),
                             border = CardDefaults.outlinedCardBorder(),
                             modifier = Modifier.fillMaxWidth()
@@ -209,7 +203,7 @@ fun InterfacesScreen(
                                 Button(
                                     onClick = { showRebootConfirm = true },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.error
+                                        containerColor = netCraftColors().errorSolid
                                     ),
                                     shape = RoundedCornerShape(Radii.sm),
                                     modifier = Modifier.fillMaxWidth()
@@ -299,14 +293,14 @@ fun InterfacesScreen(
                                     }
                                 )
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                            colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().errorSolid, contentColor = Color.White)
                         ) {
                             Text("نعم، أرسل الأمر", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, color = Color.White)
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { showRebootConfirm = false }) {
-                            Text("إلغاء التراجع", style = MaterialTheme.typography.titleMedium)
+                            Text("إلغاء", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 )

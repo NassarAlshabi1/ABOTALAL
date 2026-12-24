@@ -561,6 +561,9 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                             viewModel = viewModel,
                             onBack = { navigateTo(ShellTab.HOME) },
                             initialSubView = pendingToolsView,
+                            onInitialSubViewConsumed = {
+                                pendingToolsView = ToolsActiveView.MainList
+                            },
                             onOpenSettings = { navigateTo(ShellTab.SETTINGS) }
                         )
                         ShellTab.CLOUD -> CloudScreen(

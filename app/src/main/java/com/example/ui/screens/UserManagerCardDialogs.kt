@@ -351,7 +351,7 @@ fun CardDetailsDialog(
                         // 1. زر تجديد الكرت (Renew)
                         Button(
                             onClick = onRenew,
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White),
                             shape = RoundedCornerShape(Radii.sm),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -636,7 +636,7 @@ fun RenewCardDialog(
                                 }
                             },
                             enabled = selectedProfileName.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White),
                             shape = RoundedCornerShape(Radii.sm),
                             modifier = Modifier.weight(1.5f)
                         ) {

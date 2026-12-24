@@ -252,13 +252,7 @@ fun LogScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Brand.primaryDark,
-                                        Brand.primary,
-                                        Brand.accent
-                                    )
-                                )
+                                Brush.horizontalGradient(netCraftColors().headerGradient)
                             )
                             .statusBarsPadding()
                     ) {
@@ -303,7 +297,7 @@ fun LogScreen(
                                         text = "تتبع السجلات وتفاصيل العمليات",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
-                                        color = netCraftColors().onPrimaryContainer
+                                        color = Color.White.copy(alpha = 0.85f)
                                     )
                                 }
                             }
@@ -721,7 +715,7 @@ fun LogScreen(
                                 viewModel.clearLogs()
                                 showClearConfirm = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                            colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().errorSolid, contentColor = Color.White)
                         ) {
                             Text("نعم، امسح السجل", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, color = Color.White)
                         }

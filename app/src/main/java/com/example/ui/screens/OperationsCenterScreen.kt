@@ -738,7 +738,7 @@ fun OperationsCenterScreen(
                         }
                         MaintenanceButton(
                             icon = Icons.Filled.Group,
-                            title = "تنظيف جلسات User Manager العالقة",
+                            title = "إغلاق كل جلسات User Manager وحذف سجلات الاستخدام",
                             busy = maintenanceBusy == "sessions",
                             enabled = maintenanceBusy == null && connection != null && !syncState.running,
                         ) {
@@ -1070,7 +1070,7 @@ fun OperationsCenterScreen(
             confirmButton = {
                 Button(
                     onClick = { showSyncDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
                     Text(
@@ -1232,7 +1232,7 @@ fun OperationsCenterScreen(
                 Button(
                     onClick = { showQueueDialog = false },
                     enabled = !cancelBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
@@ -1282,7 +1282,7 @@ fun OperationsCenterScreen(
                         }
                     },
                     enabled = !cancelBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
                     Text(
@@ -1341,7 +1341,7 @@ fun OperationsCenterScreen(
                                 viewModel.cleanStaleUserManagerSessions(
                                     onSuccess = {
                                         maintenanceBusy = null
-                                        message = "نُظّفت $it جلسة عالقة"
+                                        message = "أُغلقت $it جلسة وحُذفت سجلات الاستخدام"
                                     },
                                     onError = { maintenanceBusy = null; message = SafeFailure.messageAr(it) },
                                 )
@@ -1376,7 +1376,7 @@ fun OperationsCenterScreen(
                         }
                     },
                     enabled = maintenanceBusy == null,
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
                     Text("نعم، نفّذ", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
@@ -1404,7 +1404,7 @@ fun OperationsCenterScreen(
             confirmButton = {
                 Button(
                     onClick = { message = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
@@ -1427,10 +1427,11 @@ private sealed interface PendingMaintenance {
     }
 
     data object StaleSessions : PendingMaintenance {
-        override val titleAr = "تنظيف الجلسات العالقة"
+        override val titleAr = "إغلاق كل الجلسات وحذف سجلات الاستخدام"
         override val bodyAr =
-            "ستُغلق جلسات User Manager التي يقرر الراوتر أنها عالقة. " +
-                "الكروت نفسها لا تُحذف. هل أنت متأكد؟"
+            "سيُغلق التطبيق كل جلسات User Manager الحالية — بما فيها مستخدمون " +
+                "متصلون الآن — ثم يحذف كل سجلات الاستخدام. الكروت نفسها لا تُحذف، " +
+                "لكن سجل الاستخدام لا يمكن استرجاعه. هل أنت متأكد؟"
     }
 
     data object LocalCleanup : PendingMaintenance {

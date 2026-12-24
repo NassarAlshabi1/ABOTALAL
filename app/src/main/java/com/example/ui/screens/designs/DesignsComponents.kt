@@ -682,13 +682,13 @@ fun MovePad(
             
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 IconButton(
-                    onClick = { onMove(-step, 0f) },
+                    onClick = { onMove(step, 0f) },
                     modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 ) {
                     Text("→", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 IconButton(
-                    onClick = { onMove(step, 0f) },
+                    onClick = { onMove(-step, 0f) },
                     modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 ) {
                     Text("←", fontSize = 14.sp, fontWeight = FontWeight.Bold)

@@ -131,13 +131,7 @@ fun TelegramBotConfigScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFF006699),
-                                        netCraftColors().accent,
-                                        Brand.primary
-                                    )
-                                )
+                                Brush.horizontalGradient(netCraftColors().headerGradient)
                             )
                             .statusBarsPadding()
                     ) {
@@ -188,7 +182,7 @@ fun TelegramBotConfigScreen(
                                         )
                                         Surface(
                                             shape = RoundedCornerShape(Radii.xs),
-                                            color = Color(0xFF00C853)
+                                            color = netCraftColors().successSolid
                                         ) {
                                             Text(
                                                 text = "VIP Bot",
@@ -663,7 +657,7 @@ fun TelegramBotConfigScreen(
                         )
                     },
                     enabled = plan != null && !isInstallingScript,
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White)
                 ) {
                     if (isInstallingScript) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -715,7 +709,7 @@ fun TelegramBotConfigScreen(
                         )
                         AppFeedback.success("تم نسخ كود السكربتات للحافظة — امسحها بعد الاستخدام")
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.error, contentColor = Color.White)
                 ) { Text("أفهم الخطر، انسخ", fontFamily = CairoFontFamily) }
             },
             dismissButton = {
@@ -895,7 +889,7 @@ private fun BotConnectionTab(
                     // Helper banner with instructions
                     Surface(
                         shape = RoundedCornerShape(Radii.sm),
-                        color = Brand.infoContainer,
+                        color = netCraftColors().infoContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -951,7 +945,7 @@ private fun BotConnectionTab(
                         onClick = onSendTestMessage,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(Radii.sm),
-                        colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid)
+                        colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid, contentColor = Color.White)
                     ) {
                         if (isSendingTestMsg) {
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -967,7 +961,7 @@ private fun BotConnectionTab(
                         onClick = onInstallScriptOnRouter,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(Radii.sm),
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White)
                     ) {
                         Icon(Icons.Filled.Bolt, contentDescription = null)
                         Spacer(modifier = Modifier.width(Spacing.sm))
@@ -1155,7 +1149,7 @@ private fun BotCommandsTab(
         item {
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Brand.infoContainer),
+                colors = CardDefaults.cardColors(containerColor = netCraftColors().infoContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(

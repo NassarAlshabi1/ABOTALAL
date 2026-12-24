@@ -510,7 +510,7 @@ fun UserManagerMaintenanceWizardScreen(
                         )
                     },
                     enabled = runningIndex == -1 && !repairBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
                     Text(
@@ -591,7 +591,7 @@ fun UserManagerMaintenanceWizardScreen(
                     },
                     enabled = !repairBusy && runningIndex == -1 && connected &&
                         confirmedNames.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = Spacing.touchTarget),
                 ) {
                     Text(

@@ -1306,11 +1306,11 @@ fun UserManagerCardsScreen(
                                                 contentAlignment = Alignment.CenterEnd
                                             ) {
                                                 Text(
-                                                    text = if (user.active) "تم التفعيل" else "غير مفعل",
+                                                    text = when { user.isConfirmedExpired -> "منتهي"; user.active -> "مفعّل"; else -> "غير مفعّل" },
                                                     fontFamily = CairoFontFamily,
                                                     fontWeight = FontWeight.Medium,
                                                     fontSize = 12.sp,
-                                                    color = if (user.active) colors.accent else colors.error
+                                                    color = when { user.isConfirmedExpired -> colors.error; user.active -> colors.accent; else -> colors.textMuted }
                                                 )
                                             }
                                         }
@@ -1761,7 +1761,7 @@ fun UserManagerCardsScreen(
                         showDeleteConfirmDialog = false
                         userToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid, contentColor = Color.White),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("نعم، احذف", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
@@ -1796,7 +1796,7 @@ fun UserManagerCardsScreen(
             },
             text = {
                 Text(
-                    text = "سيتم حذف جميع الكروت المنتهية نهائياً من اليوزر مانجر والراوتر. لا يمكن التراجع عن هذه العملية.",
+                    text = "سيتم حذف $expiredCount كرت منتهٍ (حسب آخر مزامنة) نهائياً من اليوزر مانجر والراوتر. إن جدّدت كرتاً بعد المزامنة فزامن أولاً. لا يمكن التراجع.",
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1808,14 +1808,14 @@ fun UserManagerCardsScreen(
                         showCleanExpiredConfirmDialog = false
                         viewModel.cleanExpiredUserManagerUsers(
                             onSuccess = { count ->
-                                AppFeedback.error("تم تنظيف $count كرت منتهي")
+                                AppFeedback.success("تم تنظيف $count كرت منتهٍ")
                             },
                             onError = { err ->
                                 AppFeedback.error(err)
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid, contentColor = Color.White)
                 ) {
                     Text("نعم، نظّف", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                 }

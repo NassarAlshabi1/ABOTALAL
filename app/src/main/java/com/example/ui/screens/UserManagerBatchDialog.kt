@@ -2999,7 +2999,7 @@ fun UserManagerBatchFullDialog(
                                         .fillMaxWidth()
                                         .height(50.dp)
                                         .shadow(elevation = 2.dp, shape = RoundedCornerShape(12.dp)),
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White),
                                     shape = RoundedCornerShape(12.dp),
                                     enabled = !controlsLocked
                                 ) {
@@ -3900,7 +3900,7 @@ fun UserManagerBatchFullDialog(
                                             onClick = { startImportBatch(confirmedRisks = false) },
                                             modifier = Modifier.fillMaxWidth(),
                                             enabled = !controlsLocked,
-                                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid),
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White),
                                             shape = RoundedCornerShape(Radii.sm)
                                         ) {
                                             if (isImporting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
@@ -4016,7 +4016,7 @@ fun UserManagerBatchFullDialog(
             confirmButton = {
                 Button(
                     onClick = { showLinkTemplateDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("تم", fontFamily = CairoFontFamily)
                 }
@@ -4059,7 +4059,7 @@ fun UserManagerBatchFullDialog(
                             showAddPosDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("إضافة", fontFamily = CairoFontFamily)
                 }
@@ -4140,7 +4140,7 @@ fun UserManagerBatchFullDialog(
                             )
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("حفظ الباقة", fontFamily = CairoFontFamily)
                 }
@@ -4186,7 +4186,7 @@ fun UserManagerBatchFullDialog(
                             else -> startCreateBatch(confirmedRisks = true)
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.warningSolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.warningSolid, contentColor = Color.White)
                 ) {
                     Text(
                         if (action == "create") "إنشاء رغم ذلك" else "استيراد رغم ذلك",
@@ -4327,7 +4327,7 @@ fun UserManagerBatchFullDialog(
                             AppFeedback.success("تم الاتصال بالراوتر ${target.name}")
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("اتصال", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                 }
@@ -4447,7 +4447,7 @@ fun UserManagerBatchFullDialog(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
                 ) {
                     Text("اتصال وحفظ", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                 }

@@ -614,7 +614,7 @@ fun UserManagerProfilesDialog(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.errorSolid, contentColor = Color.White)
                 ) {
                     Text("تأكيد الحذف", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                 }
@@ -914,7 +914,12 @@ fun ProfileEditDialog(
                     OutlinedTextField(
                         value = downloadLimit,
                         onValueChange = { downloadLimit = it },
-                        label = { Text("التحميل (مثال: 2 جيجابايت)", fontFamily = CairoFontFamily) },
+                        label = { Text("حد التحميل (مثال: 2G أو 500M)", fontFamily = CairoFontFamily) },
+                        isError = downloadLimit.isNotBlank() &&
+                            !downloadLimit.trim().matches(Regex("^[0-9]+(\\.[0-9]+)?[KMGTkmgt]?$")),
+                        supportingText = if (downloadLimit.isNotBlank() &&
+                            !downloadLimit.trim().matches(Regex("^[0-9]+(\\.[0-9]+)?[KMGTkmgt]?$"))
+                        ) ({ Text("صيغة RouterOS: رقم ثم K/M/G/T، مثال 2G") }) else null,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(Radii.sm),
                         singleLine = true
@@ -995,7 +1000,7 @@ fun ProfileEditDialog(
                         onSave(prof)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid)
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
             ) {
                 Text("حفظ الباقة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             }

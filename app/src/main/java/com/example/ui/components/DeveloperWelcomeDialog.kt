@@ -320,7 +320,7 @@ fun DeveloperWelcomeDialog(
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(Radii.md),
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.primary, contentColor = Color.White)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

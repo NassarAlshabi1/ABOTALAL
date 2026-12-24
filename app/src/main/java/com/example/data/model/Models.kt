@@ -99,7 +99,8 @@ data class InterfaceStats(
     val txByte: Long,
     val rxSpeedKbps: Double,
     val txSpeedKbps: Double,
-    val running: Boolean = true
+    val running: Boolean = true,
+    val disabled: Boolean = false
 )
 
 data class RouterStats(

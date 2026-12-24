@@ -34,7 +34,14 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = Color(BrandPalette.SurfaceDarkAlt),
     onSurfaceVariant = Color(BrandPalette.TextSecondaryDark),
     outline = Color(BrandPalette.OutlineDark),
-    outlineVariant = Color(BrandPalette.BorderDark)
+    outlineVariant = Color(BrandPalette.BorderDark),
+    surfaceContainerLowest = Color(0xFF08131F),
+    surfaceContainerLow = Color(0xFF0C1A29),
+    surfaceContainer = Color(0xFF0F1E2E),
+    surfaceContainerHigh = Color(0xFF16293C),
+    surfaceContainerHighest = Color(0xFF1C334A),
+    surfaceBright = Color(0xFF16293C),
+    surfaceDim = Color(0xFF08131F)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -60,7 +67,14 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = Brand.surfaceSubtle,
     onSurfaceVariant = Brand.textSecondary,
     outline = Color(BrandPalette.Outline),
-    outlineVariant = Brand.border
+    outlineVariant = Brand.border,
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7FAFA),
+    surfaceContainer = Color(0xFFF2F7F7),
+    surfaceContainerHigh = Color(0xFFEAF2F1),
+    surfaceContainerHighest = Color(0xFFDCE8E7),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFEAF2F1)
 )
 
 @Composable
