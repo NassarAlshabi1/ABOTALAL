@@ -2210,8 +2210,10 @@ fun LoginScreen(
                                 // the comparison is actually possible.
                                 text = runCatching {
                                     if (previous.startsWith("sha256/")) {
-                                        java.util.Base64.getDecoder()
-                                            .decode(previous.removePrefix("sha256/"))
+                                        android.util.Base64.decode(
+                                            previous.removePrefix("sha256/"),
+                                            android.util.Base64.DEFAULT
+                                        )
                                             .joinToString(":") { "%02X".format(it) }
                                     } else previous
                                 }.getOrDefault(previous),
