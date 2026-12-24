@@ -49,7 +49,15 @@ class P1DesignsViewModelTest {
             }
         }
 
-        override suspend fun updateDesign(design: Design) = insertDesign(design)
+        override suspend fun updateDesign(design: Design): Int {
+            if (failNextInsert) {
+                failNextInsert = false
+                throw IllegalStateException("disk full")
+            }
+            if (rows.value.none { it.id == design.id }) return 0
+            rows.update { list -> list.map { if (it.id == design.id) design else it } }
+            return 1
+        }
         override suspend fun deleteDesign(design: Design) = deleteDesignById(design.id)
         override suspend fun deleteDesignById(id: String) {
             rows.update { list -> list.filter { it.id != id } }
@@ -126,6 +134,20 @@ class P1DesignsViewModelTest {
         vm.saveDesign(design("d1", "edited"))
         assertNull(vm.draftDesign.value)
         assertEquals(DesignOperationFeedback.Saved("d1"), vm.feedback.value)
+    }
+
+    @Test
+    fun `saving a deleted design does not resurrect it`() = runTest {
+        val dao = FakeDesignDao(listOf(design("d1")))
+        val vm = DesignsViewModel(dao)
+        vm.deleteDesign("d1")
+        assertEquals(0, dao.getDesignCount())
+
+        // A background copy finishing after the delete lands here.
+        vm.saveDesign(design("d1", "zombie"))
+        assertEquals(0, dao.getDesignCount())
+        assertTrue(vm.designs.value.isEmpty())
+        assertTrue(vm.feedback.value is DesignOperationFeedback.Failed)
     }
 
     @Test

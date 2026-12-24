@@ -301,7 +301,11 @@ class B10SecretAndRetentionTest {
                     gate.await()
                     rows.update { list -> list.map { if (it.id == design.id) design else it } }
                 }
-                override suspend fun updateDesign(design: Design) = insertDesign(design)
+                override suspend fun updateDesign(design: Design): Int {
+                    val existed = rows.value.any { it.id == design.id }
+                    insertDesign(design)
+                    return if (existed) 1 else 0
+                }
                 override suspend fun deleteDesign(design: Design) = deleteDesignById(design.id)
                 override suspend fun deleteDesignById(id: String) {
                     rows.update { list -> list.filter { it.id != id } }

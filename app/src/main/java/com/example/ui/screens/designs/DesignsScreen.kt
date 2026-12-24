@@ -131,7 +131,9 @@ private data class PendingDesignSave(
 
 private data class PendingDesignDelete(
     val designId: String,
-    val bgUrl: String?
+    /** Stored image files (background + logo, saved and draft) to remove
+     *  only after the delete is confirmed. */
+    val imageUrls: List<String?>
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -184,18 +186,19 @@ fun DesignsScreen(
     var remoteBgProgress by remember { mutableStateOf<Float?>(null) }
     var remoteBgError by remember { mutableStateOf<String?>(null) }
 
-    fun requestSave(design: Design, successMessage: String, previousBgUrlToDelete: String? = null) {
-        if (pendingSave != null || isMutating) return
+    fun requestSave(design: Design, successMessage: String, previousBgUrlToDelete: String? = null): Boolean {
+        if (pendingSave != null || isMutating) return false
         if (design.name.isBlank()) {
             AppFeedback.error("أدخل اسماً للتصميم قبل الحفظ")
-            return
+            return false
         }
         if (designs.any { it.id != design.id && it.name.trim().equals(design.name.trim(), ignoreCase = true) }) {
             AppFeedback.error("يوجد تصميم آخر بنفس الاسم؛ غيّر الاسم قبل الحفظ")
-            return
+            return false
         }
         pendingSave = PendingDesignSave(design, successMessage, previousBgUrlToDelete)
         viewModel.saveDesign(design)
+        return true
     }
 
     LaunchedEffect(designFeedback) {
@@ -221,7 +224,7 @@ fun DesignsScreen(
                 val pending = pendingDelete
                 if (pending != null && pending.designId == feedback.designId) {
                     pendingDelete = null
-                    deleteStoredBackgroundIfOwned(context, pending.bgUrl)
+                    pending.imageUrls.distinct().forEach { deleteStoredBackgroundIfOwned(context, it) }
                     showDeleteDesignConfirm = false
                     deleteError = null
                     AppFeedback.success("تم حذف التصميم")
@@ -265,12 +268,19 @@ fun DesignsScreen(
                     )
                     // Old background file is deleted only after the save is
                     // confirmed (see the feedback collector), never before.
-                    requestSave(
-                        updatedDesign,
-                        "تم حفظ الخلفية مع التصميم",
-                        previousBgUrlToDelete = design.bgUrl
-                    )
-                    AppFeedback.info("نُسخت الخلفية؛ جارٍ حفظ التصميم…")
+                    if (requestSave(
+                            updatedDesign,
+                            "تم حفظ الخلفية مع التصميم",
+                            previousBgUrlToDelete = design.bgUrl
+                        )
+                    ) {
+                        AppFeedback.info("نُسخت الخلفية؛ جارٍ حفظ التصميم…")
+                    } else {
+                        // Refused (busy/deleted meanwhile): do not claim a
+                        // save is running, and do not orphan the copy.
+                        deleteStoredBackgroundIfOwned(context, storedImage)
+                        AppFeedback.error("لم تُحفظ الخلفية؛ توجد عملية جارية أو تغيّر التصميم")
+                    }
                 } else {
                     AppFeedback.error("تعذر قراءة صورة الخلفية")
                 }
@@ -296,8 +306,15 @@ fun DesignsScreen(
                     copyBackgroundToAppStorage(context, picked, design.id + "_logo")
                 }
                 if (storedImage != null) {
-                    viewModel.updateDraft(design.copy(logoOn = true, logoUrl = storedImage))
-                    AppFeedback.info("نُسخ الشعار إلى تخزين التطبيق؛ احفظ التصميم لتثبيته")
+                    if (selectedDesign?.id == design.id) {
+                        viewModel.updateDraft(design.copy(logoOn = true, logoUrl = storedImage))
+                        AppFeedback.info("نُسخ الشعار إلى تخزين التطبيق؛ احفظ التصميم لتثبيته")
+                    } else {
+                        // Switched/deleted while copying: never resurrect
+                        // that design as the draft of another.
+                        deleteStoredBackgroundIfOwned(context, storedImage)
+                        AppFeedback.error("تغيّر التصميم أثناء نسخ الشعار؛ لم يُطبق")
+                    }
                 } else {
                     AppFeedback.error("تعذر قراءة صورة الشعار")
                 }
@@ -335,7 +352,7 @@ fun DesignsScreen(
                     ) {
                         Icon(Icons.Default.PictureAsPdf, contentDescription = "معاينة PDF وطباعة")
                     }
-                    IconButton(onClick = { guardDiscard { viewModel.createNewDesign() } }, enabled = !isLoading && !isMutating && pendingSave == null && pendingDelete == null) {
+                    IconButton(onClick = { guardDiscard { viewModel.createNewDesign() } }, enabled = !isLoading && !isMutating && pendingSave == null && pendingDelete == null && !isBackgroundBusy && !remoteBgDownloading) {
                         Icon(Icons.Default.Add, contentDescription = "تصميم جديد")
                     }
                 }
@@ -1266,7 +1283,7 @@ fun DesignsScreen(
                                 onClick = {
                                     if (selectedDesign != null) { deleteError = null; showDeleteDesignConfirm = true }
                                 },
-                                enabled = !isMutating && pendingDelete == null && selectedDesign != null,
+                                enabled = !isMutating && pendingDelete == null && selectedDesign != null && !isBackgroundBusy && !remoteBgDownloading,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(Radii.sm),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -1274,7 +1291,7 @@ fun DesignsScreen(
                                 Icon(Icons.Default.Delete, contentDescription = "حذف التصميم المحفوظ")
                                 Spacer(modifier = Modifier.width(Spacing.xs))
                                 Text(
-                                    if (draftDirty) "حذف المحفوظ (المسودة تبقى)" else "حذف التصميم",
+                                    if (draftDirty) "حذف التصميم ومسودته" else "حذف التصميم",
                                     maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
@@ -1427,12 +1444,17 @@ fun DesignsScreen(
                                     bgUrl = storedImage
                                 )
                                 showBuiltInBgDialog = false
-                                requestSave(
-                                    updatedDesign,
-                                    "تم تنزيل الخلفية وحفظها مع التصميم",
-                                    previousBgUrlToDelete = design.bgUrl
-                                )
-                                AppFeedback.info("اكتمل تنزيل الخلفية؛ جارٍ حفظ التصميم…")
+                                if (requestSave(
+                                        updatedDesign,
+                                        "تم تنزيل الخلفية وحفظها مع التصميم",
+                                        previousBgUrlToDelete = design.bgUrl
+                                    )
+                                ) {
+                                    AppFeedback.info("اكتمل تنزيل الخلفية؛ جارٍ حفظ التصميم…")
+                                } else {
+                                    deleteStoredBackgroundIfOwned(context, storedImage)
+                                    AppFeedback.error("لم تُحفظ الخلفية؛ توجد عملية جارية أو تغيّر التصميم")
+                                }
                             } else {
                                 remoteBgError = "تعذر تنزيل الخلفية الجاهزة"
                             }
@@ -1460,15 +1482,17 @@ fun DesignsScreen(
                     onClick = {
                         showDeleteBackgroundConfirm = false
                         activeDesign?.let { design ->
-                            requestSave(
-                                design.copy(bgUrl = null, bgOn = false),
-                                "تم حذف الخلفية وحفظ التصميم",
-                                previousBgUrlToDelete = design.bgUrl
-                            )
-                            AppFeedback.info("جارٍ حذف الخلفية وحفظ التصميم…")
+                            if (requestSave(
+                                    design.copy(bgUrl = null, bgOn = false),
+                                    "تم حذف الخلفية وحفظ التصميم",
+                                    previousBgUrlToDelete = design.bgUrl
+                                )
+                            ) {
+                                AppFeedback.info("جارٍ حذف الخلفية وحفظ التصميم…")
+                            }
                         }
                     },
-                    enabled = !isMutating && pendingSave == null,
+                    enabled = !isMutating && pendingSave == null && !isBackgroundBusy && !remoteBgDownloading,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) { Text("نعم، احذف الخلفية", fontWeight = FontWeight.Bold) }
             },
@@ -1515,7 +1539,15 @@ fun DesignsScreen(
                         val design = selectedDesign ?: return@Button
                         if (pendingDelete != null || isMutating) return@Button
                         deleteError = null
-                        pendingDelete = PendingDesignDelete(design.id, design.bgUrl)
+                        pendingDelete = PendingDesignDelete(
+                            design.id,
+                            listOf(
+                                design.bgUrl,
+                                design.logoUrl,
+                                draftDesign?.takeIf { it.id == design.id }?.bgUrl,
+                                draftDesign?.takeIf { it.id == design.id }?.logoUrl,
+                            ),
+                        )
                         viewModel.deleteDesign(design.id)
                     },
                     enabled = !isMutating && pendingDelete == null,

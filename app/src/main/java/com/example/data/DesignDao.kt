@@ -19,8 +19,10 @@ interface DesignDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDesign(design: Design)
     
+    /** Returns affected rows: 0 means the design no longer exists and
+     *  nothing was written (a save must never resurrect a deleted row). */
     @Update
-    suspend fun updateDesign(design: Design)
+    suspend fun updateDesign(design: Design): Int
     
     @Delete
     suspend fun deleteDesign(design: Design)

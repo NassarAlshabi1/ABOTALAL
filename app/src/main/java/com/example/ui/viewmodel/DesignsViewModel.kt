@@ -204,7 +204,17 @@ class DesignsViewModel(
             failureMessage = "تعذر حفظ التصميم؛ لم تُفقد تعديلاتك",
             telemetryOperation = OperationTelemetry.Operation.DESIGN_SAVE,
         ) {
-            designDao.insertDesign(design)
+            // Update, never insert: every save targets a design that
+            // already exists (creation inserts explicitly). REPLACE
+            // here resurrected a design deleted while a background
+            // copy/download was still in flight.
+            val updatedRows = designDao.updateDesign(design)
+            if (updatedRows == 0) {
+                return@launchMutation DesignOperationFeedback.Failed(
+                    "save",
+                    "حُذف هذا التصميم؛ لم يُحفظ شيء ولم يعد إلى القائمة",
+                )
+            }
             // Only after the write succeeds: reflect selection and clear
             // the draft if it was this design's draft. On failure the
             // draft is kept so the user can retry.
