@@ -239,7 +239,7 @@ fun SettingsScreen(
                         SettingsLinkRow(
                             icon = Icons.Filled.CloudQueue,
                             title = "RADIUS السحابي",
-                            subtitle = "كروت مركزية على Cloudflare Worker لعدة راوترات",
+                            subtitle = "تجريبي: كروت مركزية عبر Cloudflare Worker، يحتاج مرحّل OpenWrt ولم يُتحقق على راوتر بعد",
                             onClick = { showRadiusCloud = true }
                         )
                         SettingsLinkRow(

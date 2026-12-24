@@ -126,7 +126,6 @@ fun DashboardScreen(
     // delete and allowed a second concurrent operation on the router.
     var backupCreating by rememberSaveable { mutableStateOf(false) }
     var backupBusy by rememberSaveable { mutableStateOf(false) }
-    var showRecentActivitiesDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
@@ -416,7 +415,7 @@ fun DashboardScreen(
                                     text = dashboardMoneyText(snapshot.salesCollectedMinor)
                                         .let {
                                             if (it == DASHBOARD_UNAVAILABLE) it
-                                            else "$it ريال"
+                                            else it
                                         },
                                     fontFamily = CairoFontFamily,
                                     color = appColors.textOnPrimary,
@@ -453,7 +452,7 @@ fun DashboardScreen(
                                         snapshot.cardsAccountValue,
                                     ).let {
                                         if (it == DASHBOARD_UNAVAILABLE) it
-                                        else "$it ريال"
+                                        else it
                                     },
                                     fontFamily = CairoFontFamily,
                                     color = appColors.textOnPrimary,
@@ -588,7 +587,7 @@ fun DashboardScreen(
                     )
                     ServiceCard(
                         modifier = Modifier.weight(1f),
-                        title = "طباعة وتصاميم",
+                        title = "تصاميم ومعاينة الطباعة",
                         icon = Icons.Filled.Print,
                         backgroundColor = appColors.warningContainer,
                         contentColor = appColors.onWarningContainer,
@@ -718,7 +717,7 @@ fun DashboardScreen(
                             iconBackground = appColors.warningContainer,
                             value = dashboardCountText(snapshot.profiles),
                             footer = "UM + Hotspot",
-                            onClick = { navigateToTab(8) },
+                            onClick = { navigateToTab(2) },
                         )
                     }
 
@@ -881,7 +880,7 @@ fun DashboardScreen(
             RecentActivitiesPanel(
                 activities = snapshot.recentActivities,
                 totalActivities = snapshot.totalActivities,
-                onOpenAll = { showRecentActivitiesDialog = true },
+                onOpenAll = { navigateToTab(3) },
             )
         }
 
@@ -942,7 +941,7 @@ fun DashboardScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 DashboardSectionTitle(
-                    title = "المراقبة الحية",
+                    title = "مخططات المعالج والذاكرة",
                     subtitle = "المعالج والذاكرة كما تُقرأ حالياً من الراوتر",
                 )
                 LiveMetricCard(
@@ -1140,7 +1139,7 @@ fun DashboardScreen(
                 // الملف الشخصي (يمين)
                 ServiceCard(
                     modifier = Modifier.weight(1f),
-                    title = "الملف الشخصي",
+                    title = "بيانات الاتصال",
                     icon = Icons.Filled.Person,
                     backgroundColor = appColors.infoContainer,
                     contentColor = appColors.onInfoContainer,
@@ -1161,11 +1160,11 @@ fun DashboardScreen(
                 // الأنشطة الحديثة (يسار - تركواز مائي فاتح)
                 ServiceCard(
                     modifier = Modifier.weight(1f),
-                    title = "الأنشطة الحديثة",
+                    title = "سجل النشاط",
                     icon = Icons.Filled.History,
                     backgroundColor = appColors.accentContainer,
                     contentColor = appColors.onAccentContainer,
-                    onClick = { showRecentActivitiesDialog = true }
+                    onClick = { navigateToTab(3) }
                 )
             }
         }
@@ -1231,23 +1230,11 @@ fun DashboardScreen(
                         fontWeight = FontWeight.ExtraBold,
                         color = textPrimary
                     )
-                    Surface(
-                        shape = RoundedCornerShape(Radii.xs),
-                        color = appColors.primarySolid
-                    ) {
-                        Text(
-                            text = "جديد",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = appColors.textOnPrimary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
                 }
 
                 TextButton(onClick = { navigateToTab(6) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(
-                        text = "فتح قسم الأدوات (38+)",
+                        text = "فتح قسم الأدوات",
                         fontFamily = CairoFontFamily,
                         color = appColors.accent,
                         fontSize = 12.sp,
@@ -1304,14 +1291,14 @@ Brush.horizontalGradient(appColors.headerGradient)
                         }
                         Column {
                             Text(
-                                text = "عرض المنافذ واستهلاك الإنترنت",
+                                text = "المنافذ واستهلاك الإنترنت (في الأدوات)",
                                 fontFamily = CairoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 color = appColors.textOnPrimary
                             )
                             Text(
-                                text = "مراقبة استهلاك وحجم بيانات كل منفذ والتحكم الفوري",
+                                text = "مراقبة استهلاك وحجم بيانات كل منفذ من قسم الأدوات",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 11.sp,
                                 color = appColors.textOnPrimary.copy(alpha = 0.88f)
@@ -1342,7 +1329,7 @@ Brush.horizontalGradient(appColors.headerGradient)
                     Text(
                         "قيمة الكروت الحالية حسب أسعار الباقات: " +
                             dashboardWholeAmountText(snapshot.cardsAccountValue)
-                                .let { if (it == DASHBOARD_UNAVAILABLE) it else "$it ريال" } +
+                                .let { if (it == DASHBOARD_UNAVAILABLE) it else it } +
                             if (snapshot.unpricedCards > 0) {
                                 " (${snapshot.unpricedCards} كرت بلا سعر باقة معروف)"
                             } else "",
@@ -1351,19 +1338,27 @@ Brush.horizontalGradient(appColors.headerGradient)
                     Text(
                         "المبيعات المحصّلة من الموزعين: " +
                             dashboardMoneyText(snapshot.salesCollectedMinor)
-                                .let { if (it == DASHBOARD_UNAVAILABLE) it else "$it ريال" },
+                                .let { if (it == DASHBOARD_UNAVAILABLE) it else it },
                         fontFamily = CairoFontFamily,
                     )
                     Text("عدد كروت User Manager: ${dashboardCountText(snapshot.umCards)}", fontFamily = CairoFontFamily)
-                    Text("قيمة الكروت تقديرية حسب أسعار الباقات، والمحصّل من دفتر الموزعين المحلي فقط.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = textSecondary)
+                    Text("قيمة الكروت تقديرية حسب أسعار الباقات وبعملتها كما أدخلتها (لا يفترض التطبيق عملة)، والمحصّل من دفتر الموزعين المحلي فقط.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = textSecondary)
                 }
             },
             confirmButton = {
                 Button(
-                    onClick = { showFinancialReportDialog = false },
+                    onClick = {
+                        showFinancialReportDialog = false
+                        navigateToTab(2)
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {
-                    Text("حسناً", fontFamily = CairoFontFamily)
+                    Text("دفتر الموزعين في User Manager", fontFamily = CairoFontFamily)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFinancialReportDialog = false }) {
+                    Text("إغلاق", fontFamily = CairoFontFamily)
                 }
             }
         )
@@ -1372,7 +1367,7 @@ Brush.horizontalGradient(appColors.headerGradient)
     if (showProfileDialog) {
         AlertDialog(
             onDismissRequest = { showProfileDialog = false },
-            title = { Text("الملف الشخصي", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            title = { Text("بيانات الاتصال", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("المستخدم: ${conn?.username ?: "-"}", fontFamily = CairoFontFamily)
@@ -1626,41 +1621,6 @@ Brush.horizontalGradient(appColors.headerGradient)
                     colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {
                     Text("حسناً", fontFamily = CairoFontFamily)
-                }
-            }
-        )
-    }
-
-    if (showRecentActivitiesDialog) {
-        AlertDialog(
-            onDismissRequest = { showRecentActivitiesDialog = false },
-            title = { Text("الأنشطة الحديثة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text(
-                        "عدد السجلات المحفوظة: ${snapshot.totalActivities} عملية. الأحدث:",
-                        fontFamily = CairoFontFamily,
-                    )
-                    if (snapshot.recentActivities.isEmpty()) {
-                        Text("لا أنشطة مسجلة بعد.", fontFamily = CairoFontFamily)
-                    } else {
-                        snapshot.recentActivities.forEach { activity ->
-                            Text(
-                                "• ${activity.action} — " +
-                                    dashboardTimestampText(activity.timestampEpochMs),
-                                fontFamily = CairoFontFamily,
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showRecentActivitiesDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
-                ) {
-                    Text("إغلاق", fontFamily = CairoFontFamily)
                 }
             }
         )

@@ -200,18 +200,6 @@ fun ToolsScreen(
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color.White
                                                 )
-                                                Surface(
-                                                    shape = RoundedCornerShape(Radii.xs),
-                                                    color = Brand.warning
-                                                ) {
-                                                    Text(
-                                                        text = "PRO",
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color.White,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    )
-                                                }
                                             }
                                             Text(
                                                 text = "مجموعة أدوات تحكم وتشخيص شبكات المايكروتك",
@@ -407,18 +395,6 @@ fun ToolsScreen(
                                                         fontSize = 15.sp,
                                                         color = netCraftColors().accent
                                                     )
-                                                    Surface(
-                                                        shape = RoundedCornerShape(Radii.xs),
-                                                        color = Brand.infoContainer
-                                                    ) {
-                                                        Text(
-                                                            text = "VIP Bot",
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = netCraftColors().accent,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                        )
-                                                    }
                                                 }
                                                 Text(
                                                     text = "إعداد بوت التيليجرام وتثبيت تنبيهات أحداث مجدولة على الراوتر بتأكيد",
@@ -489,7 +465,7 @@ fun ToolsScreen(
                            SECTION 2: إدارة النظام (SYSTEM) [4] (SCREENSHOT 2)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "إدارة النظام (System)", count = 4)
+                            SectionHeader(title = "النظام (System)", count = 4)
                         }
 
                         item {
@@ -518,7 +494,7 @@ fun ToolsScreen(
                            SECTION 3: إعدادات الشبكة (IP) [9] (SCREENSHOT 2)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "إعدادات الشبكة (IP)", count = 7)
+                            SectionHeader(title = "الشبكة (IP) — عرض فقط غالباً", count = 7)
                         }
 
                         item {
@@ -574,7 +550,7 @@ fun ToolsScreen(
                            SECTION 6: إدارة النطاق الترددي (QUEUE) [1] (SCREENSHOT 3)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "إدارة النطاق الترددي (Queue)", count = 1)
+                            SectionHeader(title = "النطاق الترددي (Queue) — عرض فقط", count = 1)
                         }
 
                         item {
@@ -592,7 +568,7 @@ fun ToolsScreen(
                            SECTION 7: أدوات التشخيص (TOOLS) [10] (SCREENSHOT 4)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "أدوات التشخيص (Tools)", count = 10)
+                            SectionHeader(title = "أدوات التشخيص (Tools)", count = 9)
                         }
 
                         item {
@@ -604,7 +580,6 @@ fun ToolsScreen(
                                     ToolGridItem("sniffer", "إعدادات Sniffer (عرض فقط)", Icons.Filled.Troubleshoot, Color(0xFF7C3AED)),
                                     ToolGridItem("torch", "Torch (غير متاح في التطبيق — WinBox)", Icons.Filled.FlashlightOn, Brand.warning),
                                     ToolGridItem("netwatch", "مراقبة الشبكة Netwatch", Icons.Filled.Visibility, Brand.success),
-                                    ToolGridItem("graphing", "إعدادات الرسوم Graphing (عرض فقط)", Icons.Filled.BarChart, Brand.accent),
                                     ToolGridItem("email", "إعدادات البريد الإلكتروني (عرض فقط)", Icons.Filled.Email, Brand.error),
                                     ToolGridItem("neighbors", "الأجهزة المجاورة Neighbor (عرض فقط)", Icons.Filled.Hub, Color(0xFF4F46E5)),
                                     ToolGridItem("sms", "إعدادات SMS (عرض فقط)", Icons.Filled.Sms, Brand.warning)
