@@ -184,6 +184,23 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     // Destination being opened; while non-null the shell shows the
     // navigation loading indicator and ignores further tab taps.
     var pendingTab by remember { mutableStateOf<ShellTab?>(null) }
+    // Real back stack: every forward navigation pushes the origin tab, so
+    // system back and each screen's back arrow return to where the user
+    // actually came from (e.g. Settings -> Tools -> back to Settings)
+    // instead of always landing on HOME. Saved by tab name, capped so a
+    // long session cannot grow it without bound.
+    var backStack by rememberSaveable(
+        stateSaver = Saver<List<ShellTab>, String>(
+            save = { stack -> stack.joinToString(",") { it.name } },
+            restore = { saved ->
+                if (saved.isEmpty()) emptyList()
+                else saved.split(",").map { ShellTab.fromName(it) }
+            },
+        )
+    ) { mutableStateOf<List<ShellTab>>(emptyList()) }
+    // True while the pending switch is a back pop, which must not push
+    // the tab being left onto the stack again.
+    var pendingIsBack by remember { mutableStateOf(false) }
 
     // Single guarded entry point for every shell navigation: unknown or
     // not-yet-enabled destinations and router-bound features while
@@ -211,10 +228,23 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
         val target = pendingTab ?: return@LaunchedEffect
         // Keep the indicator visible for its documented minimum, then
         // switch. The delay is only the indicator's floor, not a load.
-        delay(HomeNavigationPolicy.MIN_LOADING_VISIBLE_MS)
+        // Back pops skip it: returning must feel immediate.
+        if (!pendingIsBack) delay(HomeNavigationPolicy.MIN_LOADING_VISIBLE_MS)
+        if (!pendingIsBack) {
+            backStack = when {
+                // HOME is the root: arriving there resets history.
+                target == ShellTab.HOME -> emptyList()
+                // Jumping to a tab already in history unwinds to it
+                // instead of stacking a second copy.
+                target in backStack -> backStack.takeWhile { it != target }
+                currentTab != target -> (backStack + currentTab).takeLast(12)
+                else -> backStack
+            }
+        }
         currentTab = target
         viewModel.setShellTab(target)
         pendingTab = null
+        pendingIsBack = false
     }
     // A restored tab that no longer exists must not render a blank shell.
     LaunchedEffect(currentTab, isConnected) {
@@ -232,6 +262,26 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
     var pendingPowerAction by remember { mutableStateOf<String?>(null) }
     var isPowerActionRunning by remember { mutableStateOf(false) }
     var isLoggingOut by remember { mutableStateOf(false) }
+
+    // Single back entry point for the system back button and every
+    // screen's back arrow: pop the stack, fall back to HOME, and only
+    // offer exiting the app from HOME with an empty stack.
+    fun goBack() {
+        if (pendingTab != null) return
+        val previous = backStack.lastOrNull()
+        when {
+            previous != null -> {
+                backStack = backStack.dropLast(1)
+                pendingIsBack = true
+                pendingTab = previous
+            }
+            currentTab != ShellTab.HOME -> {
+                pendingIsBack = true
+                pendingTab = ShellTab.HOME
+            }
+            else -> showExitAppDialog = true
+        }
+    }
 
     // Welcome dialog: DeveloperWelcomeDialog is the single wired welcome
     // dialog (shown after splash until the user checks "don't show again"
@@ -270,18 +320,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
             LoginScreen(
                 viewModel = viewModel,
                 onLoginSuccess = {
+                    backStack = emptyList()
                     currentTab = ShellTab.HOME // Navigate to Dashboard
                 }
             )
         } else {
             // Back handler when logged in
-            BackHandler {
-                if (currentTab != ShellTab.HOME) {
-                    navigateTo(ShellTab.HOME)
-                } else {
-                    showExitAppDialog = true
-                }
-            }
+            BackHandler { goBack() }
 
             // Main Authenticated Scaffold. Tab screens (Hotspot, Tools, Cloud, …)
             // already own a Scaffold/TopAppBar that applies system-bar insets; letting
@@ -441,7 +486,11 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                     }
                 },
                 bottomBar = {
-                    if (currentTab == ShellTab.HOME) {
+                    // Shown on every tab so the selected destination is
+                    // always visible; destinations without a bar item
+                    // (User Manager, Designs, Operations, Settings)
+                    // simply show no selection.
+                    run {
                         // Six destinations share the width equally (weight 1f
                         // each). The previous intrinsic-width row overflowed
                         // a ~360dp phone: the last item (السحابة) was squeezed
@@ -529,7 +578,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         )
                         ShellTab.HOTSPOT -> HotspotScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(ShellTab.HOME) },
+                            onBack = { goBack() },
                             initialProfileFilter = pendingHotspotProfileFilter,
                             onProfileFilterConsumed = {
                                 pendingHotspotProfileFilter = null
@@ -537,16 +586,16 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         )
                         ShellTab.LOG -> LogScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(ShellTab.HOME) }
+                            onBack = { goBack() }
                         )
                         ShellTab.NETWORK -> InterfacesScreen(
                             viewModel = viewModel,
                             onRouterDisconnected = { viewModel.logout() },
-                            onBack = { navigateTo(ShellTab.HOME) }
+                            onBack = { goBack() }
                         )
                         ShellTab.USER_MANAGER -> UserManagerScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(ShellTab.HOME) },
+                            onBack = { goBack() },
                             initialCardProfileFilter = pendingUmProfileFilter,
                             onCardFilterConsumed = {
                                 pendingUmProfileFilter = null
@@ -555,11 +604,11 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         ShellTab.DESIGNS -> DesignsScreen(
                             availableUmPackages = userManagerProfiles.map { it.name },
                             availableHotspotProfiles = hotspotProfiles.map { it.name },
-                            onBack = { navigateTo(ShellTab.HOME) }
+                            onBack = { goBack() }
                         )
                         ShellTab.TOOLS -> ToolsScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(ShellTab.HOME) },
+                            onBack = { goBack() },
                             initialSubView = pendingToolsView,
                             onInitialSubViewConsumed = {
                                 pendingToolsView = ToolsActiveView.MainList
@@ -568,15 +617,15 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         )
                         ShellTab.CLOUD -> CloudScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(ShellTab.HOME) }
+                            onBack = { goBack() }
                         )
                         ShellTab.OPERATIONS -> OperationsCenterScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(ShellTab.HOME) }
+                            onBack = { goBack() }
                         )
                         ShellTab.SETTINGS -> SettingsScreen(
                             viewModel = viewModel,
-                            onBack = { navigateTo(ShellTab.HOME) },
+                            onBack = { goBack() },
                             onOpenTelegram = {
                                 pendingToolsView = ToolsActiveView.TelegramConfig
                                 navigateTo(ShellTab.TOOLS)
