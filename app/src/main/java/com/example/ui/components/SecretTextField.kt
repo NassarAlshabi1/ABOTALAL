@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -30,7 +31,11 @@ import com.example.ui.theme.CairoFontFamily
  * autocorrect off (the keyboard must not learn the secret), single line.
  *
  * Visibility resets whenever [resetKey] changes (e.g. switching bot or
- * provider), so a revealed secret never carries over to another account.
+ * provider) and whenever the field loses focus, so a revealed secret
+ * never carries over to another account or stays exposed while the
+ * user works elsewhere on the screen. Input past the length cap is
+ * refused with a visible notice instead of being silently truncated:
+ * a silently shortened token fails later with no explanation.
  */
 @Composable
 fun SecretTextField(
@@ -46,13 +51,26 @@ fun SecretTextField(
     shape: Shape = RoundedCornerShape(Radii.sm),
 ) {
     var visible by remember(resetKey) { mutableStateOf(false) }
+    var truncated by remember(resetKey) { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
-        onValueChange = { onValueChange(it.capped(FieldLimits.SECRET)) },
+        onValueChange = {
+            truncated = it.length > FieldLimits.SECRET
+            onValueChange(it.capped(FieldLimits.SECRET))
+        },
         label = { Text(label, fontFamily = CairoFontFamily) },
         placeholder = placeholder?.let { { Text(it, fontFamily = CairoFontFamily) } },
-        supportingText = supportingText?.let { { Text(it, fontFamily = CairoFontFamily) } },
-        isError = isError,
+        supportingText = if (truncated) {
+            {
+                Text(
+                    "بلغت الحد الأقصى (${FieldLimits.SECRET} حرفاً)؛ لم يُقبل ما زاد عنه",
+                    fontFamily = CairoFontFamily,
+                )
+            }
+        } else {
+            supportingText?.let { { Text(it, fontFamily = CairoFontFamily) } }
+        },
+        isError = isError || truncated,
         enabled = enabled,
         singleLine = true,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -72,7 +90,9 @@ fun SecretTextField(
                 )
             }
         },
-        modifier = modifier,
+        modifier = modifier.onFocusChanged { state ->
+            if (!state.isFocused) visible = false
+        },
         shape = shape,
     )
 }
