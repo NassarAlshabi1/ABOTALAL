@@ -171,7 +171,7 @@ fun InterfacesScreen(
                         Card(
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = netCraftColors().errorSolidContainer.copy(alpha = 0.4f)
+                                containerColor = netCraftColors().errorContainer
                             ),
                             border = CardDefaults.outlinedCardBorder(),
                             modifier = Modifier.fillMaxWidth()
@@ -204,7 +204,8 @@ fun InterfacesScreen(
                                 Button(
                                     onClick = { showRebootConfirm = true },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = netCraftColors().errorSolid
+                                        containerColor = netCraftColors().errorSolid,
+                                        contentColor = Color.White
                                     ),
                                     shape = RoundedCornerShape(Radii.sm),
                                     modifier = Modifier.fillMaxWidth()

@@ -42,7 +42,6 @@ data class NetCraftColors(
     val successSolid: Color,
     val errorSolid: Color,
     val warningSolid: Color,
-    val errorSolid: Color,
     val surfaceMuted: Color,
     val borderStrong: Color,
     // Status containers with their on-colors
@@ -101,7 +100,6 @@ val LightNetCraftColors = NetCraftColors(
     successSolid = Brand.success,
     errorSolid = Brand.error,
     warningSolid = Brand.warning,
-    errorSolid = Brand.error,
     surfaceMuted = Brand.surfaceMuted,
     borderStrong = Brand.borderStrong,
     primaryContainer = Brand.primaryContainer,
@@ -152,7 +150,6 @@ val DarkNetCraftColors = NetCraftColors(
     successSolid = Brand.success,
     errorSolid = Brand.error,
     warningSolid = Brand.warning,
-    errorSolid = Brand.error,
     surfaceMuted = Color(BrandPalette.SurfaceDarkAlt),
     borderStrong = Color(0xFF3D5A73),
     primaryContainer = Color(BrandPalette.PrimaryContainerDark),

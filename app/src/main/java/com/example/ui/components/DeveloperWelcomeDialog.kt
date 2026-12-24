@@ -294,7 +294,6 @@ fun DeveloperWelcomeDialog(
                         Checkbox(
                             checked = dontShowAgain,
                             onCheckedChange = { dontShowAgain = it }
-                            )
                         )
                         Text(
                             text = "عدم إظهار هذه النافذة تلقائياً مرة أخرى",
