@@ -293,10 +293,7 @@ fun DeveloperWelcomeDialog(
                     ) {
                         Checkbox(
                             checked = dontShowAgain,
-                            onCheckedChange = { dontShowAgain = it },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = Brand.primary,
-                                uncheckedColor = netCraftColors().textMuted
+                            onCheckedChange = { dontShowAgain = it }
                             )
                         )
                         Text(

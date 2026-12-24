@@ -255,7 +255,7 @@ fun UserManagerScreen(
     }
 
     // 10 Cards strictly mapped to the screenshot
-    val menuItems = remember {
+    val menuItems = remember(colors) {
         listOf(
             UserManagerMenuItem(
                 id = 1,

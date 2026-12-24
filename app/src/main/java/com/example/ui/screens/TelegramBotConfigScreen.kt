@@ -1172,7 +1172,6 @@ private fun AlertToggleCard(
                 checked = enabled && checked,
                 onCheckedChange = if (enabled) onCheckedChange else null,
                 enabled = enabled,
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = netCraftColors().primarySolid)
             )
         }
     }

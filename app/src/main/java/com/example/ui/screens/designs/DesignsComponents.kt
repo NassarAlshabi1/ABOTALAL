@@ -1,6 +1,7 @@
 package com.example.ui.screens.designs
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
+import com.example.ui.theme.netCraftColors
 import com.example.ui.theme.Spacing
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -285,7 +286,7 @@ fun DesignCard(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF0C5A60),
+                color = netCraftColors().primary,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
             content()
@@ -634,7 +635,7 @@ fun QuickPosButton(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
         colors = if (isPrimary) {
             ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF0C5A60),
+                containerColor = netCraftColors().primarySolid,
                 contentColor = Color.White
             )
         } else {
@@ -876,7 +877,7 @@ fun ColorPickerDialog(
             Button(
                 onClick = { onColorSelected(customHex) },
                 enabled = Regex("^#?[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$").matches(customHex),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid, contentColor = Color.White)
             ) {
                 Text("تأكيد")
             }
@@ -922,7 +923,7 @@ fun BuiltInBackgroundsDialog(
                         onClick = { consented = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(Radii.sm),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                        colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid, contentColor = Color.White)
                     ) {
                         Text("أفهم، اعرض الخلفيات عن بُعد")
                     }

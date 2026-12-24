@@ -1375,8 +1375,7 @@ fun LoginScreen(
                                 ) {
                                     Checkbox(
                                         checked = rememberPassword,
-                                        onCheckedChange = { rememberPassword = it },
-                                        colors = CheckboxDefaults.colors(checkedColor = Brand.primary)
+                                        onCheckedChange = { rememberPassword = it }
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
@@ -1413,8 +1412,7 @@ fun LoginScreen(
                                     )
                                     Switch(
                                         checked = isAdvancedOpen,
-                                        onCheckedChange = { isAdvancedOpen = it },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = Brand.primary)
+                                        onCheckedChange = { isAdvancedOpen = it }
                                     )
                                 }
 
@@ -1444,8 +1442,7 @@ fun LoginScreen(
                                         ) {
                                             Checkbox(
                                                 checked = useSsl,
-                                                onCheckedChange = { enabled -> applyUseSsl(enabled) },
-                                                colors = CheckboxDefaults.colors(checkedColor = Brand.primary)
+                                                onCheckedChange = { enabled -> applyUseSsl(enabled) }
                                             )
                                             Text(
                                                 "تشفير SSL (كتابة 8729 تفعّله و8728 تطفئه؛ المنفذ المخصص يحترم هذا المفتاح)",
@@ -1594,8 +1591,7 @@ fun LoginScreen(
                                         onClick = {
                                             selectedSavedRouterId = conn.id
                                             syncFormFromSavedRouter = true
-                                        },
-                                        colors = RadioButtonDefaults.colors(selectedColor = Brand.primary)
+                                        }
                                     )
 
                                     // Squircle router emblem with green active dot

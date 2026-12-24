@@ -3,6 +3,7 @@ package com.example.ui.screens.designs
 import com.example.core.common.AppDispatchers
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Radii
+import com.example.ui.theme.netCraftColors
 import com.example.ui.theme.Spacing
 
 import androidx.core.graphics.toColorInt
@@ -282,7 +283,7 @@ fun DesignsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF0C5A60),
+                    containerColor = netCraftColors().primarySolid,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White,
                     actionIconContentColor = Color.White
@@ -355,7 +356,8 @@ fun DesignsScreen(
                                         enabled = !isMutating,
                                         shape = RoundedCornerShape(Radii.sm),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF0C5A60)
+                                            containerColor = netCraftColors().primarySolid,
+                                            contentColor = Color.White
                                         )
                                     ) {
                                         Icon(Icons.Default.Add, contentDescription = null)
@@ -377,7 +379,7 @@ fun DesignsScreen(
                                             .clickable { viewModel.selectDesign(design.id) },
                                         shape = RoundedCornerShape(Radii.sm),
                                         colors = CardDefaults.cardColors(
-                                            containerColor = if (isSel) Color(0xFF0C5A60) else MaterialTheme.colorScheme.surfaceVariant
+                                            containerColor = if (isSel) netCraftColors().primarySolid else MaterialTheme.colorScheme.surfaceVariant
                                         )
                                     ) {
                                         Text(
@@ -601,7 +603,7 @@ fun DesignsScreen(
                                     enabled = !isBackgroundBusy && !remoteBgDownloading && pendingSave == null,
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(Radii.sm),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                                    colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid, contentColor = Color.White)
                                 ) {
                                     Text("خلفيات عن بُعد (Unsplash)")
                                 }
@@ -1029,7 +1031,7 @@ fun DesignsScreen(
                                         onClick = { logoImagePicker.launch("image/*") },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(Radii.sm),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                                        colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid, contentColor = Color.White)
                                     ) {
                                         Text("اختيار صورة الشعار")
                                     }
@@ -1141,7 +1143,7 @@ fun DesignsScreen(
                                 enabled = !isMutating && pendingSave == null && !isBackgroundBusy && !remoteBgDownloading,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(Radii.sm),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C5A60))
+                                colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().primarySolid, contentColor = Color.White)
                             ) {
                                 Icon(Icons.Default.Save, contentDescription = "حفظ")
                                 Spacer(modifier = Modifier.width(Spacing.xs))
@@ -1210,7 +1212,7 @@ fun DesignsScreen(
                             text = "معاينة الكرت الفورية",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0C5A60)
+                            color = netCraftColors().primary
                         )
                         activeDesign?.let { d ->
                             val (wMm, hMm) = cardSize(d)
