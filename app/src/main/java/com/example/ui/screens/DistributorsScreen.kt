@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.DistributorEntity
+import com.example.data.local.DistributorKind
 import com.example.data.local.DistributorProfilePriceEntity
 import com.example.data.local.GeneratedBatchEntity
 import com.example.feature.print.SpreadsheetExport
@@ -117,6 +118,13 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         typeName = typeFilterName,
         balance = balanceFilter,
     )
+    // Grocery points of sale share this ledger; the tab separates
+    // lists, totals, export and labels so shop custody never mixes
+    // into distributor totals.
+    var kindTab by rememberSaveable { mutableStateOf(DistributorKind.DISTRIBUTOR) }
+    val isGrocery = kindTab == DistributorKind.GROCERY
+    val kindDistributors = distributors.filter { it.kind == kindTab }
+    val kindArchived = archived.filter { it.kind == kindTab }
 
     fun exportStatement(
         targets: List<DistributorEntity>,
@@ -186,7 +194,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     ) {
                         Column {
                             Text(
-                                "الموزعون والمحاسبة",
+                                if (isGrocery) "البقالات — نقاط بيع الكروت" else "الموزعون والمحاسبة",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary,
@@ -201,11 +209,25 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     }
                 }
                 item {
-                    val totals = DistributorLedger.totals(distributors.map(::summaryOf))
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        FilterChip(
+                            selected = !isGrocery,
+                            onClick = { kindTab = DistributorKind.DISTRIBUTOR },
+                            label = { Text("الموزعون (${distributors.count { it.kind != DistributorKind.GROCERY }})") },
+                        )
+                        FilterChip(
+                            selected = isGrocery,
+                            onClick = { kindTab = DistributorKind.GROCERY },
+                            label = { Text("البقالات — نقاط البيع (${distributors.count { it.kind == DistributorKind.GROCERY }})") },
+                        )
+                    }
+                }
+                item {
+                    val totals = DistributorLedger.totals(kindDistributors.map(::summaryOf))
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         CardSummaryStrip(
                             listOf(
-                                CardSummaryItem("موزعون", distributors.size.toString()),
+                                CardSummaryItem(if (isGrocery) "بقالات" else "موزعون", kindDistributors.size.toString()),
                                 CardSummaryItem(
                                     "المستحق عليهم",
                                     DistributorLedger.formatMinor(totals.owedByDistributors),
@@ -229,7 +251,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         onClick = { showAddDistributor = true },
                         enabled = !saving,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("إضافة موزع") }
+                    ) { Text(if (isGrocery) "إضافة بقالة (نقطة بيع)" else "إضافة موزع") }
                 }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -296,7 +318,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         }
                         OutlinedButton(
                             onClick = {
-                                val visible = (distributors + archived)
+                                val visible = (kindDistributors + kindArchived)
                                     .filter { distributor ->
                                         DistributorLedger.matchesFilter(
                                             distributor.name,
@@ -315,22 +337,28 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("تصدير كشف المفلترين Excel (يشمل المؤرشفين المطابقين)") }
+                        ) { Text(if (isGrocery) "تصدير كشف البقالات المفلترة Excel (يشمل المؤرشفة المطابقة)" else "تصدير كشف المفلترين Excel (يشمل المؤرشفين المطابقين)") }
                     }
                 }
-                if (distributors.isEmpty()) {
+                if (kindDistributors.isEmpty()) {
                     item {
                         CardSection {
                             Text(
-                                "لا موزعين بعد. أضف أول موزع مع رصيده الافتتاحي إن وجد، " +
-                                    "ثم سجّل عهد الكروت والتحصيل والمصاريف والحوافز كقيود.",
+                                if (isGrocery) {
+                                    "لا بقالات بعد. أضف أول بقالة كنقطة بيع مع موقعها ورصيدها " +
+                                        "الافتتاحي إن وجد، ثم سلّمها عهدة كروت من دفعة مولدة " +
+                                        "وسجّل تحصيلك منها؛ رصيدها المستحق يظهر هنا."
+                                } else {
+                                    "لا موزعين بعد. أضف أول موزع مع رصيده الافتتاحي إن وجد، " +
+                                        "ثم سجّل عهد الكروت والتحصيل والمصاريف والحوافز كقيود."
+                                },
                                 color = colors.textSecondary,
                             )
                         }
                     }
                 }
                 items(
-                    distributors.filter { distributor ->
+                    kindDistributors.filter { distributor ->
                         DistributorLedger.matchesFilter(
                             distributor.name, distributor.phone,
                             summaryOf(distributor).owed,
@@ -380,12 +408,12 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         },
                     )
                 }
-                if (archived.isNotEmpty()) {
+                if (kindArchived.isNotEmpty()) {
                     item {
-                        val totals = DistributorLedger.totals(archived.map(::summaryOf))
+                        val totals = DistributorLedger.totals(kindArchived.map(::summaryOf))
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             Text(
-                                "المؤرشفون (${archived.size}) — أرصدتهم محفوظة ولا تُحذف",
+                                "المؤرشفون (${kindArchived.size}) — أرصدتهم محفوظة ولا تُحذف",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary,
@@ -409,7 +437,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         }
                     }
                     items(
-                        archived.filter { distributor ->
+                        kindArchived.filter { distributor ->
                             DistributorLedger.matchesFilter(
                                 distributor.name, distributor.phone,
                                 summaryOf(distributor).owed,
@@ -444,7 +472,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             onRestore = {
                                 viewModel.unarchiveDistributor(distributor.id) { error ->
                                     if (error == null) {
-                                        AppFeedback.success("استُعيد الموزع من الأرشيف")
+                                        AppFeedback.success(if (distributor.kind == DistributorKind.GROCERY) "استُعيدت البقالة من الأرشيف" else "استُعيد الموزع من الأرشيف")
                                     } else AppFeedback.error(error, long = true)
                                 }
                             },
@@ -475,12 +503,16 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     if (showAddDistributor) {
         AddDistributorDialog(
             saving = saving,
+            isGrocery = isGrocery,
             onDismiss = { showAddDistributor = false },
-            onConfirm = { name, phone, openingMinor, openingIsCredit, key ->
-                viewModel.addDistributor(name, phone, openingMinor, openingIsCredit, key) { error ->
+            onConfirm = { name, phone, location, openingMinor, openingIsCredit, key ->
+                viewModel.addDistributor(
+                    name, phone, openingMinor, openingIsCredit, key,
+                    kind = kindTab, location = location,
+                ) { error ->
                     if (error == null) {
                         showAddDistributor = false
-                        AppFeedback.success("أُضيف الموزع")
+                        AppFeedback.success(if (isGrocery) "أُضيفت البقالة كنقطة بيع" else "أُضيف الموزع")
                     } else AppFeedback.error(error, long = true)
                 }
             },
@@ -741,6 +773,14 @@ private fun DistributorCard(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
+                if (distributor.location.isNotBlank()) {
+                    Text(
+                        "الموقع: ${distributor.location}",
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
             }
             Text(
                 balanceText(summary.owed),
@@ -930,11 +970,13 @@ private fun DistributorCard(
 @Composable
 private fun AddDistributorDialog(
     saving: Boolean,
+    isGrocery: Boolean = false,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, Long, Boolean, String) -> Unit,
+    onConfirm: (String, String, String, Long, Boolean, String) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
+    var location by rememberSaveable { mutableStateOf("") }
     var opening by rememberSaveable { mutableStateOf("") }
     var openingIsCredit by rememberSaveable { mutableStateOf(false) }
     // One idempotency key per form opening (survives rotation): a double
@@ -947,16 +989,22 @@ private fun AddDistributorDialog(
     }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text("إضافة موزع", fontWeight = FontWeight.Bold) },
+        title = { Text(if (isGrocery) "إضافة بقالة (نقطة بيع)" else "إضافة موزع", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 CardStepHeader(
                     1,
-                    "بيانات الموزع",
-                    "الرصيد الافتتاحي دين أو مستحق سابق إن وجد، ويُحفظ مع الموزع بعملية واحدة",
+                    if (isGrocery) "بيانات البقالة" else "بيانات الموزع",
+                    if (isGrocery) {
+                        "نقطة بيع كروت: سلّمها عهدة من دفعة مولدة وسجّل تحصيلك منها، " +
+                            "ورصيدها المستحق يُحسب من القيود. الرصيد الافتتاحي دين سابق إن وجد."
+                    } else {
+                        "الرصيد الافتتاحي دين أو مستحق سابق إن وجد، ويُحفظ مع الموزع بعملية واحدة"
+                    },
                 )
                 OutlinedTextField(
-                    name, { name = it }, label = { Text("الاسم") },
+                    name, { name = it },
+                    label = { Text(if (isGrocery) "اسم البقالة" else "الاسم") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -964,6 +1012,13 @@ private fun AddDistributorDialog(
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 )
+                if (isGrocery) {
+                    OutlinedTextField(
+                        location, { location = it },
+                        label = { Text("الموقع / الحي (اختياري)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     FilterChip(
                         selected = !openingIsCredit,
@@ -991,7 +1046,7 @@ private fun AddDistributorDialog(
                 enabled = name.isNotBlank() && parsed.minorUnits != null && !saving,
                 onClick = {
                     onConfirm(
-                        name, phone, parsed.minorUnits ?: 0L,
+                        name, phone, location, parsed.minorUnits ?: 0L,
                         openingIsCredit, idempotencyKey,
                     )
                 },

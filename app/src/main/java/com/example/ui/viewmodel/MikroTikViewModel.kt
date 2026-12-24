@@ -159,10 +159,21 @@ class MikroTikViewModel(
         openingMinor: Long,
         openingIsCredit: Boolean,
         idempotencyKey: String,
+        kind: String = com.example.data.local.DistributorKind.DISTRIBUTOR,
+        location: String = "",
         onDone: (String?) -> Unit,
     ) {
         val cleanName = name.trim()
-        if (cleanName.isEmpty()) { onDone("أدخل اسم الموزع"); return }
+        if (cleanName.isEmpty()) {
+            onDone(
+                if (kind == com.example.data.local.DistributorKind.GROCERY) {
+                    "أدخل اسم البقالة"
+                } else {
+                    "أدخل اسم الموزع"
+                }
+            )
+            return
+        }
         val openingType = if (openingIsCredit) {
             com.example.domain.distributor.DistributorLedger.EntryType.OPENING_CREDIT
         } else {
@@ -190,6 +201,12 @@ class MikroTikViewModel(
                     com.example.data.local.DistributorEntity(
                         id = id, name = cleanName, phone = phone.trim(),
                         createdAtEpochMs = now,
+                        kind = if (kind == com.example.data.local.DistributorKind.GROCERY) {
+                            com.example.data.local.DistributorKind.GROCERY
+                        } else {
+                            com.example.data.local.DistributorKind.DISTRIBUTOR
+                        },
+                        location = location.trim(),
                     ),
                     openingEntry,
                 )

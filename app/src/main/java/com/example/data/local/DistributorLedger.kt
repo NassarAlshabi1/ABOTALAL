@@ -33,6 +33,14 @@ import kotlinx.coroutines.flow.Flow
  * only writes when the distributor exists and is not archived, and every
  * multi-row write runs in a single [Transaction].
  */
+/** Who holds the custody: a distributor, or a grocery point of sale.
+ *  Both share the same ledger engine (custody, collection, balance);
+ *  kind only separates the lists, totals and labels. */
+object DistributorKind {
+    const val DISTRIBUTOR = "DISTRIBUTOR"
+    const val GROCERY = "GROCERY"
+}
+
 @Entity(tableName = "distributors")
 data class DistributorEntity(
     @PrimaryKey val id: String,
@@ -41,6 +49,10 @@ data class DistributorEntity(
     val note: String = "",
     val createdAtEpochMs: Long,
     val archived: Boolean = false,
+    /** v17: DISTRIBUTOR (legacy rows) or GROCERY point of sale. */
+    val kind: String = DistributorKind.DISTRIBUTOR,
+    /** v17: shop location/area for grocery points; "" otherwise. */
+    val location: String = "",
 )
 
 @Entity(

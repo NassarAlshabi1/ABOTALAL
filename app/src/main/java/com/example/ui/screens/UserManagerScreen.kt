@@ -321,7 +321,7 @@ fun UserManagerScreen(
             ),
             UserManagerMenuItem(
                 id = 11,
-                title = "الموزعون والمحاسبة",
+                title = "الموزعون والبقالات",
                 icon = Icons.Filled.Groups,
                 gradientColors = listOf(Color(0xFFFDE68A), Color(0xFFFCD34D)),
                 iconTint = Color(0xFFB45309)
