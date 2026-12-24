@@ -267,7 +267,7 @@ fun DesignsScreen(
                     // confirmed (see the feedback collector), never before.
                     requestSave(
                         updatedDesign,
-                        "تم حفظ الخلفية مع التصميم والباقة المختارة",
+                        "تم حفظ الخلفية مع التصميم",
                         previousBgUrlToDelete = design.bgUrl
                     )
                     AppFeedback.info("نُسخت الخلفية؛ جارٍ حفظ التصميم…")
@@ -966,7 +966,7 @@ fun DesignsScreen(
                             cardWidth = cardSize(design).first,
                             cardHeight = cardSize(design).second,
                             withText = true,
-                            textLabel = "عنوان الباقة (يسبق اسم الباقة عند الطباعة)",
+                            textLabel = "عنوان قبل اسم الباقة (فارغ = بلا عنوان)",
                             onColorRequest = {
                                 currentColorValue = design.profile.color
                                 showColorPickerFor = "لون اسم الباقة"

@@ -329,14 +329,21 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     }
 
     fun saveSettings(): Boolean {
-        val parsedHeaders = runCatching { AiDoctorClient.parseHeaders(additionalHeaders) }
+        // Additional Headers are a Kiyara/custom-endpoint slot only and
+        // are never sent to Gemini/Meta; validating them for those
+        // providers let stale malformed headers block their save/test.
+        val parsedHeaders = if (currentProvider == AiProvider.KIYARA) {
+            runCatching { AiDoctorClient.parseHeaders(additionalHeaders) }
+        } else {
+            Result.success(emptyMap())
+        }
         if (parsedHeaders.isFailure) {
             settingsMessage = parsedHeaders.exceptionOrNull()?.message ?: "صيغة الترويسات غير صالحة"
             settingsMessageIsError = true
             return false
         }
         val urlValidations = listOf(
-            "API Endpoint URL" to { AiDoctorClient.validateApiEndpoint(apiEndpoint, apiKey, additionalHeaders) },
+            "API Endpoint URL" to { AiDoctorClient.validateApiEndpoint(apiEndpoint, apiKey, if (currentProvider == AiProvider.KIYARA) additionalHeaders else "") },
             "Connector URL" to { AiDoctorClient.validateUrl(connectorUrl) }
         )
         for ((label, validate) in urlValidations) {
@@ -362,7 +369,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
             settingsMessageIsError = true
             return false
         }
-        if (additionalHeaders.isNotBlank() && !encryptedHeaders.startsWith("enc:v1:")) {
+        if (currentProvider == AiProvider.KIYARA && additionalHeaders.isNotBlank() && !encryptedHeaders.startsWith("enc:v1:")) {
             settingsMessage = "تعذر تشفير Additional Headers؛ لم يتم حفظ الإعدادات الحساسة."
             settingsMessageIsError = true
             return false
@@ -487,6 +494,9 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
             return
         }
         showUploadConfirmation = false
+        // The snapshot is captured above; clearing it stops the
+        // "not sent yet" note from outliving the actual send.
+        pendingSnapshot = null
         isAnalyzing = true
         diagnosis = null
         suggestedFixes = emptyList()
@@ -721,6 +731,18 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             )
                             pendingSnapshot?.let {
                                 Text("تم جمع بيانات حقيقية للقراءة فقط. لن تُرسل إلى خدمة AI قبل موافقتك في التأكيد التالي.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = successColor)
+                                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                                    Button(
+                                        onClick = { showUploadConfirmation = true },
+                                        enabled = !isAnalyzing,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    ) { Text("مراجعة الإرسال والتحليل", fontFamily = CairoFontFamily, fontSize = 12.sp) }
+                                    OutlinedButton(
+                                        onClick = { pendingSnapshot = null },
+                                        enabled = !isAnalyzing,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    ) { Text("رمي اللقطة", fontFamily = CairoFontFamily, fontSize = 12.sp) }
+                                }
                             }
                             settingsMessage?.let {
                                 Text(it, fontFamily = CairoFontFamily, fontSize = 12.sp, color = if (settingsMessageIsError) errorColor else successColor)
@@ -1083,7 +1105,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         )
                                     }
                                 }
-                                DoctorField(additionalHeaders, { additionalHeaders = it }, "Additional Headers (اختياري)", "سطر لكل ترويسة، بالشكل Name: Value", secret = true, minLines = 3)
+                                DoctorField(additionalHeaders, { additionalHeaders = it }, "Additional Headers (Kiyara/المخصص فقط — لا تُرسل إلى Gemini أو Meta)", "سطر لكل ترويسة، بالشكل Name: Value", secret = true, minLines = 3)
                             }
 
                             if (apiEndpoint.trim().startsWith("http://", ignoreCase = true)) {
@@ -1112,10 +1134,18 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("السماح بتطبيق إصلاحات AI", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = textColor)
-                                    Text("اختياري: يبقى القرار لك في كل إصلاح، مع نسخة احتياطية تلقائية قبل التنفيذ.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
+                                    Text(
+                                        if (currentProvider == AiProvider.GEMINI) {
+                                            "إصلاحات AI غير مطلوبة من Gemini حالياً؛ هذا التبديل يسري على Kiyara وMeta."
+                                        } else {
+                                            "اختياري: يبقى القرار لك في كل إصلاح، مع نسخة احتياطية تلقائية قبل التنفيذ."
+                                        },
+                                        fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued
+                                    )
                                 }
                                 Switch(
                                     checked = allowFixes,
+                                    enabled = currentProvider != AiProvider.GEMINI,
                                     onCheckedChange = {
                                         allowFixes = it
                                         prefs.edit { putBoolean("allow_fixes", it) }

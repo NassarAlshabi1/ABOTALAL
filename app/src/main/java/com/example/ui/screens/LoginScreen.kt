@@ -162,7 +162,7 @@ fun LoginScreen(
         routerUser = conn.username
         routerPassword = conn.password
         useSsl = conn.useSsl
-        rememberPassword = conn.password.isNotEmpty()
+        rememberPassword = conn.password.isNotEmpty() || conn.passwordDecryptFailed
     }
 
     // Dialogs & Feedback
@@ -1686,9 +1686,33 @@ fun LoginScreen(
                                             )
                                         }
 
-                                        // Quick Connect Lightning
+                                        // Edit: fill the credentials form from this
+                                        // card and show it. Saving matches by
+                                        // host+port+username, so changing any of
+                                        // those creates a new saved entry.
                                         IconButton(
+                                            onClick = {
+                                                selectedSavedRouterId = conn.id
+                                                syncFormFromSavedRouter = true
+                                                isAdvancedOpen = true
+                                                selectedTab = 0
+                                            },
                                             enabled = !isConnecting && !isTestingConnection,
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Edit,
+                                                contentDescription = "تحرير الراوتر ${conn.name.ifBlank { conn.host }}",
+                                                tint = netCraftColors().primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+
+                                        // Quick Connect Lightning (disabled when the
+                                        // stored password cannot be decrypted: it
+                                        // would only fail; Edit is the way back)
+                                        IconButton(
+                                            enabled = !isConnecting && !isTestingConnection && !conn.passwordDecryptFailed,
                                             onClick = {
                                                 // Saved routers store a direct host/port, so never
                                                 // route them through the L2TP/Cloud/Domain fields.
