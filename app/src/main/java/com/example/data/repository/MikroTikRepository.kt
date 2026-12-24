@@ -2871,10 +2871,13 @@ class MikroTikRepository(
                         .takeIf { it.isNotEmpty() && it != "unlimited" }
                         .orEmpty(),
                 )
-                if (profile.keepaliveTimeout.isNotBlank()) {
-                    params["keepalive-timeout"] =
-                        profile.keepaliveTimeout.trim()
-                }
+                // Blank must clear, not omit: omitting the parameter
+                // left the old timeout on the router while the dialog
+                // showed it cleared. RouterOS spells disabled as none
+                // (the policy validator already accepts it).
+                val normalizedKeepalive = profile.keepaliveTimeout.trim()
+                    .ifEmpty { "none" }
+                params["keepalive-timeout"] = normalizedKeepalive
                 napi.executeStrict("/ip/hotspot/user/profile/set", params)
                 insertActivityLog(
                     "تعديل بروفايل هوتسبوت",
@@ -2882,8 +2885,13 @@ class MikroTikRepository(
                     connection?.host ?: "",
                 )
                 if (sessionGuard.isActive(generation)) {
+                    val normalizedProfile = profile.copy(
+                        keepaliveTimeout = normalizedKeepalive,
+                        rateLimit = profile.rateLimit.trim()
+                            .takeIf { it.isNotEmpty() } ?: "unlimited",
+                    )
                     val updated = _hotspotProfiles.value.map {
-                        if (it.name == oldName) profile else it
+                        if (it.name == oldName) normalizedProfile else it
                     }
                     _hotspotProfiles.value = updated
                     if (connection != null) {

@@ -1176,7 +1176,7 @@ fun AddProfileDialog(
                 OutlinedTextField(
                     value = rateLimit,
                     onValueChange = { rateLimit = it },
-                    label = { Text("تحديد السرعة (أبلود/داونلود) (مثال: 2M/2M)") },
+                    label = { Text("تحديد السرعة أبلود/داونلود (مثال 2M/2M؛ فارغ = بلا حد)") },
                     singleLine = true,
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
@@ -1195,7 +1195,7 @@ fun AddProfileDialog(
                 OutlinedTextField(
                     value = keepalive,
                     onValueChange = { keepalive = it },
-                    label = { Text("زمن انتهاء خمول الجلسة (مثال: 2m)") },
+                    label = { Text("زمن خمول الجلسة (مثال 2m؛ فارغ أو none = بلا مهلة)") },
                     singleLine = true,
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
