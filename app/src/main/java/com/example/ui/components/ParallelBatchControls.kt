@@ -77,7 +77,7 @@ fun ParallelBatchProgressBar(
                 ParallelBatchPhase.DONE -> "اكتملت الدفعة"
             }
             Text(
-                text = "$phaseText: ${progress.settled} من ${progress.total} " +
+                text = "$phaseText: عولج ${(progress.settled + progress.createdAwaitingProfile).coerceAtMost(progress.total)} من ${progress.total} " +
                     "(جاهز ${progress.linked}، فاشل ${progress.failed}" +
                     if (progress.createdAwaitingProfile > 0) {
                         "، بانتظار الربط ${progress.createdAwaitingProfile}"
@@ -93,7 +93,7 @@ fun ParallelBatchProgressBar(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+        if (progress != null && progress.phase != ParallelBatchPhase.DONE) OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
             Text(
                 "إلغاء الدفعة (تبقى قابلة للاستئناف من سجلها دون تكرار)",
                 fontFamily = CairoFontFamily,

@@ -122,7 +122,7 @@ fun AppExitConfirmationDialog(
 
                 // Subtitle
                 Text(
-                    text = ".سيتم إغلاق التطبيق بعد إنهاء الجلسة الحالية",
+                    text = "سيُغلق التطبيق فوراً. إن كانت دفعة كروت جارية فستتوقف وتبقى قابلة للاستئناف من سجلها دون تكرار، وجلسة الراوتر تنقطع بإغلاق التطبيق.",
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp,
                     color = netCraftColors().textMuted,
@@ -184,7 +184,7 @@ fun AppExitConfirmationDialog(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = ".تأكد من اكتمال عملك الحالي قبل إغلاق التطبيق",
+                            text = "تأكد من اكتمال عملك الحالي قبل إغلاق التطبيق.",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
                             color = netCraftColors().textSecondary

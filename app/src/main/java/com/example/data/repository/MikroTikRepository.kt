@@ -1926,7 +1926,13 @@ class MikroTikRepository(
                 cancelled = cancelled || operationsSyncCancelRequested,
             )
             val finishedAt = System.currentTimeMillis()
-            val lastSuccess = if (outcome == SyncOutcome.SUCCESS) {
+            // Card-freshness timestamp only moves when cards were read;
+            // a sessions/system-only sync must not clear the stale badge
+            // that guards expired-card deletion.
+            val lastSuccess = if (
+                outcome == SyncOutcome.SUCCESS &&
+                (scope == SyncScope.FULL || scope == SyncScope.CARDS)
+            ) {
                 operationsPrefs().edit()
                     .putLong(
                         operationsRouterPrefsKey(routerKey, "last_sync_success"),
@@ -5679,7 +5685,21 @@ class MikroTikRepository(
             // Do not treat disabled=true as expiry: administrators may disable valid
             // cards intentionally. Delete only cards whose profile expiry is reported
             // by RouterOS and which have been used at least once.
-            val toRemove = _userManagerUsers.value.filter { it.isConfirmedExpired }.map { it.username }
+            // Fresh read immediately before deleting: a card renewed
+            // after the last sync must not be deleted from a stale list.
+            val freshUsers = try {
+                applyRouterExpiry(api, mapUserManagerRows(fetchUmUserRowsFresh(api)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deliverIfCurrent(generation) {
+                    onError("تعذرت إعادة قراءة الكروت قبل الحذف، فلم يُحذف شيء: ${e.message ?: "خطأ"}")
+                }
+                return@launchSessionBound
+            }
+            requireCurrent(generation)
+            _userManagerUsers.value = freshUsers
+            val toRemove = freshUsers.filter { it.isConfirmedExpired }.map { it.username }
             var removed = 0
             val succeeded = mutableSetOf<String>()
             var firstErr: String? = null
