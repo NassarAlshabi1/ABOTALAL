@@ -269,6 +269,8 @@ fun UserManagerCardsScreen(
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showCleanExpiredConfirmDialog by remember { mutableStateOf(false) }
     var pendingBulkToggle by remember { mutableStateOf<Boolean?>(null) }
+    var pendingSingleToggle by remember { mutableStateOf<UserManagerUser?>(null) }
+    var singleToggleBusy by remember { mutableStateOf(false) }
     var showExportCredentialsConfirmDialog by remember { mutableStateOf(false) }
     var userToDelete by remember { mutableStateOf<String?>(null) }
     var profileFilter by remember { mutableStateOf(initialProfileFilter) }
@@ -1630,16 +1632,10 @@ fun UserManagerCardsScreen(
                 selectedCardForDetails = null
             },
             onToggleActive = {
-                viewModel.toggleUserManagerUser(
-                    username = user.username,
-                    onSuccess = {
-                        AppFeedback.success("تم تغيير حالة الكرت")
-                    },
-                    onError = { err ->
-                        AppFeedback.error(err)
-                    }
-                )
-                selectedCardForDetails = null
+                // Confirm first, naming the card and direction, like the
+                // bulk toggle; the details dialog stays open behind it
+                // and the result updates it instead of closing blind.
+                pendingSingleToggle = user
             },
             onDelete = {
                 userToDelete = user.username
@@ -1764,6 +1760,75 @@ fun UserManagerCardsScreen(
     // -------------------------------------------------------------
     // Dialog 4: Clean Expired Cards Confirmation
     // -------------------------------------------------------------
+    pendingSingleToggle?.let { user ->
+        val activate = !user.active
+        AlertDialog(
+            onDismissRequest = { if (!singleToggleBusy) pendingSingleToggle = null },
+            title = {
+                Text(
+                    if (activate) "تفعيل الكرت ${user.username}؟" else "تعطيل الكرت ${user.username}؟",
+                    fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    if (activate) {
+                        "سيُفعَّل الكرت ${user.username} على الراوتر الآن ويستطيع حامله الدخول من جديد."
+                    } else {
+                        "سيُعطَّل الكرت ${user.username} على الراوتر الآن؛ لن يستطيع حامله الدخول حتى إعادة تفعيله. لا يُحذف الكرت ولا رصيده."
+                    },
+                    fontFamily = CairoFontFamily
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !singleToggleBusy,
+                    onClick = {
+                        singleToggleBusy = true
+                        viewModel.toggleUserManagerUser(
+                            username = user.username,
+                            onSuccess = {
+                                singleToggleBusy = false
+                                pendingSingleToggle = null
+                                if (selectedCardForDetails?.username == user.username) {
+                                    selectedCardForDetails = user.copy(active = activate)
+                                }
+                                AppFeedback.success(
+                                    if (activate) "تم تفعيل الكرت ${user.username}" else "تم تعطيل الكرت ${user.username}"
+                                )
+                            },
+                            onError = { err ->
+                                singleToggleBusy = false
+                                AppFeedback.error(err, long = true)
+                            }
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (activate) colors.successSolid else colors.errorSolid,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text(
+                        when {
+                            singleToggleBusy -> "جارٍ التنفيذ…"
+                            activate -> "نعم، فعّل الكرت"
+                            else -> "نعم، عطّل الكرت"
+                        },
+                        fontFamily = CairoFontFamily
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingSingleToggle = null },
+                    enabled = !singleToggleBusy
+                ) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
     pendingBulkToggle?.let { activate ->
         val count = selectedUsernames.value.size
         AlertDialog(
