@@ -107,9 +107,11 @@ fun InterfacesScreen(
                                     }
                                 }
 
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "كروت الشبكة والواجهات",
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.Bold,
@@ -117,6 +119,8 @@ fun InterfacesScreen(
                                     )
                                     Text(
                                         text = "مراقبة مستمرة لمنافذ الراوتر والسرعات",
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
                                         color = netCraftColors().onPrimaryContainer

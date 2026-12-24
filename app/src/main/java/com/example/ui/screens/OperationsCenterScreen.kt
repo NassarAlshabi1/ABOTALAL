@@ -6,6 +6,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -305,7 +307,9 @@ fun OperationsCenterScreen(
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                         ) {
                             SyncScope.entries.take(3).forEach { scope ->
                                 FilterChip(
@@ -318,7 +322,9 @@ fun OperationsCenterScreen(
                         }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                         ) {
                             SyncScope.entries.drop(3).forEach { scope ->
                                 FilterChip(

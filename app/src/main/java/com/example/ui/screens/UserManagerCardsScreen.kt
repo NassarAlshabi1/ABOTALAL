@@ -404,9 +404,11 @@ fun UserManagerCardsScreen(
                                         )
                                     }
                                 }
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "إدارة الكروت",
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 17.sp,
@@ -414,6 +416,8 @@ fun UserManagerCardsScreen(
                                     )
                                     Text(
                                         text = "نظام اليوزر مانجر • MikroTik User Manager",
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
                                         color = colors.textMuted
@@ -1181,7 +1185,7 @@ fun UserManagerCardsScreen(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     color = Color.White,
-                                    modifier = Modifier.weight(1.2f),
+                                    modifier = Modifier.weight(1.7f),
                                     textAlign = TextAlign.Start
                                 )
                                 Text(
@@ -1190,7 +1194,7 @@ fun UserManagerCardsScreen(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     color = Color.White,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(0.85f),
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
@@ -1199,7 +1203,7 @@ fun UserManagerCardsScreen(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     color = Color.White,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(0.85f),
                                     textAlign = TextAlign.End
                                 )
                             }
@@ -1260,7 +1264,7 @@ fun UserManagerCardsScreen(
                                         ) {
                                             // Username Column
                                             Row(
-                                                modifier = Modifier.weight(1.2f),
+                                                modifier = Modifier.weight(1.7f),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
@@ -1272,10 +1276,11 @@ fun UserManagerCardsScreen(
                                                         if (checked) cur.add(user.username) else cur.remove(user.username)
                                                         selectedUsernames.value = cur
                                                     },
-                                                    colors = CheckboxDefaults.colors(checkedColor = colors.primary)
+                                                    colors = CheckboxDefaults.colors(checkedColor = colors.primarySolid)
                                                 )
                                                 LtrText(
                                                     text = user.username,
+                                                    modifier = Modifier.weight(0.85f),
                                                     fontFamily = CairoFontFamily,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 13.sp,
@@ -1291,13 +1296,13 @@ fun UserManagerCardsScreen(
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 12.sp,
                                                 color = colors.textMuted,
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier.weight(0.85f),
                                                 textAlign = TextAlign.Center
                                             )
 
                                             // Status Column (Soft Cyan text "تم التفعيل" or "غير مفعل")
                                             Box(
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier.weight(0.85f),
                                                 contentAlignment = Alignment.CenterEnd
                                             ) {
                                                 Text(

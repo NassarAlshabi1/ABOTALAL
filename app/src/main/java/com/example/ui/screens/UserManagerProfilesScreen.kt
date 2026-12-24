@@ -8,6 +8,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -373,19 +376,24 @@ fun UserManagerProfilesDialog(
                                     color = colors.cardBorder.copy(alpha = 0.6f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = 6.dp, horizontal = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                         // Previous Page Button
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
                                             color = if (currentPage > 1) netCraftColors().cardBg else colors.surfaceSubtle,
                                             border = BorderStroke(1.dp, colors.borderStrong),
                                             modifier = Modifier
+                                                .heightIn(min = 48.dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable(enabled = currentPage > 1) {
                                                     if (currentPage > 1) currentPage--
@@ -411,45 +419,21 @@ fun UserManagerProfilesDialog(
                                                 )
                                             }
                                         }
-
-                                        // Page Numbers Row
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            (1..totalPages).forEach { pageNum ->
-                                                val isSelected = pageNum == currentPage
-                                                Surface(
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    color = if (isSelected) colors.primarySolid else netCraftColors().cardBg,
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        if (isSelected) colors.primary else colors.borderStrong
-                                                    ),
-                                                    modifier = Modifier
-                                                        .size(48.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .clickable { currentPage = pageNum }
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Text(
-                                                            text = "$pageNum",
-                                                            fontFamily = CairoFontFamily,
-                                                            fontSize = 13.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (isSelected) Color.White else colors.primary
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-
+                                        Text(
+                                            text = "صفحة $currentPage من $totalPages",
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textSecondary,
+                                            maxLines = 1
+                                        )
                                         // Next Page Button
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
                                             color = if (currentPage < totalPages) netCraftColors().cardBg else colors.surfaceSubtle,
                                             border = BorderStroke(1.dp, colors.borderStrong),
                                             modifier = Modifier
+                                                .heightIn(min = 48.dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable(enabled = currentPage < totalPages) {
                                                     if (currentPage < totalPages) currentPage++
@@ -473,6 +457,47 @@ fun UserManagerProfilesDialog(
                                                     tint = if (currentPage < totalPages) colors.primary else colors.textMuted,
                                                     modifier = Modifier.size(16.dp)
                                                 )
+                                            }
+                                        }
+                                        }
+                                        // Page Numbers Row
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            // Windowed: first/last + neighbours, never an
+                                            // unbounded row that squeezes off-screen.
+                                            listOf(1, currentPage - 1, currentPage, currentPage + 1, totalPages)
+                                                .filter { it in 1..totalPages }
+                                                .distinct()
+                                                .sorted()
+                                                .forEach { pageNum ->
+                                                val isSelected = pageNum == currentPage
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = if (isSelected) colors.primarySolid else netCraftColors().cardBg,
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isSelected) colors.primary else colors.borderStrong
+                                                    ),
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable { currentPage = pageNum }
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text(
+                                                            text = "$pageNum",
+                                                            fontFamily = CairoFontFamily,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (isSelected) Color.White else colors.primary
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -846,7 +871,8 @@ fun ProfileEditDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 440.dp),
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Name Field
@@ -931,7 +957,9 @@ fun ProfileEditDialog(
                 // Preset Chips for Quick Validity
                 Text("خيارات سريعة للصلاحية:", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(

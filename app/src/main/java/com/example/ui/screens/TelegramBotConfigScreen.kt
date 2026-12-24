@@ -11,6 +11,10 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -146,7 +150,8 @@ fun TelegramBotConfigScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Surface(
                                     shape = CircleShape,
@@ -166,13 +171,16 @@ fun TelegramBotConfigScreen(
                                     }
                                 }
 
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
                                             text = "ربط وإشعارات التيليجرام",
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
                                             fontFamily = CairoFontFamily,
                                             fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold,
@@ -193,6 +201,8 @@ fun TelegramBotConfigScreen(
                                     }
                                     Text(
                                         text = "تنبيهات أحداث مجدولة من الراوتر نفسه بعد تأكيد التثبيت",
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
                                         color = Color.White.copy(alpha = 0.85f)
@@ -205,7 +215,7 @@ fun TelegramBotConfigScreen(
                                 onClick = { showAddBotDialog = true },
                                 modifier = Modifier
                                     .background(Color.White.copy(alpha = 0.2f), CircleShape)
-                                    .size(36.dp)
+                                    .size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Add,
@@ -610,17 +620,21 @@ fun TelegramBotConfigScreen(
                         if (plan.scripts.isNotEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = netCraftColors().textPrimary,
+                                color = Color(0xFF07181D),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 160.dp)
+                                    .heightIn(max = 220.dp)
                             ) {
-                                Text(
-                                    text = maskedScript,
-                                    color = Color(0xFF38BDF8),
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(Spacing.sm)
-                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = maskedScript,
+                                        color = Color(0xFF7DD3FC),
+                                        fontSize = 11.sp,
+                                        modifier = Modifier
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(Spacing.sm)
+                                    )
+                                }
                             }
                             Text(
                                 "المعاينة مقنّعة التوكن. تغيير مفاتيح الأحداث لاحقاً لا يسري على الراوتر إلا بعد إعادة التثبيت من هنا.",
@@ -771,7 +785,8 @@ private fun BotConnectionTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = Spacing.sm),
+                            .padding(top = Spacing.sm)
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         savedBots.forEachIndexed { index, bot ->
@@ -789,7 +804,7 @@ private fun BotConnectionTab(
                                     Icon(
                                         imageVector = if (bot.isConnected) Icons.Filled.CheckCircle else Icons.Filled.SmartToy,
                                         contentDescription = null,
-                                        tint = if (bot.isConnected) Brand.success else netCraftColors().accent,
+                                        tint = if (bot.isConnected) netCraftColors().success else netCraftColors().accent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }

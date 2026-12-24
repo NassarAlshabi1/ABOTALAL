@@ -164,9 +164,11 @@ fun HotspotScreen(
                                     }
                                 }
 
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "نظام الهوتسبوت",
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.Bold,
@@ -174,6 +176,8 @@ fun HotspotScreen(
                                     )
                                     Text(
                                         text = "المستخدمون والبروفايلات والكروت",
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
                                         color = netCraftColors().onPrimaryContainer
@@ -638,7 +642,7 @@ fun ActiveConnectionsTab(
                 modifier = Modifier.fillMaxSize().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(activeList) { active ->
+                items(activeList, key = { it.id }) { active ->
                     ActiveUserItemCard(active, active.id in operatingIds, onKick)
                 }
                 item { Spacer(modifier = Modifier.height(80.dp)) }
@@ -677,37 +681,40 @@ fun ActiveUserItemCard(
                         text = active.user,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
                 
                 Spacer(modifier = Modifier.height(10.dp))
                 
                 // IP & MAC
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("عنوان IP", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
-                        Text(active.address, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        Text(active.address, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1.4f)) {
                         Text("عنوان MAC", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
-                        Text(active.macAddress, style = MaterialTheme.typography.bodyMedium)
+                        Text(active.macAddress, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(Spacing.sm))
 
                 // Stats: Uptime, RX, TX
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("زمن الاتصال", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text(active.uptime, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("مجموع التنزيل", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text("$downloadedMb MB", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("مجموع الرفع", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text("$uploadedMb MB", style = MaterialTheme.typography.bodyMedium, color = netCraftColors().warning)
                     }
@@ -771,7 +778,7 @@ fun HotspotUsersTab(
                 modifier = Modifier.fillMaxSize().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(usersList) { u ->
+                items(usersList, key = { it.id }) { u ->
                     HotspotUserItemCard(u, u.id in operatingIds, onDelete)
                 }
                 item { Spacer(modifier = Modifier.height(110.dp)) }

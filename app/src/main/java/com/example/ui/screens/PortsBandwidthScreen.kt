@@ -12,6 +12,8 @@ import com.example.ui.theme.Spacing
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -116,7 +118,8 @@ fun PortsBandwidthScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Surface(
                                     shape = CircleShape,
@@ -136,9 +139,11 @@ fun PortsBandwidthScreen(
                                     }
                                 }
 
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "عرض المنافذ واستهلاك الإنترنت",
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.Bold,
@@ -146,6 +151,8 @@ fun PortsBandwidthScreen(
                                     )
                                     Text(
                                         text = "مراقبة مباشرة للحركة والبيانات والتحكم بكل منفذ",
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
                                         color = Color.White.copy(alpha = 0.85f)
@@ -327,18 +334,14 @@ fun PortsBandwidthScreen(
 
                     // Search & Filter Row
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it.capped(FieldLimits.SEARCH) },
                                 placeholder = { Text("بحث عن اسم المنفذ...", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                 modifier = Modifier.semantics { contentDescription = "بحث عن اسم المنفذ" }
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .height(50.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -347,12 +350,20 @@ fun PortsBandwidthScreen(
                                 )
                             )
 
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                             listOf("الكل", "إيثرنت", "وايرلس", "جسور").forEach { filterName ->
                                 FilterChip(
                                     selected = selectedFilter == filterName,
                                     onClick = { selectedFilter = filterName },
                                     label = { Text(filterName, fontFamily = CairoFontFamily, fontSize = 11.sp) }
                                 )
+                            }
                             }
                         }
                     }

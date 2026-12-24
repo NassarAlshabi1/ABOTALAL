@@ -1660,7 +1660,7 @@ fun LoginScreen(
                                                     }
                                                 }
                                             },
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Bolt,
@@ -2192,11 +2192,11 @@ fun LoginScreen(
                 Button(
                     onClick = { viewModel.respondTlsTrust(prompt.id, true) },
                     colors = ButtonDefaults.buttonColors(containerColor = Brand.primary)
-                ) { Text("قارنت البصمة — قبول والاتصال") }
+                ) { Text("قارنتها — قبول") }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.respondTlsTrust(prompt.id, false) }) {
-                    Text("رفض وإلغاء الاتصال")
+                    Text("رفض")
                 }
             }
         )

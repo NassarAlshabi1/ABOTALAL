@@ -461,7 +461,7 @@ fun DashboardScreen(
                                         text = "${snapshot.unpricedCards} كرت بلا سعر باقة معروف",
                                         fontFamily = CairoFontFamily,
                                         color = appColors.textOnPrimary.copy(alpha = 0.88f),
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

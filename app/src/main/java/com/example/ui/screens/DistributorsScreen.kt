@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import android.content.Intent
@@ -256,7 +257,10 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 label = { Text("حافز") },
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
                             FilterChip(
                                 selected = balanceFilter == null,
                                 onClick = { balanceFilter = null },
@@ -724,14 +728,21 @@ private fun DistributorCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     distributor.name,
                     fontWeight = FontWeight.Bold,
                     color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 if (distributor.phone.isNotBlank()) {
-                    Text(distributor.phone, color = colors.textSecondary)
+                    Text(
+                        distributor.phone,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
                 }
             }
             Text(

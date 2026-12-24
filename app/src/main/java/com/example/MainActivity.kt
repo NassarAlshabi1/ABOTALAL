@@ -508,6 +508,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .imePadding()
                 ) {
                     when (currentTab) {
                         ShellTab.HOME -> DashboardScreen(

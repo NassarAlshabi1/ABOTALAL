@@ -91,6 +91,8 @@ fun CloudScreen(
                         Spacer(modifier = Modifier.width(Spacing.sm))
                         Text(
                             text = "إدارة كلاود مايكروتيك (Cloud DDNS)",
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             fontFamily = CairoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp,
@@ -248,7 +250,7 @@ fun CloudScreen(
                                                 }
                                             },
                                             enabled = cloudInfo.dnsName.isNotBlank(),
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.ContentCopy,
@@ -275,7 +277,7 @@ fun CloudScreen(
                                                 }
                                             },
                                             enabled = cloudInfo.dnsName.isNotBlank(),
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Share,
