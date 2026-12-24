@@ -678,8 +678,8 @@ fun LoginScreen(
 
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
-                                                    color = Brand.successContainer,
-                                                    modifier = Modifier.clickable { routerHost = detectedGateway }
+                                                    color = netCraftColors().successContainer,
+                                                    modifier = Modifier.clickable { if (detectedGateway.isNotBlank()) routerHost = detectedGateway }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp),
@@ -690,13 +690,13 @@ fun LoginScreen(
                                                             modifier = Modifier
                                                                 .size(6.dp)
                                                                 .clip(CircleShape)
-                                                                .background(Brand.success)
+                                                                .background(if (detectedGateway.isNotBlank()) netCraftColors().success else netCraftColors().warning)
                                                         )
                                                         Text(
-                                                            text = "بوابة الراوتر: $detectedGateway ⚡",
+                                                            text = if (detectedGateway.isNotBlank()) "بوابة الراوتر: $detectedGateway ⚡" else "لم تُكتشف بوابة تلقائياً",
                                                             fontSize = 11.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = netCraftColors().success
+                                                            color = netCraftColors().onSuccessContainer
                                                         )
                                                     }
                                                 }
@@ -1624,7 +1624,7 @@ fun LoginScreen(
                                     // Info
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = conn.host,
+                                            text = conn.name.ifBlank { conn.host },
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -1658,6 +1658,14 @@ fun LoginScreen(
                                                 )
                                             }
                                         }
+                                    }
+
+                                    if (conn.passwordDecryptFailed) {
+                                        Text(
+                                            text = "⚠️ كلمة المرور المحفوظة تالفة ولا تُفك؛ حرّر الراوتر وأدخلها من جديد",
+                                            fontSize = 11.sp,
+                                            color = netCraftColors().error
+                                        )
                                     }
 
                                     // Action buttons: Delete, Edit, Quick Connect

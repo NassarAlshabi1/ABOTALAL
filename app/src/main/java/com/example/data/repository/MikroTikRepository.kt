@@ -8006,7 +8006,12 @@ class MikroTikRepository(
                         ?: "عنصر #${idx + 1}"
                     val sub = fieldSpec.subtitleKeys.firstNotNullOfOrNull { map[it] } ?: ""
                     val disabled = isDisabledValue(map["disabled"])
-                    val status = map["status"] ?: if (disabled) "معطل" else "نشط"
+                    // No invented "active" badge for rows without a
+                    // disabled/status field (files, log lines, ...).
+                    val status = map["status"]
+                        ?: if (map.containsKey("disabled")) {
+                            if (disabled) "معطّل" else "مفعّل"
+                        } else ""
                     RouterGenericItem(
                         id = map[".id"] ?: idx.toString(),
                         title = title,

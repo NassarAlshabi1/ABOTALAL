@@ -14,6 +14,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -450,6 +453,7 @@ fun RenewCardDialog(
         mutableStateOf(if (profiles.any { it.name == user.profile }) user.profile else profiles.firstOrNull()?.name ?: "")
     }
     var resetUptime by remember { mutableStateOf(true) }
+    var renewing by remember { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Dialog(
@@ -537,7 +541,10 @@ fun RenewCardDialog(
                     val displayProfiles = profiles
 
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp)
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         displayProfiles.forEach { profile ->
@@ -631,11 +638,12 @@ fun RenewCardDialog(
 
                         Button(
                             onClick = {
-                                if (selectedProfileName.isNotBlank()) {
+                                if (selectedProfileName.isNotBlank() && !renewing) {
+                                    renewing = true
                                     onConfirmRenew(selectedProfileName, resetUptime)
                                 }
                             },
-                            enabled = selectedProfileName.isNotBlank(),
+                            enabled = selectedProfileName.isNotBlank() && !renewing,
                             colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White),
                             shape = RoundedCornerShape(Radii.sm),
                             modifier = Modifier.weight(1.5f)
@@ -643,7 +651,7 @@ fun RenewCardDialog(
                             Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "تأكيد التجديد",
+                                text = if (renewing) "جارٍ التجديد…" else "تأكيد التجديد",
                                 fontFamily = CairoFontFamily,
                                 fontWeight = FontWeight.Bold
                             )

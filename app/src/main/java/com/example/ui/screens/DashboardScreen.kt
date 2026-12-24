@@ -1449,6 +1449,7 @@ Brush.horizontalGradient(appColors.headerGradient)
         var listError by remember { mutableStateOf<String?>(null) }
         var pendingRestoreFile by remember { mutableStateOf<String?>(null) }
         var pendingDeleteFile by remember { mutableStateOf<String?>(null) }
+        var backupBusy by remember { mutableStateOf(false) }
         fun reloadBackups() {
             isLoadingList = true
             listError = null
@@ -1500,7 +1501,7 @@ Brush.horizontalGradient(appColors.headerGradient)
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !isCreating,
+                        enabled = !isCreating && !backupBusy,
                         colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                     ) {
                         if (isCreating) {
@@ -1568,10 +1569,10 @@ Brush.horizontalGradient(appColors.headerGradient)
                                             color = textSecondary
                                         )
                                     }
-                                    IconButton(onClick = { pendingRestoreFile = file.name }) {
+                                    IconButton(onClick = { pendingRestoreFile = file.name }, enabled = !backupBusy && !isCreating) {
                                         Icon(Icons.Filled.Restore, contentDescription = "استعادة", tint = appColors.primary)
                                     }
-                                    IconButton(onClick = { pendingDeleteFile = file.name }) {
+                                    IconButton(onClick = { pendingDeleteFile = file.name }, enabled = !backupBusy && !isCreating) {
                                         Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = appColors.error)
                                     }
                                 }
@@ -1604,10 +1605,11 @@ Brush.horizontalGradient(appColors.headerGradient)
                         onClick = {
                             val name = fileName
                             pendingRestoreFile = null
+                            backupBusy = true
                             viewModel.restoreRouterBackup(
                                 name,
-                                onSuccess = { msg -> feedbackMessage = msg; showBackupDialog = false },
-                                onError = { err -> feedbackMessage = err }
+                                onSuccess = { msg -> backupBusy = false; feedbackMessage = msg; showBackupDialog = false },
+                                onError = { err -> backupBusy = false; feedbackMessage = err }
                             )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = appColors.errorSolid, contentColor = appColors.textOnPrimary)
@@ -1635,10 +1637,11 @@ Brush.horizontalGradient(appColors.headerGradient)
                         onClick = {
                             val name = fileName
                             pendingDeleteFile = null
+                            backupBusy = true
                             viewModel.deleteRouterBackup(
                                 name,
-                                onSuccess = { feedbackMessage = "تم حذف النسخة الاحتياطية '$name'"; reloadBackups() },
-                                onError = { err -> feedbackMessage = err }
+                                onSuccess = { backupBusy = false; feedbackMessage = "تم حذف النسخة الاحتياطية '$name'"; reloadBackups() },
+                                onError = { err -> backupBusy = false; feedbackMessage = err }
                             )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = appColors.errorSolid, contentColor = appColors.textOnPrimary)

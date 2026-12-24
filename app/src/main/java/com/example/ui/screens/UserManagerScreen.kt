@@ -294,7 +294,7 @@ fun UserManagerScreen(
             ),
             UserManagerMenuItem(
                 id = 6,
-                title = "قائمة الحظر IP Bindings",
+                title = "إضافة حظر IP Binding",
                 icon = Icons.Filled.LinkOff,
                 gradientColors = listOf(Color(0xFFFCE1E3), Color(0xFFF8C3C7)),
                 iconTint = Color(0xFFE11D48)
@@ -1292,7 +1292,7 @@ fun UserManagerScreen(
         AlertDialog(
             onDismissRequest = { if (!isSubmittingBinding) showIpBindingsDialog = false },
             title = {
-                Text("قائمة الحظر والـ IP Bindings", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                Text("إضافة قيد IP Binding (حظر/تجاوز)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(
@@ -1300,7 +1300,7 @@ fun UserManagerScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "حظر أو تجاوز أجهزة معينة عبر عنوان MAC أو IP:",
+                        text = "إضافة قيد جديد: عنوان MAC إلزامي وIP اختياري. القيود الموجودة تُعرض وتُحذف من أدوات الشبكة (IP Bindings) أو WinBox:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
                         color = colors.textMuted

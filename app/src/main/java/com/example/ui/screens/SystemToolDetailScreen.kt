@@ -673,6 +673,37 @@ private fun GenericItemCard(
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(item.subtitle, fontFamily = CairoFontFamily, fontSize = 12.sp, color = netCraftColors().textMuted)
             }
+            // Labeled fields actually fetched from the router (secrets
+            // already filtered in the repository), not just title+subtitle.
+            val shownFields = item.rawProperties.entries
+                .filter { (k, v) -> k != ".id" && v.isNotBlank() && v != item.title && v != item.subtitle }
+                .take(8)
+            if (shownFields.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(Spacing.sm))
+                shownFields.forEach { (key, value) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            key,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = netCraftColors().textMuted
+                        )
+                        Text(
+                            value,
+                            style = androidx.compose.ui.text.TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
+                            ),
+                            color = netCraftColors().textSecondary,
+                            modifier = Modifier.padding(start = Spacing.md)
+                        )
+                    }
+                }
+            }
             if (item.extra.isNotBlank()) {
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(item.extra, fontFamily = CairoFontFamily, fontSize = 11.sp, color = netCraftColors().textMuted)
