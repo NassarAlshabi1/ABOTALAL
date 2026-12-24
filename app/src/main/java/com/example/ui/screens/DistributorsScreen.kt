@@ -315,7 +315,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("تصدير كشف المفلترين Excel") }
+                        ) { Text("تصدير كشف المفلترين Excel (يشمل المؤرشفين المطابقين)") }
                     }
                 }
                 if (distributors.isEmpty()) {
@@ -617,7 +617,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                 Text(
                     balanceText(summary.owed) +
                         "\nالأرشفة لا تحذف شيئاً: يبقى الموزع وقيوده ورصيده في قسم " +
-                        "المؤرشفين ويمكن استعادته، لكن لا تُسجَّل له قيود جديدة وهو مؤرشف."
+                        "المؤرشفين ويمكن استعادته. لا تُسجَّل له قيود جديدة وهو مؤرشف، لكن تصحيح أو عكس قيد قديم يبقى ممكناً لسلامة الحساب."
                 )
             },
             confirmButton = {
@@ -1034,11 +1034,14 @@ private fun AddLedgerEntryDialog(
     }
     val parsed = DistributorLedger.parseAmountMinor(amount)
     val cardsValue = DistributorLedger.parseCardCount(cards)
-    val cardsError = if (cardsValue == null) {
+    // Card count only applies to custody; a count typed there must not
+    // trap the form after switching type (field hidden, error invisible).
+    val effectiveCards = if (type == DistributorLedger.EntryType.CUSTODY) cardsValue else 0L
+    val cardsError = if (type == DistributorLedger.EntryType.CUSTODY && cardsValue == null) {
         "عدد الكروت أرقام صحيحة فقط، بحد أقصى ${DistributorLedger.MAX_CARD_COUNT}"
     } else null
     val error = parsed.errorAr ?: cardsError ?: parsed.minorUnits?.let { minor ->
-        DistributorLedger.validateEntry(type, minor, cardsValue ?: 0L)
+        DistributorLedger.validateEntry(type, minor, effectiveCards ?: 0L)
     }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -1192,7 +1195,7 @@ private fun AddLedgerEntryDialog(
                 enabled = error == null && !saving && amount.isNotBlank(),
                 onClick = {
                     onConfirm(
-                        type, parsed.minorUnits ?: 0L, cardsValue ?: 0L,
+                        type, parsed.minorUnits ?: 0L, effectiveCards ?: 0L,
                         note, idempotencyKey,
                         if (type == DistributorLedger.EntryType.CUSTODY) {
                             selectedBatch?.batchId ?: ""
@@ -1292,7 +1295,7 @@ private fun CorrectEntryDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = error == null && !saving,
+                enabled = error == null && !saving && amount.isNotBlank(),
                 onClick = {
                     onConfirm(
                         parsed.minorUnits ?: 0L, cardsValue ?: 0L, note, idempotencyKey,

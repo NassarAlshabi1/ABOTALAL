@@ -159,6 +159,13 @@ fun DesignsScreen(
     var showDeleteDesignConfirm by remember { mutableStateOf(false) }
     var showDeleteBackgroundConfirm by remember { mutableStateOf(false) }
     var designPendingPdf by remember { mutableStateOf<Design?>(null) }
+    // Unsaved draft must never be discarded silently by switching,
+    // creating, or leaving.
+    val draftDirty = draftDesign != null && draftDesign != selectedDesign
+    var pendingDiscard by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun guardDiscard(action: () -> Unit) {
+        if (draftDirty) pendingDiscard = action else action()
+    }
 
     // Honest completion: success/failure come from DesignsViewModel.feedback,
     // emitted only after the DAO call actually completes — never announced
@@ -278,7 +285,7 @@ fun DesignsScreen(
             TopAppBar(
                 title = { Text("تصاميم الكروت", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { guardDiscard(onBack) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                     }
                 },
@@ -296,13 +303,32 @@ fun DesignsScreen(
                     }) {
                         Icon(Icons.Default.PictureAsPdf, contentDescription = "معاينة PDF وطباعة")
                     }
-                    IconButton(onClick = { viewModel.createNewDesign() }, enabled = !isLoading && !isMutating && pendingSave == null && pendingDelete == null) {
+                    IconButton(onClick = { guardDiscard { viewModel.createNewDesign() } }, enabled = !isLoading && !isMutating && pendingSave == null && pendingDelete == null) {
                         Icon(Icons.Default.Add, contentDescription = "تصميم جديد")
                     }
                 }
             )
         }
     ) { paddingValues ->
+        pendingDiscard?.let { action ->
+            AlertDialog(
+                onDismissRequest = { pendingDiscard = null },
+                title = { Text("تعديلات غير محفوظة", fontWeight = FontWeight.Bold) },
+                text = { Text("لديك تعديلات على «${activeDesign?.name ?: ""}» لم تُحفظ بعد. المتابعة سترميها نهائياً. احفظ أولاً إن أردت الاحتفاظ بها.") },
+                confirmButton = {
+                    Button(
+                        onClick = { pendingDiscard = null; action() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = netCraftColors().errorSolid,
+                            contentColor = Color.White
+                        )
+                    ) { Text("رمي التعديلات والمتابعة") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDiscard = null }) { Text("البقاء والتحرير") }
+                }
+            )
+        }
         designPendingPdf?.let { design ->
             val warnings = remember(design) { inspectDesignForPdf(design) }
             AlertDialog(
@@ -352,7 +378,7 @@ fun DesignsScreen(
                                 )
                                 if (!isLoading) {
                                     Button(
-                                        onClick = { viewModel.createNewDesign() },
+                                        onClick = { guardDiscard { viewModel.createNewDesign() } },
                                         enabled = !isMutating,
                                         shape = RoundedCornerShape(Radii.sm),
                                         colors = ButtonDefaults.buttonColors(
@@ -376,7 +402,7 @@ fun DesignsScreen(
                                     Card(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clickable { viewModel.selectDesign(design.id) },
+                                            .clickable { if (!isSel) guardDiscard { viewModel.selectDesign(design.id) } },
                                         shape = RoundedCornerShape(Radii.sm),
                                         colors = CardDefaults.cardColors(
                                             containerColor = if (isSel) netCraftColors().primarySolid else MaterialTheme.colorScheme.surfaceVariant
@@ -410,7 +436,8 @@ fun DesignsScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("اسم القالب") },
+                            label = { Text(if (draftDirty) "اسم القالب — تعديلات غير محفوظة" else "اسم القالب") },
+                            enabled = activeDesign != null,
                             singleLine = true,
                             shape = RoundedCornerShape(Radii.sm)
                         )
