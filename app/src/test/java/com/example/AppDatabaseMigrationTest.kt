@@ -456,4 +456,43 @@ class AppDatabaseMigrationTest {
         }
         db.close()
     }
+
+    @Test
+    fun `migration 16 to 17 adds grocery kind and location`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = newInMemoryDb(context)
+        db.execSQL(
+            "CREATE TABLE distributors (" +
+                "id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, " +
+                "phone TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', " +
+                "createdAtEpochMs INTEGER NOT NULL, " +
+                "archived INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execSQL(
+            "INSERT INTO distributors (id, name, createdAtEpochMs) " +
+                "VALUES ('d1', 'موزع قديم', 1)"
+        )
+        AppDatabase.MIGRATION_16_17.migrate(db)
+        db.query(
+            "SELECT kind, location FROM distributors WHERE id = 'd1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            // Legacy rows stay distributors with no location.
+            assertEquals("DISTRIBUTOR", c.getString(0))
+            assertEquals("", c.getString(1))
+        }
+        db.execSQL(
+            "INSERT INTO distributors " +
+                "(id, name, createdAtEpochMs, kind, location) " +
+                "VALUES ('g1', 'بقالة النور', 2, 'GROCERY', 'حي السوق')"
+        )
+        db.query(
+            "SELECT kind, location FROM distributors WHERE id = 'g1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("GROCERY", c.getString(0))
+            assertEquals("حي السوق", c.getString(1))
+        }
+        db.close()
+    }
 }
