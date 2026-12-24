@@ -749,7 +749,7 @@ fun ProfileDetailCard(
                     InfoPill(
                         icon = Icons.Outlined.Palette,
                         iconTint = colors.accent,
-                        text = "${profile.templateName.ifBlank { profile.name }} قالب الطباعة",
+                        text = if (profile.templateName.isBlank()) "لا قالب طباعة مرتبط" else "${profile.templateName} قالب الطباعة",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -787,7 +787,7 @@ fun ProfileDetailCard(
                     InfoPill(
                         icon = Icons.Outlined.CalendarMonth,
                         iconTint = colors.primary,
-                        text = "${profile.validity.ifBlank { "30 يوم" }} الصلاحية",
+                        text = if (profile.validity.isBlank()) "الصلاحية غير مضبوطة" else "${profile.validity} الصلاحية",
                         modifier = Modifier.weight(1f)
                     )
                 }

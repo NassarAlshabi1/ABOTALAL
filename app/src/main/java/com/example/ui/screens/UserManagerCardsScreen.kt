@@ -268,6 +268,7 @@ fun UserManagerCardsScreen(
     var cardToRenew by remember { mutableStateOf<UserManagerUser?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showCleanExpiredConfirmDialog by remember { mutableStateOf(false) }
+    var pendingBulkToggle by remember { mutableStateOf<Boolean?>(null) }
     var showExportCredentialsConfirmDialog by remember { mutableStateOf(false) }
     var userToDelete by remember { mutableStateOf<String?>(null) }
     var profileFilter by remember { mutableStateOf(initialProfileFilter) }
@@ -874,17 +875,7 @@ fun UserManagerCardsScreen(
                                     if (selected.isEmpty()) {
                                         AppFeedback.info("يرجى تحديد كرت واحد على الأقل للتفعيل")
                                     } else {
-                                        viewModel.bulkToggleUserManagerUsers(
-                                            selected.toList(),
-                                            active = true,
-                                            onSuccess = { count ->
-                                                AppFeedback.success("تم تفعيل $count كرت بنجاح")
-                                                selectedUsernames.value = emptySet()
-                                            },
-                                            onError = { message ->
-                                                AppFeedback.error(message, long = true)
-                                            }
-                                        )
+                                        pendingBulkToggle = true
                                     }
                                 }
                                 .testTag("cards_activate_button")
@@ -922,17 +913,7 @@ fun UserManagerCardsScreen(
                                     if (selected.isEmpty()) {
                                         AppFeedback.info("يرجى تحديد كرت واحد على الأقل للتعطيل")
                                     } else {
-                                        viewModel.bulkToggleUserManagerUsers(
-                                            selected.toList(),
-                                            active = false,
-                                            onSuccess = { count ->
-                                                AppFeedback.success("تم تعطيل $count كرت بنجاح")
-                                                selectedUsernames.value = emptySet()
-                                            },
-                                            onError = { message ->
-                                                AppFeedback.error(message, long = true)
-                                            }
-                                        )
+                                        pendingBulkToggle = false
                                     }
                                 }
                                 .testTag("cards_disable_button")
@@ -1783,6 +1764,56 @@ fun UserManagerCardsScreen(
     // -------------------------------------------------------------
     // Dialog 4: Clean Expired Cards Confirmation
     // -------------------------------------------------------------
+    pendingBulkToggle?.let { activate ->
+        val count = selectedUsernames.value.size
+        AlertDialog(
+            onDismissRequest = { pendingBulkToggle = null },
+            title = {
+                Text(
+                    if (activate) "تفعيل $count كرت؟" else "تعطيل $count كرت؟",
+                    fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    if (activate) {
+                        "سيُفعَّل $count كرت محدد على الراوتر الآن."
+                    } else {
+                        "سيُعطَّل $count كرت محدد على الراوتر الآن؛ من يحمل كرتاً معطّلاً لن يستطيع الدخول حتى إعادة تفعيله."
+                    },
+                    fontFamily = CairoFontFamily
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val selected = selectedUsernames.value
+                        pendingBulkToggle = null
+                        viewModel.bulkToggleUserManagerUsers(
+                            selected.toList(),
+                            active = activate,
+                            onSuccess = { done ->
+                                AppFeedback.success(
+                                    if (activate) "تم تفعيل $done كرت بنجاح" else "تم تعطيل $done كرت بنجاح"
+                                )
+                                selectedUsernames.value = emptySet()
+                            },
+                            onError = { message -> AppFeedback.error(message, long = true) }
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (activate) colors.successSolid else colors.errorSolid,
+                        contentColor = Color.White
+                    )
+                ) { Text(if (activate) "نعم، فعّل" else "نعم، عطّل", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBulkToggle = null }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
     if (showCleanExpiredConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showCleanExpiredConfirmDialog = false },

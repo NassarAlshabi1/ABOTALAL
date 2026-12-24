@@ -47,6 +47,7 @@ fun InterfacesScreen(
     onBack: () -> Unit = {}
 ) {
     val interfaces by viewModel.interfaces.collectAsStateWithLifecycle()
+    val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
     
     var showRebootConfirm by remember { mutableStateOf(false) }
     var successMessage by remember { mutableStateOf<String?>(null) }
@@ -240,7 +241,7 @@ fun InterfacesScreen(
                                     .padding(vertical = Spacing.md)
                             ) {
                                 Text(
-                                    text = "جاري الكشف عن واجهات الشبكة...",
+                                    text = if (isConnected) "لا واجهات ظاهرة بعد؛ اسحب للتحديث أو تحقق من صلاحيات حساب API" else "غير متصل بالراوتر؛ اتصل أولاً لعرض الواجهات",
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(Spacing.xl),

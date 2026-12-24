@@ -482,7 +482,7 @@ fun LogScreen(
                         }
                         filteredRouterLogs.isEmpty() -> {
                             EmptyState(
-                                message = "لا توجد سجلات من الراوتر تطابق البحث",
+                                message = if (searchQuery.isBlank()) "لا سجلات من الراوتر بعد" else "لا توجد سجلات من الراوتر تطابق البحث",
                                 modifier = Modifier.fillMaxSize().weight(1f)
                             )
                         }
@@ -518,7 +518,7 @@ fun LogScreen(
                                 modifier = Modifier.size(64.dp)
                             )
                             Text(
-                                text = "لا توجد عمليات تطابق البحث الخاص بك",
+                                text = if (searchQuery.isBlank()) "لا عمليات مسجلة بعد" else "لا توجد عمليات تطابق البحث الخاص بك",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = netCraftColors().textMuted,
                                 textAlign = TextAlign.Center

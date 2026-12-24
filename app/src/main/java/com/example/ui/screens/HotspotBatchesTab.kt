@@ -132,8 +132,10 @@ fun HotspotBatchesTab(
                 frozen.getOrNull()?.let { BatchDrift.compare(it, live) }
             }
             val stale = batch.batchId in staleBatchIds
+            // No live list = no comparison happened; reprinting frozen
+            // credentials then needs the same explicit confirmation.
             val needsConfirm = batch.printedAtEpochMs > 0L || stale ||
-                drift?.hasDrift == true
+                drift?.hasDrift == true || drift?.compared != true
             Card(
                 shape = RoundedCornerShape(Radii.md),
                 colors = CardDefaults.cardColors(
@@ -204,8 +206,8 @@ fun HotspotBatchesTab(
                                 ) {
                                     confirmedBatchId = batch.batchId
                                     AppFeedback.warning(
-                                        "هذه الدفعة طُبعت سابقاً أو انحرفت " +
-                                            "عن الراوتر؛ راجع التحذير ثم " +
+                                        "هذه الدفعة طُبعت سابقاً أو انحرفت عن الراوتر " +
+                                            "أو لا قائمة حية للمقارنة (زامن أولاً)؛ راجع التحذير ثم " +
                                             "اضغط طباعة مجدداً للتأكيد.",
                                         long = true,
                                     )
@@ -284,8 +286,8 @@ fun HotspotBatchesTab(
                                 ) {
                                     confirmedBatchId = batch.batchId
                                     AppFeedback.warning(
-                                        "هذه الدفعة طُبعت سابقاً أو انحرفت " +
-                                            "عن الراوتر؛ راجع التحذير ثم " +
+                                        "هذه الدفعة طُبعت سابقاً أو انحرفت عن الراوتر " +
+                                            "أو لا قائمة حية للمقارنة (زامن أولاً)؛ راجع التحذير ثم " +
                                             "اضغط تصدير مجدداً للتأكيد.",
                                         long = true,
                                     )

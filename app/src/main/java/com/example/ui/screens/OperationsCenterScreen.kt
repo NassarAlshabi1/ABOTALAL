@@ -182,7 +182,10 @@ fun OperationsCenterScreen(
     }
 
     LaunchedEffect(connection?.host, connection?.port, connection?.username) {
-        reloadBackups()
+        // Never show (or act on) the previous router's backup list.
+        backups = emptyList()
+        backupsError = null
+        if (connection != null) reloadBackups()
     }
 
     LaunchedEffect(syncState.running) {
@@ -877,14 +880,14 @@ fun OperationsCenterScreen(
                         }
                         IconButton(
                             onClick = { pendingAction = PendingMaintenance.Restore(backup.name) },
-                            enabled = maintenanceBusy == null,
+                            enabled = maintenanceBusy == null && connection != null && !backupsLoading,
                             modifier = Modifier.size(Spacing.touchTarget),
                         ) {
                             Icon(Icons.Filled.Restore, contentDescription = "استعادة ${backup.name}")
                         }
                         IconButton(
                             onClick = { pendingAction = PendingMaintenance.DeleteBackup(backup.name) },
-                            enabled = maintenanceBusy == null,
+                            enabled = maintenanceBusy == null && connection != null && !backupsLoading,
                             modifier = Modifier.size(Spacing.touchTarget),
                         ) {
                             Icon(
