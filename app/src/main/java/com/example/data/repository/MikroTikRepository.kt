@@ -1196,7 +1196,7 @@ class MikroTikRepository(
                 val umProfiles = umProfList?.map { p ->
                     val name = p["name"] ?: p["name-for-users"] ?: "default"
                     val lim = limitations[name] ?: emptyMap()
-                    val validity = p["validity"] ?: p["starts-at"] ?: "30d"
+                    val validity = p["validity"]?.takeIf { it.isNotBlank() } ?: ""
                     val priceVal = p["price"]?.toDoubleOrNull()?.toInt() ?: 0
                     val dlLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited"
                     val upLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited"
@@ -1472,7 +1472,7 @@ class MikroTikRepository(
             val lim = limitations[name] ?: emptyMap()
             UserManagerProfile(
                 name = name,
-                validity = profile["validity"] ?: profile["starts-at"] ?: "30d",
+                validity = profile["validity"]?.takeIf { it.isNotBlank() } ?: "",
                 price = profile["price"]?.toDoubleOrNull()?.toInt() ?: 0,
                 downloadLimit = lim["download-limit"] ?: lim["transfer-limit"]
                     ?: lim["rate-limit-rx"] ?: profile["download-limit"] ?: "unlimited",
@@ -2194,7 +2194,7 @@ class MikroTikRepository(
                             val lim = limitations[name] ?: emptyMap()
                             UserManagerProfile(
                                 name = name,
-                                validity = p["validity"] ?: p["starts-at"] ?: "30d",
+                                validity = p["validity"]?.takeIf { it.isNotBlank() } ?: "",
                                 price = p["price"]?.toDoubleOrNull()?.toInt() ?: 0,
                                 downloadLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited",
                                 uptimeLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited",
@@ -4597,7 +4597,11 @@ class MikroTikRepository(
                         "override-shared-users" to profile.sharedUsers.toString(),
                         "price" to profile.price.toString()
                     )
-                    if (profile.validity.isNotBlank()) profParams["validity"] = profile.validity.trim()
+                    // Always sent: blank is the clear request, omitting
+                    // it left the router default/old value while the
+                    // app claimed «غير مضبوطة». If v6 rejects blank,
+                    // the write fails explicitly instead of lying.
+                    profParams["validity"] = profile.validity.trim()
                     umWrite(api, "profile/add", profParams)
 
                     val limParams = mutableMapOf("name" to "${profile.name}-lim")
@@ -4686,7 +4690,8 @@ class MikroTikRepository(
                         "override-shared-users" to updatedProfile.sharedUsers.toString(),
                         "price" to updatedProfile.price.toString()
                     )
-                    if (updatedProfile.validity.isNotBlank()) profileParams["validity"] = updatedProfile.validity.trim()
+                    // Always sent (blank = clear request); see add path.
+                    profileParams["validity"] = updatedProfile.validity.trim()
                     umWrite(api, "profile/set", profileParams)
                     val links = api.execute("/tool/user-manager/profile/profile-limitation/print")
                     val link = links.firstOrNull { it["profile"] == oldName || it["profile"] == updatedProfile.name }
@@ -4889,7 +4894,7 @@ class MikroTikRepository(
                             val lim = limitations[name] ?: emptyMap()
                             UserManagerProfile(
                                 name = name,
-                                validity = p["validity"] ?: p["starts-at"] ?: "30d",
+                                validity = p["validity"]?.takeIf { it.isNotBlank() } ?: "",
                                 price = p["price"]?.toDoubleOrNull()?.toInt() ?: 0,
                                 downloadLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited",
                                 uptimeLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited",
@@ -7240,7 +7245,7 @@ class MikroTikRepository(
                     val lim = limitations[name] ?: emptyMap()
                     UserManagerProfile(
                         name = name,
-                        validity = p["validity"] ?: p["starts-at"] ?: "30d",
+                        validity = p["validity"]?.takeIf { it.isNotBlank() } ?: "",
                         price = p["price"]?.toDoubleOrNull()?.toInt() ?: 0,
                         downloadLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited",
                         uptimeLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited",

@@ -895,13 +895,24 @@ fun ProfileEditDialog(
                     OutlinedTextField(
                         value = price,
                         onValueChange = { raw ->
+                            // Whole units only in every layer (model,
+                            // cache, router param): accepting 1.5 here
+                            // silently truncated it to 1 on save.
                             price = com.example.domain.cards.CardCreationOptions.normalizeDigits(raw)
-                                .filter { it.isDigit() || it == '.' }.take(12)
+                                .filter { it.isDigit() }.take(9)
                         },
-                        label = { Text("السعر (د.ع / ريال)", fontFamily = CairoFontFamily) },
-                        isError = price.isNotBlank() && price.toDoubleOrNull() == null,
-                        supportingText = if (price.isNotBlank() && price.toDoubleOrNull() == null) ({ Text("سعر غير صالح") }) else null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        label = { Text("السعر (رقم صحيح)", fontFamily = CairoFontFamily) },
+                        isError = price.isNotBlank() && price.toIntOrNull() == null,
+                        supportingText = {
+                            Text(
+                                if (price.isNotBlank() && price.toIntOrNull() == null) {
+                                    "سعر غير صالح"
+                                } else {
+                                    "وحدات كاملة بعملة باقتك؛ الكسور غير مدعومة"
+                                }
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(Radii.sm),
                         singleLine = true
@@ -930,6 +941,7 @@ fun ProfileEditDialog(
                         value = validity,
                         onValueChange = { validity = it },
                         label = { Text("الصلاحية (مثال: 10d أو 4w2d)", fontFamily = CairoFontFamily) },
+                        supportingText = { Text("فارغ = بلا صلاحية مضبوطة (يُرسل للراوتر كمسح)") },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(Radii.sm),
                         singleLine = true
@@ -963,6 +975,7 @@ fun ProfileEditDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
+                        "" to "بلا صلاحية",
                         "4d" to "4 أيام",
                         "5d" to "5 أيام",
                         "10d" to "10 أيام",
@@ -980,13 +993,13 @@ fun ProfileEditDialog(
         },
         confirmButton = {
             Button(
-                enabled = name.isNotBlank() && (price.isBlank() || price.toDoubleOrNull() != null),
+                enabled = name.isNotBlank() && (price.isBlank() || price.toIntOrNull() != null),
                 onClick = {
                     if (name.isNotBlank()) {
                         val prof = UserManagerProfile(
                             name = name.trim(),
                             validity = validity.trim(),
-                            price = price.toDoubleOrNull()?.toInt() ?: 0,
+                            price = price.toIntOrNull() ?: 0,
                             sharedUsers = sharedUsers,
                             downloadLimit = downloadLimit.trim(),
                             uptimeLimit = uptimeLimit.trim(),
