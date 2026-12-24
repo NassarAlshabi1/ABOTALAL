@@ -992,8 +992,8 @@ class MikroTikViewModel(
     }
 
     /* Cut a user's live session (session/remove) — does NOT delete the card */
-    fun disconnectUserManagerUser(username: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        repository.disconnectUserManagerUser(username, onSuccess, onError)
+    fun disconnectUserManagerUser(username: String, sessionId: String? = null, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        repository.disconnectUserManagerUser(username, sessionId, onSuccess, onError)
     }
 
     /* Real router state for the quick-services switches */

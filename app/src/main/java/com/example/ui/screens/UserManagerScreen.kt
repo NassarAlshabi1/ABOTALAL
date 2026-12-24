@@ -1217,6 +1217,7 @@ fun UserManagerScreen(
                                         cuttingSessionIds.add(session.id)
                                         viewModel.disconnectUserManagerUser(
                                             username = session.user,
+                                            sessionId = session.id.takeIf { it.startsWith("*") },
                                             onSuccess = {
                                                 cuttingSessionIds.remove(session.id)
                                                 cutConfirmSession = null

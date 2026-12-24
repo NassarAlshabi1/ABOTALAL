@@ -416,9 +416,9 @@ fun HotspotScreen(
                     title = "تعديل باقة Hotspot: ${profile.name}",
                     confirmLabel = "حفظ التعديل",
                     initial = profile,
-                    warning = HotspotProfilePolicy.editWarningAr(
-                        profile.name, profile.name, linked,
-                    ),
+                    warningForName = { newName ->
+                        HotspotProfilePolicy.editWarningAr(profile.name, newName, linked)
+                    },
                     onDismiss = { if (!isOperatingProfile) editProfile = null },
                     onConfirm = { name, sharedUsers, rateLimit, keepalive ->
                         if (isOperatingProfile) return@AddProfileDialog
@@ -1007,7 +1007,7 @@ fun AddUserDialog(
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    var selectedProfile by remember { mutableStateOf(profiles.firstOrNull()?.name ?: "default") }
+    var selectedProfile by remember(profiles) { mutableStateOf(profiles.firstOrNull()?.name ?: "") }
     var limitUptime by remember { mutableStateOf("unlimited") }
     var comment by remember { mutableStateOf("") }
 
@@ -1060,7 +1060,7 @@ fun AddUserDialog(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("البروفايل المختار: $selectedProfile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(if (profiles.isEmpty()) "لا باقات Hotspot على الراوتر — أنشئ باقة أولاً" else "البروفايل المختار: $selectedProfile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     DropdownMenu(
                         expanded = expandedDropdown,
@@ -1099,8 +1099,8 @@ fun AddUserDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (name.isNotBlank() && !isSubmitting) onConfirm(name, password, selectedProfile, limitUptime, comment) },
-                enabled = name.isNotBlank() && !isSubmitting
+                onClick = { if (name.isNotBlank() && selectedProfile.isNotBlank() && !isSubmitting) onConfirm(name.trim(), password, selectedProfile, limitUptime.trim(), comment.trim()) },
+                enabled = name.isNotBlank() && selectedProfile.isNotBlank() && profiles.any { it.name == selectedProfile } && !isSubmitting
             ) {
                 Text(if (isSubmitting) "جارٍ الإضافة..." else "إضافة وحفظ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
@@ -1120,6 +1120,7 @@ fun AddProfileDialog(
     confirmLabel: String = "إنشاء البروفايل",
     initial: HotspotProfile? = null,
     warning: String? = null,
+    warningForName: ((String) -> String?)? = null,
     onDismiss: () -> Unit,
     onConfirm: (String, String, String, String) -> Unit
 ) {
@@ -1145,7 +1146,7 @@ fun AddProfileDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                warning?.let {
+                (warningForName?.invoke(name.trim()) ?: warning)?.let {
                     Text(
                         it,
                         fontFamily = CairoFontFamily,
@@ -1168,6 +1169,7 @@ fun AddProfileDialog(
                     onValueChange = { name = it },
                     label = { Text("اسم الباقة / البروفايل (مطلوب)") },
                     singleLine = true,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1176,6 +1178,7 @@ fun AddProfileDialog(
                     onValueChange = { rateLimit = it },
                     label = { Text("تحديد السرعة (أبلود/داونلود) (مثال: 2M/2M)") },
                     singleLine = true,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1183,6 +1186,7 @@ fun AddProfileDialog(
                     value = sharedUsers,
                     onValueChange = { sharedUsers = it },
                     label = { Text("عدد الأجهزة المتاحة لكل مستخدم بالبروفايل") },
+                    enabled = !isSubmitting,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -1193,6 +1197,7 @@ fun AddProfileDialog(
                     onValueChange = { keepalive = it },
                     label = { Text("زمن انتهاء خمول الجلسة (مثال: 2m)") },
                     singleLine = true,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

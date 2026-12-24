@@ -5883,7 +5883,7 @@ class MikroTikRepository(
      * Disconnects a user-manager user's LIVE session via the v6
      * `session/close-session` command (the card itself is not deleted).
      */
-    fun disconnectUserManagerUser(username: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+    fun disconnectUserManagerUser(username: String, sessionId: String? = null, onSuccess: () -> Unit, onError: (String) -> Unit) {
         val session = captureSession()
         if (session == null) {
             repositoryScope.launch(AppDispatchers.main) { onError(umRequiresNativeApiMessage()) }
@@ -5894,19 +5894,29 @@ class MikroTikRepository(
         repositoryScope.launch {
             try {
                 // Find the user's live session on the router
-                var sessionId: String? = null
+                var resolvedSessionId: String? = null
                 for (base in umBases) {
                     try {
                         val list = api.executeStrict("$base/session/print")
-                        val hit = list.firstOrNull {
-                            it["user"] == username || it["name"] == username || it["username"] == username
+                        val hit = if (sessionId != null) {
+                            // Exact session the user tapped, verified it
+                            // still belongs to that username.
+                            list.firstOrNull {
+                                it[".id"] == sessionId &&
+                                    (it["user"] == username || it["name"] == username || it["username"] == username)
+                            }
+                        } else {
+                            list.firstOrNull {
+                                it["user"] == username || it["name"] == username || it["username"] == username
+                            }
                         }
                         if (hit != null) {
-                            sessionId = hit[".id"]
+                            resolvedSessionId = hit[".id"]
                             break
                         }
                     } catch (_: Exception) {}
                 }
+                val sessionId = resolvedSessionId
                 if (sessionId == null) {
                     deliverIfCurrent(generation) {
                         onError("لا توجد جلسة نشطة للمستخدم '$username' على الراوتر حالياً")

@@ -163,6 +163,7 @@ fun BatchPasswordDialog(
 ) {
     var mode by remember { mutableStateOf(BatchCredentialChange.PasswordMode.RANDOM_ALPHANUMERIC) }
     var fixed by remember { mutableStateOf("") }
+    var weakAck by remember(mode, fixed) { mutableStateOf(false) }
     val plan = remember(mode, fixed, selectedCount) {
         BatchCredentialChange.planPasswords(
             usernames = List(selectedCount) { "card$it" },
@@ -204,13 +205,28 @@ fun BatchPasswordDialog(
                     SecretTextField(value = fixed, onValueChange = { fixed = it }, label = "كلمة المرور الموحدة", modifier = Modifier.fillMaxWidth())
                 }
                 plan.errorAr?.let { CardWarningBanner(it) }
-                plan.weakWarningAr?.let { CardWarningBanner(it) }
+                plan.weakWarningAr?.let { warning ->
+                    CardWarningBanner(warning)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().selectable(
+                            selected = weakAck,
+                            role = Role.Checkbox,
+                        ) { weakAck = !weakAck },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = weakAck,
+                            onCheckedChange = { weakAck = it },
+                        )
+                        Text("أقرّ أن كلمات المرور الجديدة ضعيفة وأتحمل مسؤولية بيعها بهذا الشكل")
+                    }
+                }
                 Text("الكروت المطبوعة سابقاً لن تطابق كلمات المرور الجديدة؛ أعد طباعتها بعد التغيير.")
             }
         },
         confirmButton = {
             TextButton(
-                enabled = plan.errorAr == null && selectedCount > 0,
+                enabled = plan.errorAr == null && selectedCount > 0 && (plan.weakWarningAr == null || weakAck),
                 onClick = { onConfirm(mode, fixed) },
             ) { Text("تطبيق على الراوتر") }
         },
