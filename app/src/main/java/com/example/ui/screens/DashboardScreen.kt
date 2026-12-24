@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.data.model.RouterBackupFile
 import com.example.R
+import com.example.ui.components.AppFeedback
 import com.example.ui.components.LiveLineChart
 import com.example.ui.components.LtrText
 import com.example.ui.components.RefreshableListContainer
@@ -107,7 +109,6 @@ fun DashboardScreen(
 
     val coroutineScope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
-    var refreshResultMessage by remember { mutableStateOf<String?>(null) }
 
     // Semantic theme tokens — replaces the old hardcoded isDarkMode colors.
     val appColors = netCraftColors()
@@ -122,6 +123,11 @@ fun DashboardScreen(
     var showActiveUsersDialog by remember { mutableStateOf(false) }
     var showFinancialReportDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
+    // Backup operation locks live outside the dialog: declared inside
+    // it, closing and reopening forgot an in-flight create/restore/
+    // delete and allowed a second concurrent operation on the router.
+    var backupCreating by rememberSaveable { mutableStateOf(false) }
+    var backupBusy by rememberSaveable { mutableStateOf(false) }
     var showRecentActivitiesDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -129,17 +135,24 @@ fun DashboardScreen(
     var showPrintingSystemDialog by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
 
-    fun doRefresh() {
+    // Results go through AppFeedback (visible wherever the user has
+    // scrolled, auto-expiring) instead of a text slot inside the top
+    // wallet card, where messages from lower sections were invisible
+    // and never expired. Auto-refresh stays silent on success so it
+    // does not pop a snackbar every interval unprompted; its failures
+    // still surface.
+    fun doRefresh(announce: Boolean = true) {
         if (isRefreshing) return
         isRefreshing = true
-        refreshResultMessage = null
         viewModel.refreshAllData { error ->
             isRefreshing = false
             if (error == null) {
                 lastRefreshAtEpochMs = System.currentTimeMillis()
                 viewModel.markDashboardRefreshed()
+                if (announce) AppFeedback.success("تم تحديث البيانات بنجاح")
+            } else {
+                AppFeedback.error("تعذر تحديث البيانات: $error")
             }
-            refreshResultMessage = error?.let { "تعذر تحديث البيانات: $it" } ?: "تم تحديث البيانات بنجاح"
         }
     }
 
@@ -148,7 +161,7 @@ fun DashboardScreen(
     // the screen is RESUMED and connected. repeatOnLifecycle cancels the
     // wait entirely in the background, so nothing fires off-screen.
     val lifecycleOwner = LocalLifecycleOwner.current
-    val currentDoRefresh by rememberUpdatedState { doRefresh() }
+    val currentDoRefresh by rememberUpdatedState { doRefresh(announce = false) }
     val currentConnected by rememberUpdatedState(isConnected)
     val currentRefreshing by rememberUpdatedState(isRefreshing)
     val currentLastRefreshAt by rememberUpdatedState(lastRefreshAtEpochMs)
@@ -365,13 +378,9 @@ fun DashboardScreen(
                         }
                     }
 
-                    if (isRefreshing || refreshResultMessage != null) {
+                    if (isRefreshing) {
                         Text(
-                            text = if (isRefreshing) {
-                                "جارٍ تحديث البيانات…"
-                            } else {
-                                refreshResultMessage.orEmpty()
-                            },
+                            text = "جارٍ تحديث البيانات…",
                             fontFamily = CairoFontFamily,
                             color = appColors.textOnPrimary,
                             fontSize = 12.sp,
@@ -789,7 +798,7 @@ fun DashboardScreen(
                                                 onSuccess = { temperatureLoading = false },
                                                 onError = { error ->
                                                     temperatureLoading = false
-                                                    refreshResultMessage = error
+                                                    AppFeedback.error(error)
                                                 },
                                             )
                                         }
@@ -838,7 +847,7 @@ fun DashboardScreen(
                                             onSuccess = { temperatureLoading = false },
                                             onError = { error ->
                                                 temperatureLoading = false
-                                                refreshResultMessage = error
+                                                AppFeedback.error(error)
                                             },
                                         )
                                     }
@@ -894,12 +903,13 @@ fun DashboardScreen(
                         viewModel.fetchNeighbors(
                             onSuccess = { count ->
                                 neighborsLoading = false
-                                refreshResultMessage =
+                                AppFeedback.success(
                                     "قُرئت بيانات $count جهازاً مجاوراً من الراوتر"
+                                )
                             },
                             onError = { error ->
                                 neighborsLoading = false
-                                refreshResultMessage = error
+                                AppFeedback.error(error)
                             },
                         )
                     }
@@ -1445,11 +1455,11 @@ Brush.horizontalGradient(appColors.headerGradient)
     if (showBackupDialog) {
         var backups by remember { mutableStateOf<List<RouterBackupFile>>(emptyList()) }
         var isLoadingList by remember { mutableStateOf(true) }
-        var isCreating by remember { mutableStateOf(false) }
+        // Creating/busy locks are hoisted above the dialog (see
+        // backupCreating) so reopening cannot forget a running operation.
         var listError by remember { mutableStateOf<String?>(null) }
         var pendingRestoreFile by remember { mutableStateOf<String?>(null) }
         var pendingDeleteFile by remember { mutableStateOf<String?>(null) }
-        var backupBusy by remember { mutableStateOf(false) }
         fun reloadBackups() {
             isLoadingList = true
             listError = null
@@ -1465,7 +1475,9 @@ Brush.horizontalGradient(appColors.headerGradient)
         LaunchedEffect(showBackupDialog) { reloadBackups() }
 
         AlertDialog(
-            onDismissRequest = { showBackupDialog = false },
+            onDismissRequest = {
+                if (!backupCreating && !backupBusy) showBackupDialog = false
+            },
             title = { Text("النسخ الاحتياطية لإعدادات الراوتر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1487,24 +1499,24 @@ Brush.horizontalGradient(appColors.headerGradient)
 
                     Button(
                         onClick = {
-                            isCreating = true
+                            backupCreating = true
                             viewModel.createRouterBackup(
                                 onSuccess = { name ->
-                                    isCreating = false
+                                    backupCreating = false
                                     feedbackMessage = "تم إنشاء نسخة احتياطية جديدة: $name"
                                     reloadBackups()
                                 },
                                 onError = { err ->
-                                    isCreating = false
+                                    backupCreating = false
                                     feedbackMessage = "فشل إنشاء النسخة الاحتياطية: $err"
                                 }
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !isCreating && !backupBusy,
+                        enabled = !backupCreating && !backupBusy,
                         colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                     ) {
-                        if (isCreating) {
+                        if (backupCreating) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), color = appColors.textOnPrimary, strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1569,10 +1581,10 @@ Brush.horizontalGradient(appColors.headerGradient)
                                             color = textSecondary
                                         )
                                     }
-                                    IconButton(onClick = { pendingRestoreFile = file.name }, enabled = !backupBusy && !isCreating) {
+                                    IconButton(onClick = { pendingRestoreFile = file.name }, enabled = !backupBusy && !backupCreating) {
                                         Icon(Icons.Filled.Restore, contentDescription = "استعادة", tint = appColors.primary)
                                     }
-                                    IconButton(onClick = { pendingDeleteFile = file.name }, enabled = !backupBusy && !isCreating) {
+                                    IconButton(onClick = { pendingDeleteFile = file.name }, enabled = !backupBusy && !backupCreating) {
                                         Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = appColors.error)
                                     }
                                 }
@@ -1582,7 +1594,10 @@ Brush.horizontalGradient(appColors.headerGradient)
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showBackupDialog = false }) {
+                TextButton(
+                    onClick = { showBackupDialog = false },
+                    enabled = !backupCreating && !backupBusy,
+                ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
                 }
             }
@@ -1748,7 +1763,8 @@ Brush.horizontalGradient(appColors.headerGradient)
                                         ),
                                     )
                                 } catch (e: Exception) {
-                                    refreshResultMessage = "تعذر فتح لوحة الاتصال"
+                                    showSupportDialog = false
+                                    AppFeedback.error("تعذر فتح لوحة الاتصال")
                                 }
                             },
                             modifier = Modifier
@@ -1776,8 +1792,8 @@ Brush.horizontalGradient(appColors.headerGradient)
                                         ),
                                     )
                                 } catch (e: Exception) {
-                                    refreshResultMessage =
-                                        "تعذر فتح واتساب على هذا الجهاز"
+                                    showSupportDialog = false
+                                    AppFeedback.error("تعذر فتح واتساب على هذا الجهاز")
                                 }
                             },
                             modifier = Modifier
