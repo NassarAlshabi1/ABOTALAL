@@ -119,8 +119,6 @@ fun DashboardScreen(
     val textSecondary = appColors.textSecondary
 
     // Dialog states for services
-    var showCardsDesignDialog by remember { mutableStateOf(false) }
-    var showActiveUsersDialog by remember { mutableStateOf(false) }
     var showFinancialReportDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     // Backup operation locks live outside the dialog: declared inside
@@ -132,7 +130,6 @@ fun DashboardScreen(
     var showSupportDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
-    var showPrintingSystemDialog by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
 
     // Results go through AppFeedback (visible wherever the user has
@@ -560,7 +557,7 @@ fun DashboardScreen(
                     onSalesClick = { showFinancialReportDialog = true },
                     onCardsClick = { navigateToTab(2) },
                     onRemainingClick = { navigateToTab(2) },
-                    onActiveClick = { showActiveUsersDialog = true },
+                    onActiveClick = { navigateToTab(1) },
                 )
             }
         }
@@ -981,7 +978,7 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .shadow(elevation = 3.dp, shape = RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable { showPrintingSystemDialog = true },
+                    .clickable { navigateToTab(5) },
                 shape = RoundedCornerShape(16.dp),
                 color = appColors.warningBanner,
                 border = appColors.warningBannerBorder
@@ -1029,7 +1026,7 @@ fun DashboardScreen(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(Radii.sm))
-                            .clickable { showPrintingSystemDialog = true }
+                            .clickable { navigateToTab(5) }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = Spacing.md, vertical = 6.dp),
@@ -1118,7 +1115,7 @@ fun DashboardScreen(
                     backgroundColor = appColors.warningContainer,
                     contentColor = appColors.onWarningContainer,
                     hasBorder = true,
-                    onClick = { showActiveUsersDialog = true }
+                    onClick = { navigateToTab(1) }
                 )
 
                 // الحسابات المالية (يسار)
@@ -1336,63 +1333,6 @@ Brush.horizontalGradient(appColors.headerGradient)
     } // RefreshableListContainer
 
     // --- Dialogs ---
-    if (showPrintingSystemDialog) {
-        AlertDialog(
-            onDismissRequest = { showPrintingSystemDialog = false },
-            title = { Text("نظام الطباعة NetCraft", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "يتيح نظام الطباعة NetCraft تصميم وطباعة كروت الهوتسبوت ويوزر مانجر بتنسيقات متعددة وقوالب جاهزة لمقاس A4، مع تصدير PDF. لا توجد طباعة حرارية مباشرة في التطبيق.",
-                    fontFamily = CairoFontFamily
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showPrintingSystemDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
-                ) {
-                    Text("حسناً", fontFamily = CairoFontFamily)
-                }
-            }
-        )
-    }
-
-    if (showCardsDesignDialog) {
-        AlertDialog(
-            onDismissRequest = { showCardsDesignDialog = false },
-            title = { Text("تصاميم الكروت", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
-            text = {
-                Text("نماذج كروت الهوتسبوت جاهزة للطباعة والمزامنة مع الراوتر.", fontFamily = CairoFontFamily)
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showCardsDesignDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
-                ) {
-                    Text("إغلاق", fontFamily = CairoFontFamily)
-                }
-            }
-        )
-    }
-
-    if (showActiveUsersDialog) {
-        AlertDialog(
-            onDismissRequest = { showActiveUsersDialog = false },
-            title = { Text("المستخدمون النشطون (Active)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
-            text = {
-                Text("المتصلون النشطون الآن: ${dashboardCountText(snapshot.activeSessions)} مستخدم.", fontFamily = CairoFontFamily)
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showActiveUsersDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
-                ) {
-                    Text("حسناً", fontFamily = CairoFontFamily)
-                }
-            }
-        )
-    }
-
     if (showFinancialReportDialog) {
         AlertDialog(
             onDismissRequest = { showFinancialReportDialog = false },
