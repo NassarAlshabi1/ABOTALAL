@@ -438,6 +438,13 @@ fun DesignsScreen(
                     }
                 }
                 
+                // Editor sections 2-11 render only when a design actually
+                // exists. Ungated, they showed live-looking controls bound
+                // to invented defaults during loading and in the empty
+                // state, with handlers that silently did nothing. The
+                // selection card above already carries the honest
+                // loading/empty state and the create action.
+                if (activeDesign != null) {
                 // --- 2. اسم القالب ---
                 item {
                     DesignCard(title = "اسم القالب") {
@@ -1221,11 +1228,13 @@ fun DesignsScreen(
                         }
                     }
                 }
+                } // activeDesign != null (editor sections)
             }
-            
+
             // ============================================================
             // ✅ الجزء السفلي: معاينة الكرت (ثابتة - غير قابلة للتمرير)
             // ============================================================
+            if (activeDesign != null) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1297,6 +1306,7 @@ fun DesignsScreen(
                     )
                 }
             }
+            } // activeDesign != null (preview)
         }
     }
 
