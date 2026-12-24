@@ -718,10 +718,16 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                         onError = { error -> settingsMessage = "فشل جمع بيانات الراوتر: $error"; settingsMessageIsError = true; isCollecting = false }
                                     )
                                 },
-                                enabled = isConnected && !isAnalyzing && selectedSections.isNotEmpty(),
+                                // Gate on provider readiness too: collecting
+                                // first would spend a weak-router read on an
+                                // analysis that cannot be sent (no key/model).
+                                enabled = isConnected && !isAnalyzing && selectedSections.isNotEmpty() && settingsReady,
                                 loading = isCollecting,
                                 disabledReason = when {
                                     !isConnected -> "اتصل بالراوتر أولاً"
+                                    apiKey.isBlank() -> "أدخل مفتاح API للمزود الحالي في تبويب الإعدادات أولاً"
+                                    modelName.isBlank() -> "اختر أو أدخل Model Name للمزود الحالي في تبويب الإعدادات"
+                                    apiEndpoint.isBlank() -> "أدخل API Endpoint للمزود الحالي في تبويب الإعدادات"
                                     selectedSections.isEmpty() -> "اختر قسماً واحداً على الأقل للفحص"
                                     isAnalyzing -> "التحليل جارٍ الآن"
                                     else -> null
