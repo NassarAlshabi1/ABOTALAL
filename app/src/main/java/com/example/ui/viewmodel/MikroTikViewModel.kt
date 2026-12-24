@@ -1199,13 +1199,24 @@ class MikroTikViewModel(
     }
 
     /* Save Router Connection without connecting — password stored encrypted */
-    fun saveRouterConnection(connection: RouterConnection) {
-        persistEncryptedConnection(connection)
+    fun saveRouterConnection(
+        connection: RouterConnection,
+        rememberPassword: Boolean = true,
+    ) {
+        // Add-router path: a blank field means "not typed", not
+        // "erase the saved password" — preserve it on identity match.
+        // Explicit clear stays available via rememberPassword=false.
+        persistEncryptedConnection(
+            connection,
+            rememberPassword,
+            preserveExistingPasswordOnBlank = true,
+        )
     }
 
     private fun persistEncryptedConnection(
         connection: RouterConnection,
-        rememberPassword: Boolean = true
+        rememberPassword: Boolean = true,
+        preserveExistingPasswordOnBlank: Boolean = false
     ) {
         viewModelScope.launch {
             val encryptedPassword =
@@ -1247,11 +1258,22 @@ class MikroTikViewModel(
                 connection.name.startsWith("راوتر ") -> existing.name
                 else -> connection.name
             }
+            val passwordToStore = if (
+                preserveExistingPasswordOnBlank && rememberPassword &&
+                connection.password.isBlank() && existing != null
+            ) {
+                // Identity matched and no new password was typed: keep
+                // the stored ciphertext instead of encrypting blank
+                // over a working saved password.
+                existing.password
+            } else {
+                encryptedPassword
+            }
             routerDao.insertConnection(
                 connection.copy(
                     id = existing?.id ?: connection.id,
                     name = finalName,
-                    password = encryptedPassword,
+                    password = passwordToStore,
                     lastConnected = System.currentTimeMillis()
                 )
             )

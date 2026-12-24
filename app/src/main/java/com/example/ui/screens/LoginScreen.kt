@@ -1987,6 +1987,14 @@ fun LoginScreen(
         var newUseSsl by remember { mutableStateOf(true) }
         var newRememberPassword by remember { mutableStateOf(true) }
         var addRouterError by remember { mutableStateOf<String?>(null) }
+        var overwriteConfirmed by remember { mutableStateOf(false) }
+        // Identity match against an already-saved router: saving would
+        // update that row, so it must be named before it happens.
+        val matchingSaved = savedConnections.firstOrNull {
+            it.host.trim() == newHost.trim() &&
+                it.port == newPort.trim().toIntOrNull() &&
+                it.username.trim() == newUser.trim()
+        }
         fun applyNewUseSsl(enabled: Boolean) {
             newUseSsl = enabled
             if (enabled && newPort == "8728") newPort = "8729"
@@ -2007,12 +2015,13 @@ fun LoginScreen(
                     )
                     OutlinedTextField(
                         value = newHost,
-                        onValueChange = { newHost = it },
+                        onValueChange = { newHost = it; overwriteConfirmed = false },
                         label = { Text("عنوان IP / Domain") }
                     )
                     OutlinedTextField(
                         value = newPort,
                         onValueChange = { value ->
+                            overwriteConfirmed = false
                             newPort = com.example.domain.cards.CardCreationOptions.normalizeDigits(value).filter { it.isDigit() }.take(5)
                             newUseSsl = sslForTypedPort(newPort, newUseSsl)
                         },
@@ -2022,7 +2031,7 @@ fun LoginScreen(
                     )
                     OutlinedTextField(
                         value = newUser,
-                        onValueChange = { newUser = it },
+                        onValueChange = { newUser = it; overwriteConfirmed = false },
                         label = { Text("اسم المستخدم") }
                     )
                     SecretTextField(value = newPass, onValueChange = { newPass = it }, label = "كلمة المرور", modifier = Modifier.fillMaxWidth())
@@ -2053,6 +2062,18 @@ fun LoginScreen(
                             fontSize = 12.sp
                         )
                     }
+                    matchingSaved?.let { existing ->
+                        Text(
+                            "يوجد راوتر محفوظ بنفس العنوان والمنفذ والمستخدم (${existing.name.ifBlank { existing.host }})؛ الحفظ سيحدّثه لا يضيف نسخة. " +
+                                when {
+                                    !newRememberPassword -> "وإطفاء «حفظ كلمة المرور» سيمسح كلمة المرور المحفوظة."
+                                    newPass.isBlank() -> "وحقل كلمة المرور فارغ، فستبقى كلمة المرور المحفوظة كما هي."
+                                    else -> "وستُستبدل كلمة المرور المحفوظة بالمكتوبة."
+                                },
+                            color = netCraftColors().warning,
+                            fontSize = 12.sp
+                        )
+                    }
                     addRouterError?.let { error ->
                         Text(error, color = netCraftColors().error, fontSize = 12.sp)
                     }
@@ -2066,15 +2087,21 @@ fun LoginScreen(
                             addRouterError = "أدخل عنوان الراوتر واسم المستخدم ومنفذاً صحيحاً (1-65535) قبل الحفظ"
                             return@Button
                         }
+                        if (matchingSaved != null && !overwriteConfirmed) {
+                            overwriteConfirmed = true
+                            addRouterError = "هذا تحديث لراوتر محفوظ موجود؛ راجع التنبيه أعلاه ثم اضغط «حفظ الراوتر» مرة أخرى للتأكيد"
+                            return@Button
+                        }
                         viewModel.saveRouterConnection(
                             RouterConnection(
                                 name = newName.ifBlank { "راوتر $newHost" },
                                 host = newHost.trim(),
                                 port = p,
                                 username = newUser.trim(),
-                                password = if (newRememberPassword) newPass else "",
+                                password = newPass,
                                 useSsl = newUseSsl
-                            )
+                            ),
+                            rememberPassword = newRememberPassword
                         )
                         showAddRouterDialog = false
                     },
