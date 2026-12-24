@@ -251,18 +251,18 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             OutlinedTextField(
                                 value = rateLimit, onValueChange = { rateLimit = it }, singleLine = true,
-                                label = { Text("السرعة رفع/تنزيل", fontFamily = CairoFontFamily) },
+                                label = { Text("السرعة رفع/تنزيل (فارغ = بلا حد)", fontFamily = CairoFontFamily) },
                                 modifier = Modifier.weight(1f), enabled = !busy
                             )
                             OutlinedTextField(
                                 value = validityDays, onValueChange = { validityDays = it.filter(Char::isDigit) },
-                                singleLine = true, label = { Text("الصلاحية (يوم)", fontFamily = CairoFontFamily) },
+                                singleLine = true, label = { Text("الصلاحية يوم (فارغ = بلا انتهاء)", fontFamily = CairoFontFamily) },
                                 modifier = Modifier.weight(1f), enabled = !busy,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                             )
                             OutlinedTextField(
                                 value = totalMb, onValueChange = { totalMb = it.filter(Char::isDigit) },
-                                singleLine = true, label = { Text("الحجم MB (اختياري)", fontFamily = CairoFontFamily) },
+                                singleLine = true, label = { Text("الحجم MB (فارغ = بلا حد)", fontFamily = CairoFontFamily) },
                                 modifier = Modifier.weight(1f), enabled = !busy,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                             )

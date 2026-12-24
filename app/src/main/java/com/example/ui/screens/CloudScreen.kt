@@ -197,7 +197,13 @@ fun CloudScreen(
                                     color = Color.White.copy(alpha = 0.2f)
                                 ) {
                                     Text(
-                                        text = cloudInfo.status.ifBlank { "الحالة غير معروفة" },
+                                        text = when (cloudInfo.status.lowercase()) {
+                                            "updated" -> "محدّث"
+                                            "updating" -> "جارٍ التحديث"
+                                            "error" -> "خطأ"
+                                            "" -> "الحالة غير معروفة"
+                                            else -> cloudInfo.status
+                                        },
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,

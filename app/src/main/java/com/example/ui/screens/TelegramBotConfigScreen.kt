@@ -688,7 +688,14 @@ fun TelegramBotConfigScreen(
                             onSuccess = {
                                 isInstallingScript = false
                                 showScriptPreviewDialog = false
-                                AppFeedback.success("✅ ثُبّتت إشعارات Telegram على الراوتر وتُحقق منها بإعادة القراءة", long = true)
+                                AppFeedback.success(
+                                    if (confirmedPlan.scripts.isEmpty()) {
+                                        "أُزيلت إشعارات Telegram من الراوتر وتُحقق منها بإعادة القراءة"
+                                    } else {
+                                        "✅ ثُبّتت إشعارات Telegram على الراوتر وتُحقق منها بإعادة القراءة"
+                                    },
+                                    long = true
+                                )
                             },
                             onError = { err ->
                                 isInstallingScript = false

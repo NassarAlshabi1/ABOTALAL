@@ -202,11 +202,19 @@ fun LoginScreen(
     // ---------------------------------------------------------------- in-app L2TP client
     val l2tpPrefs = remember { context.getSharedPreferences("l2tp_prefs", Context.MODE_PRIVATE) }
     LaunchedEffect(Unit) {
+        // Secrets are remember-only (never in the saved-state bundle), so
+        // after rotation the server field survives but secrets are empty:
+        // reload them from encrypted storage instead of letting a later
+        // save overwrite them with blanks.
         if (l2tpServer.isBlank()) {
             l2tpServer = l2tpPrefs.getString("server", "").orEmpty()
             l2tpPort = l2tpPrefs.getString("port", "1701").orEmpty().ifBlank { "1701" }
             l2tpUser = l2tpPrefs.getString("user", "").orEmpty()
+        }
+        if (l2tpPsk.isBlank()) {
             l2tpPsk = CryptoManager.decrypt(l2tpPrefs.getString("psk", ""))
+        }
+        if (l2tpPassword.isBlank()) {
             l2tpPassword = CryptoManager.decrypt(l2tpPrefs.getString("password", ""))
         }
     }
@@ -1216,7 +1224,7 @@ fun LoginScreen(
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Text(text = "معرف حسابي", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(text = "هل يوجد حساب؟", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
 
                                     // اختبار الاتصال
@@ -1225,7 +1233,20 @@ fun LoginScreen(
                                             if (!ensureL2tpReady()) return@OutlinedButton
                                             val (cleanHostStr, p) = resolveTarget()
                                             if (cleanHostStr.isBlank()) {
-                                                loginErrorDialog = "أدخل عنوان الراوتر داخل النفق في قسم «بعد نجاح النفق» أولًا."
+                                                loginErrorDialog = when (connectionMode) {
+                                                    0 -> "أدخل عنوان IP للراوتر أولاً."
+                                                    1 -> "أدخل اسم MikroTik Cloud DDNS أولاً."
+                                                    3 -> "أدخل عنوان الراوتر داخل النفق في قسم «بعد نجاح النفق» أولاً."
+                                                    else -> "أدخل دومين الراوتر أولاً."
+                                                }
+                                                return@OutlinedButton
+                                            }
+                                            if (p !in 1..65535) {
+                                                loginErrorDialog = "المنفذ غير صالح؛ أدخل رقماً بين 1 و65535 (API-SSL عادة 8729)."
+                                                return@OutlinedButton
+                                            }
+                                            if (routerUser.isBlank()) {
+                                                loginErrorDialog = "أدخل اسم مستخدم RouterOS أولاً."
                                                 return@OutlinedButton
                                             }
                                             val effectiveSsl = sslForTypedPort(p.toString(), useSsl)
@@ -1260,7 +1281,20 @@ fun LoginScreen(
                                             if (!ensureL2tpReady()) return@Button
                                             val (cleanHostStr, p) = resolveTarget()
                                             if (cleanHostStr.isBlank()) {
-                                                loginErrorDialog = "أدخل عنوان الراوتر داخل النفق في قسم «بعد نجاح النفق» أولًا."
+                                                loginErrorDialog = when (connectionMode) {
+                                                    0 -> "أدخل عنوان IP للراوتر أولاً."
+                                                    1 -> "أدخل اسم MikroTik Cloud DDNS أولاً."
+                                                    3 -> "أدخل عنوان الراوتر داخل النفق في قسم «بعد نجاح النفق» أولاً."
+                                                    else -> "أدخل دومين الراوتر أولاً."
+                                                }
+                                                return@Button
+                                            }
+                                            if (p !in 1..65535) {
+                                                loginErrorDialog = "المنفذ غير صالح؛ أدخل رقماً بين 1 و65535 (API-SSL عادة 8729)."
+                                                return@Button
+                                            }
+                                            if (routerUser.isBlank()) {
+                                                loginErrorDialog = "أدخل اسم مستخدم RouterOS أولاً."
                                                 return@Button
                                             }
                                             val name = connectionDisplayName(cleanHostStr)
@@ -1655,7 +1689,7 @@ fun LoginScreen(
                                                 selectedSavedRouterId = conn.id
                                                 syncFormFromSavedRouter = true
                                                 guardedPlain(conn.useSsl) {
-                                                    viewModel.connectRouter(conn, conn.host, conn.port, rememberPassword) {
+                                                    viewModel.connectRouter(conn, conn.host, conn.port, true) {
                                                         onLoginSuccess()
                                                     }
                                                 }
@@ -1693,7 +1727,7 @@ fun LoginScreen(
                                     val saved = savedConnections.firstOrNull { it.id == selectedSavedRouterId }
                                     if (selectedTab == 1 && saved != null) {
                                         guardedPlain(saved.useSsl) {
-                                            viewModel.connectRouter(saved, saved.host, saved.port, rememberPassword) {
+                                            viewModel.connectRouter(saved, saved.host, saved.port, true) {
                                                 onLoginSuccess()
                                             }
                                         }
@@ -1701,7 +1735,20 @@ fun LoginScreen(
                                         if (!ensureL2tpReady()) return@Button
                                         val (cleanHostStr, p) = resolveTarget()
                                         if (cleanHostStr.isBlank()) {
-                                            loginErrorDialog = "أدخل عنوان الراوتر داخل النفق في قسم «بعد نجاح النفق» أولًا."
+                                            loginErrorDialog = when (connectionMode) {
+                                                    0 -> "أدخل عنوان IP للراوتر أولاً."
+                                                    1 -> "أدخل اسم MikroTik Cloud DDNS أولاً."
+                                                    3 -> "أدخل عنوان الراوتر داخل النفق في قسم «بعد نجاح النفق» أولاً."
+                                                    else -> "أدخل دومين الراوتر أولاً."
+                                                }
+                                            return@Button
+                                        }
+                                        if (p !in 1..65535) {
+                                            loginErrorDialog = "المنفذ غير صالح؛ أدخل رقماً بين 1 و65535 (API-SSL عادة 8729)."
+                                            return@Button
+                                        }
+                                        if (routerUser.isBlank()) {
+                                            loginErrorDialog = "أدخل اسم مستخدم RouterOS أولاً."
                                             return@Button
                                         }
                                         val name = connectionDisplayName(cleanHostStr)
@@ -1780,7 +1827,7 @@ fun LoginScreen(
                                 )
                                 Spacer(modifier = Modifier.width(Spacing.sm))
                                 Text(
-                                    text = "استرجاع نسخة مشفرة",
+                                    text = "استرجاع نسخة مشفرة (غير متاح في هذا الإصدار)",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
