@@ -1098,7 +1098,7 @@ fun UserManagerCardsScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("تصدير ملف إكسيل (.csv)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
+                                    text = { Text("تصدير CSV (بيانات اعتماد — نص صريح)", fontFamily = CairoFontFamily, fontSize = 12.sp) },
                                     onClick = {
                                         showExportCredentialsConfirmDialog = true
                                         overflowMenuExpanded = false

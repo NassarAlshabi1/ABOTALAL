@@ -45,7 +45,6 @@ import com.example.ui.components.RefreshableListContainer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.theme.netCraftColors
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,18 +64,14 @@ fun UserManagerProfilesDialog(
     var isImporting by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
 
-    // Pull-to-refresh + manual refresh share one path. refreshAllData() is
-    // fire-and-forget in the ViewModel, so the indicator acknowledges the
-    // request visually and settles shortly after.
+    // Pull-to-refresh + manual refresh share one path; the indicator
+    // runs until the repository actually reports back, success or
+    // failure — never on a fixed timer that can claim completion
+    // before the read finished (or hide that it failed).
     fun refreshProfiles() {
+        if (isRefreshing) return
         isRefreshing = true
-        viewModel.refreshAllData()
-    }
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing) {
-            delay(1500)
-            isRefreshing = false
-        }
+        viewModel.refreshAllData { isRefreshing = false }
     }
 
     // Pagination state

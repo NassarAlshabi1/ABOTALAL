@@ -172,7 +172,6 @@ fun UserManagerScreen(
     var showAdvancedDialog by remember { mutableStateOf(false) }
     var showMaintenanceDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
-    var showAddServiceDialog by remember { mutableStateOf(false) }
     var showDistributorsDialog by remember { mutableStateOf(false) }
 
     var showPowerDialog by remember { mutableStateOf(false) }
@@ -301,7 +300,7 @@ fun UserManagerScreen(
             ),
             UserManagerMenuItem(
                 id = 7,
-                title = "متقدم",
+                title = "إعدادات RADIUS (WinBox)",
                 icon = Icons.Filled.Tune,
                 gradientColors = listOf(Color(0xFFEBDDF4), Color(0xFFDCC2EF)),
                 iconTint = Color(0xFF9333EA)
@@ -315,7 +314,7 @@ fun UserManagerScreen(
             ),
             UserManagerMenuItem(
                 id = 9,
-                title = "النسخ الاحتياطية",
+                title = "إنشاء نسخة احتياطية",
                 icon = Icons.Filled.CloudDownload,
                 gradientColors = listOf(Color(0xFFDCEEF8), Color(0xFFBEDFF2)),
                 iconTint = Color(0xFF175C9E)
@@ -326,13 +325,6 @@ fun UserManagerScreen(
                 icon = Icons.Filled.Groups,
                 gradientColors = listOf(Color(0xFFFDE68A), Color(0xFFFCD34D)),
                 iconTint = Color(0xFFB45309)
-            ),
-            UserManagerMenuItem(
-                id = 10,
-                title = "إضافة خدمة",
-                icon = Icons.Filled.AddCircleOutline,
-                gradientColors = listOf(colors.surfaceSubtle, colors.cardBorder),
-                iconTint = colors.textSecondary
             )
         )
     }
@@ -424,7 +416,7 @@ fun UserManagerScreen(
                                 letterSpacing = 0.5.sp
                             )
 
-                            // Left Side: 4 Action Buttons: [Power ⏻, Exit ➔, Dark Mode 🌙, Language 🌐]
+                            // Left Side: 3 Action Buttons: [Power, Exit, Dark Mode]
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -486,26 +478,6 @@ fun UserManagerScreen(
                                     }
                                 }
 
-                                // 4. Language (not implemented — say so honestly)
-                                Surface(
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = colors.cardBgAlt,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .clickable {
-                                            feedbackMessage = "تغيير لغة الواجهة غير متاح في هذا الإصدار؛ الواجهة بالعربية فقط حالياً."
-                                        }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Language,
-                                            contentDescription = "اللغة",
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
                             }
                         }
                         HorizontalDivider(color = colors.cardBorder, thickness = 0.8.dp)
@@ -853,7 +825,6 @@ fun UserManagerScreen(
                                         7 -> showAdvancedDialog = true
                                         8 -> showMaintenanceDialog = true
                                         9 -> showBackupDialog = true
-                                        10 -> showAddServiceDialog = true
                                         11 -> showDistributorsDialog = true
                                     }
                                 }
@@ -1470,7 +1441,7 @@ fun UserManagerScreen(
         AlertDialog(
             onDismissRequest = { showAdvancedDialog = false },
             title = {
-                Text("إعدادات اليوزر مانجر المتقدمة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                Text("إعدادات RADIUS الداخلية (WinBox)", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1525,12 +1496,12 @@ fun UserManagerScreen(
         AlertDialog(
             onDismissRequest = { if (!isGeneratingBackup) showBackupDialog = false },
             title = {
-                Text("النسخ الاحتياطية لليوزرمانجر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                Text("إنشاء نسخة احتياطية لليوزرمانجر", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "حفظ نسخة احتياطية من كروت وباقات وقواعد بيانات اليوزر مانجر لحمايتها:",
+                        text = "حفظ نسخة احتياطية من كروت وباقات وقواعد بيانات اليوزر مانجر لحمايتها. الإنشاء من هنا فقط؛ عرض النسخ واستعادتها وحذفها من WinBox (Files) لأن التطبيق لا يدير ملفات النسخ بعد إنشائها:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
                         color = colors.textMuted
@@ -1571,47 +1542,6 @@ fun UserManagerScreen(
                     enabled = !isGeneratingBackup
                 ) {
                     Text("إغلاق", fontFamily = CairoFontFamily)
-                }
-            }
-        )
-    }
-
-    // --- 10. Dialog: إضافة خدمة — honest: no such capability exists, so
-    // never claim a service was activated.
-    if (showAddServiceDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddServiceDialog = false },
-            title = {
-                Text("إضافة خدمة", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "إضافة أو تفعيل خدمة جديدة من التطبيق غير متاح في هذا الإصدار، ولن يتم تفعيل أي شيء على الراوتر من هنا.",
-                        fontFamily = CairoFontFamily,
-                        fontSize = 13.sp
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = colors.cardBgAlt,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "لإدارة خدمات الراوتر استخدم WinBox أو WebFig: IP ← Services.",
-                            fontFamily = CairoFontFamily,
-                            color = colors.info,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showAddServiceDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySolid, contentColor = Color.White)
-                ) {
-                    Text("فهمت", fontFamily = CairoFontFamily)
                 }
             }
         )
@@ -1814,9 +1744,8 @@ fun UserManagerCard(
                     fontFamily = CairoFontFamily,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    // Pastel gradient cards keep fixed dark ink in both
-                    // themes; only the semantic-gradient item follows theme.
-                    color = if (item.id == 10) colors.textPrimary else Color(0xFF102A2E),
+                    // Pastel gradient cards keep fixed dark ink in both themes.
+                    color = Color(0xFF102A2E),
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     textAlign = TextAlign.Start,
