@@ -34,8 +34,15 @@ class CardOutboxWorker(
         val operationId = inputData.getString(KEY_OPERATION_ID)
             ?: return Result.failure()
         val dao = AppDatabase.getDatabase(applicationContext).cardOutboxDao()
-        val op = runCatching { dao.byOperationId(operationId) }.getOrNull()
-            ?: return Result.success() // already reconciled/deleted
+        val op = try {
+            dao.byOperationId(operationId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Transient DB failure is not "already reconciled": retry
+            // instead of silently dropping the wake-up.
+            return Result.retry()
+        } ?: return Result.success() // already reconciled/deleted
         when (op.state) {
             CardOutboxState.DONE.name,
             CardOutboxState.CANCELLED.name,

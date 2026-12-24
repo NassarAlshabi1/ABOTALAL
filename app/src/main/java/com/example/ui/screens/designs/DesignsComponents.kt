@@ -124,6 +124,7 @@ internal fun copyBackgroundToAppStorage(
 ): String? {
     val directory = File(context.filesDir, "card_backgrounds").apply { mkdirs() }
     val target = File(directory, "${designId}_${System.currentTimeMillis()}.img")
+    var httpConnection: HttpURLConnection? = null
     return try {
         var totalBytes = -1L
         val inputStream: InputStream? = when (source.scheme?.lowercase(Locale.ROOT)) {
@@ -132,7 +133,7 @@ internal fun copyBackgroundToAppStorage(
                 require(url.host.equals("images.unsplash.com", ignoreCase = true)) {
                     "مصدر الخلفية عن بُعد غير مسموح"
                 }
-                val connection = url.openConnection() as HttpURLConnection
+                val connection = (url.openConnection() as HttpURLConnection).also { httpConnection = it }
                 connection.connectTimeout = 10_000
                 connection.readTimeout = 15_000
                 connection.instanceFollowRedirects = true
@@ -190,6 +191,8 @@ internal fun copyBackgroundToAppStorage(
     } catch (e: Exception) {
         target.delete()
         throw e
+    } finally {
+        httpConnection?.disconnect()
     }
 }
 

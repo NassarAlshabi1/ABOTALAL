@@ -7,7 +7,10 @@ import java.io.OutputStream
 
 /** Encodes and decodes a single length-prefixed RouterOS Binary API word. */
 internal object RouterOsApiWordCodec {
-    private const val MAX_WORD_LENGTH = 16 * 1024 * 1024
+    // A single API word is a field value, never a file: 4 MiB is far
+    // above any legitimate value and bounds allocation from a hostile
+    // or corrupt peer before the bytes are read.
+    private const val MAX_WORD_LENGTH = 4 * 1024 * 1024
 
     fun writeWord(out: OutputStream, word: String) {
         val bytes = word.toByteArray(Charsets.UTF_8)

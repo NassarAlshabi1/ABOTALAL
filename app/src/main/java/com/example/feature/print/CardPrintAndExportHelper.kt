@@ -1740,11 +1740,9 @@ object CardPrintAndExportHelper {
         val decoded = try {
             val uri = reference.toUri()
             when (uri.scheme?.lowercase()) {
-                "file" -> uri.path?.let { BitmapFactory.decodeFile(it) }
-                "content" -> context.contentResolver.openInputStream(uri)?.use { input ->
-                    BitmapFactory.decodeStream(input)
-                }
-                null -> BitmapFactory.decodeFile(reference)
+                "file" -> uri.path?.let { decodeFileBounded(it) }
+                "content" -> decodeStreamBounded { context.contentResolver.openInputStream(uri) }
+                null -> decodeFileBounded(reference)
                 else -> null
             }
         } catch (_: Exception) {
@@ -1753,6 +1751,41 @@ object CardPrintAndExportHelper {
         bitmapCache[reference] = decoded
         while (bitmapCache.size > 4) bitmapCache.remove(bitmapCache.keys.first())
         return decoded
+    }
+
+
+    // Print assets never need more than ~2048px on a side; decode bounds
+    // first and sample down so a 12000x9000 photo cannot OOM the print path.
+    private fun sampleSize(width: Int, height: Int, maxDim: Int = 2048): Int {
+        var sample = 1
+        var w = width
+        var h = height
+        while (w > maxDim || h > maxDim) {
+            sample *= 2
+            w /= 2
+            h /= 2
+        }
+        return sample
+    }
+
+    private fun decodeFileBounded(path: String): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight)
+        }
+        return BitmapFactory.decodeFile(path, opts)
+    }
+
+    private fun decodeStreamBounded(open: () -> java.io.InputStream?): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight)
+        }
+        return open()?.use { BitmapFactory.decodeStream(it, null, opts) }
     }
 
     private fun loadPresetBitmap(context: Context, bgPreset: String, customBgPath: String?): Bitmap? {

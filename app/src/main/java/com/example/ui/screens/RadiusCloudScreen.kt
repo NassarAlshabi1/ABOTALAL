@@ -321,9 +321,19 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                                     val pid = planId.toLongOrNull()?.takeIf { it > 0 }
                                         ?: throw IllegalArgumentException("أنشئ باقة أولاً أو أدخل رقمها")
                                     val batch = generateRadiusCards(count, cardPrefix)
-                                    val inserted = client().createCards(requireOperatorId(), pid, batch)
-                                    generated = batch
-                                    "قُبلت $inserted كروت على الخادم، انسخها الآن فهي لا تُعرض مجدداً"
+                                    val opId = requireOperatorId()
+                                    val inserted = client().createCards(opId, pid, batch)
+                                    if (inserted >= batch.size) {
+                                        generated = batch
+                                        "قُبلت $inserted كروت على الخادم، انسخها الآن فهي لا تُعرض مجدداً"
+                                    } else {
+                                        // Partial acceptance: never present unaccepted
+                                        // cards as sellable. Verify by username.
+                                        val onServer = client().listCards(opId)
+                                            .mapTo(mutableSetOf()) { it.username }
+                                        generated = batch.filter { it.username in onServer }
+                                        "تنبيه: قُبلت $inserted من ${batch.size} فقط؛ المعروض أدناه هو المؤكد على الخادم (${generated.size})، والباقي لم يُنشأ فلا تبعه"
+                                    }
                                 }
                             },
                             enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)

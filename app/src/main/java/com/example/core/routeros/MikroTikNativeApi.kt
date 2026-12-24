@@ -67,6 +67,8 @@ class MikroTikNativeApi(
     @Volatile private var savedPassword: String = ""
 
     companion object {
+        private const val MAX_SENTENCE_CHARS = 8L * 1024 * 1024
+
         fun testSocket(host: String, port: Int, timeoutMs: Int = 5000): Pair<Boolean, String> {
             val operationId = OperationTelemetry.newOperationId()
             val startedAt = OperationTelemetry.elapsedRealtime()
@@ -740,14 +742,19 @@ class MikroTikNativeApi(
     private fun readSentence(): List<String> {
         val list = mutableListOf<String>()
         val input = inStream ?: throw EOFException("لا يوجد اتصال مفتوح بالراوتر")
+        var sentenceChars = 0L
         while (true) {
             val word = readWord(input)
                 ?: throw EOFException("انقطع الاتصال بالراوتر قبل اكتمال الرد")
             if (word.isEmpty()) {
                 break
             }
-            if (list.size >= 8192) {
-                throw java.io.IOException("جملة رد الراوتر تجاوزت حد الكلمات الآمن؛ أُغلق الاتصال")
+            // Cap enforced while streaming: 8192 words of 4 MiB each must
+            // never materialize before the reply-size check runs.
+            sentenceChars += word.length
+            if (list.size >= 8192 || sentenceChars > MAX_SENTENCE_CHARS) {
+                closeInternal()
+                throw java.io.IOException("جملة رد الراوتر تجاوزت حد الحجم الآمن؛ أُغلق الاتصال")
             }
             list.add(word)
         }

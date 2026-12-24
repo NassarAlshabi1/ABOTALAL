@@ -6649,12 +6649,17 @@ class MikroTikRepository(
         val (generation, api) = session
         val host = _currentConnection.value?.host ?: ""
         repositoryScope.launch {
+            // Only a drop AFTER the load command was sent can mean the
+            // router is rebooting into restored settings. A drop during
+            // the existence check means nothing was restored.
+            var loadSent = false
             try {
                 if (!fileName.endsWith(".backup", ignoreCase = true) || !fileName.matches(Regex("[A-Za-z0-9._ -]+"))) {
                     throw IOException("اسم ملف النسخة غير صالح")
                 }
                 val exists = api.executeStrict("/file/print").any { it["name"] == fileName }
                 if (!exists) throw IOException("الملف '$fileName' غير موجود على الراوتر")
+                loadSent = true
                 api.executeStrict("/system/backup/load", mapOf("name" to fileName))
                 insertActivityLog("استعادة نسخة احتياطية", "تم إرسال أمر استعادة النسخة الاحتياطية '$fileName' — الراوتر سيعيد تشغيل نفسه بالإعدادات المستعادة", host)
                 disconnect(generation)
@@ -6663,10 +6668,14 @@ class MikroTikRepository(
                 throw e
             } catch (e: Exception) {
                 val msg = (e.message ?: "").lowercase()
-                if (msg.contains("reset") || msg.contains("econnreset") || msg.contains("closed") || msg.contains("broken pipe")) {
-                    insertActivityLog("استعادة نسخة احتياطية", "أُرسل أمر الاستعادة وانقطع الاتصال (الراوتر يعيد التشغيل بالإعدادات المستعادة)", host)
+                if (loadSent && (msg.contains("reset") || msg.contains("econnreset") || msg.contains("closed") || msg.contains("broken pipe"))) {
+                    // Ambiguous: the command was sent but no reply came.
+                    // Never claim success; tell the user to verify first.
+                    insertActivityLog("استعادة نسخة احتياطية", "انقطع الاتصال أثناء إرسال أمر الاستعادة؛ النتيجة غير مؤكدة وتحتاج تحققاً بعد عودة الراوتر", host)
                     disconnect(generation)
-                    repositoryScope.launch(AppDispatchers.main) { onSuccess("تم إرسال أمر الاستعادة — انقطع الاتصال بالراوتر (دليل على بدء إعادة التشغيل بالإعدادات المستعادة)") }
+                    repositoryScope.launch(AppDispatchers.main) {
+                        onError("انقطع الاتصال أثناء إرسال أمر الاستعادة، فالنتيجة غير مؤكدة. انتظر عودة الراوتر وتحقّق هل طُبّقت الإعدادات المستعادة قبل أي إعادة محاولة")
+                    }
                 } else {
                     insertActivityLog("استعادة نسخة احتياطية", "فشل إرسال أمر الاستعادة: ${e.message}", host)
                     deliverIfCurrent(generation) { onError(e.message ?: "فشل استعادة النسخة الاحتياطية على الراوتر") }

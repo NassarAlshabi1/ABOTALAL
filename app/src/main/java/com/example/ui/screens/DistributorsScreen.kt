@@ -157,9 +157,20 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         }
     }
 
-    fun summaryOf(distributor: DistributorEntity) = DistributorLedger.summarize(
-        allEntries.filter { it.distributorId == distributor.id }
-    )
+    // Group once per data change instead of filtering all entries for
+    // every distributor on every recomposition (O(distributors x entries)).
+    val entriesByDistributor = remember(allEntries) {
+        allEntries.groupBy { it.distributorId }
+    }
+    val pricesByDistributor = remember(profilePrices) {
+        profilePrices.groupBy { it.distributorId }
+    }
+    val summariesByDistributor = remember(entriesByDistributor) {
+        entriesByDistributor.mapValues { (_, entries) -> DistributorLedger.summarize(entries) }
+    }
+
+    fun summaryOf(distributor: DistributorEntity) =
+        summariesByDistributor[distributor.id] ?: DistributorLedger.summarize(emptyList())
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Scaffold(containerColor = colors.screenBg) { padding ->
@@ -290,9 +301,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                             distributor.name,
                                             distributor.phone,
                                             summaryOf(distributor).owed,
-                                            allEntries.filter {
-                                                it.distributorId == distributor.id
-                                            },
+                                            entriesByDistributor[distributor.id].orEmpty(),
                                             ledgerFilter,
                                         )
                                     }
@@ -324,9 +333,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         DistributorLedger.matchesFilter(
                             distributor.name, distributor.phone,
                             summaryOf(distributor).owed,
-                            allEntries.filter {
-                                it.distributorId == distributor.id
-                            },
+                            entriesByDistributor[distributor.id].orEmpty(),
                             ledgerFilter,
                         )
                     },
@@ -336,18 +343,14 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         distributor = distributor,
                         entries = DistributorLedger.filterEntries(
                             distributor.name, distributor.phone,
-                            allEntries.filter {
-                                it.distributorId == distributor.id
-                            },
+                            entriesByDistributor[distributor.id].orEmpty(),
                             ledgerFilter,
                         ),
-                        prices = profilePrices.filter {
-                            it.distributorId == distributor.id
-                        },
+                        prices = pricesByDistributor[distributor.id].orEmpty(),
                         summary = summaryOf(distributor),
                         batchOutboxStates = batchOutboxStates,
                         reversedEntryIds = DistributorLedger.reversedEntryIds(
-                            allEntries.filter { it.distributorId == distributor.id },
+                            entriesByDistributor[distributor.id].orEmpty(),
                         ),
                         expanded = selectedId == distributor.id,
                         saving = saving,
@@ -409,9 +412,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             DistributorLedger.matchesFilter(
                                 distributor.name, distributor.phone,
                                 summaryOf(distributor).owed,
-                                allEntries.filter {
-                                    it.distributorId == distributor.id
-                                },
+                                entriesByDistributor[distributor.id].orEmpty(),
                                 ledgerFilter,
                             )
                         },
@@ -421,18 +422,14 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             distributor = distributor,
                             entries = DistributorLedger.filterEntries(
                                 distributor.name, distributor.phone,
-                                allEntries.filter {
-                                    it.distributorId == distributor.id
-                                },
+                                entriesByDistributor[distributor.id].orEmpty(),
                                 ledgerFilter,
                             ),
-                            prices = profilePrices.filter {
-                                it.distributorId == distributor.id
-                            },
+                            prices = pricesByDistributor[distributor.id].orEmpty(),
                             summary = summaryOf(distributor),
                             batchOutboxStates = batchOutboxStates,
                             reversedEntryIds = DistributorLedger.reversedEntryIds(
-                                allEntries.filter { it.distributorId == distributor.id },
+                                entriesByDistributor[distributor.id].orEmpty(),
                             ),
                             expanded = selectedId == distributor.id,
                             saving = saving,
@@ -494,9 +491,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
             distributor = distributor,
             saving = saving,
             batches = batchHistory,
-            prices = profilePrices.filter {
-                it.distributorId == distributor.id
-            },
+            prices = pricesByDistributor[distributor.id].orEmpty(),
             onDismiss = { entryFor = null },
             onConfirm = { type, amountMinor, cards, note, key,
                 batchId, profileName, mode ->

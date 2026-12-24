@@ -518,7 +518,11 @@ class ParallelVoucherEngine(
         ): List<Worker> = coroutineScope {
             (0 until count).map {
                 async(dispatcher) {
-                    val session = runCatching { sessionFactory() }.getOrElse { e ->
+                    val session = try {
+                        sessionFactory()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
                         synchronized(sessionOpenFailures) {
                             sessionOpenFailures += e.message ?: "تعذر إنشاء جلسة"
                         }
@@ -531,6 +535,10 @@ class ParallelVoucherEngine(
                         session.open()
                         activeSessions.incrementAndGet()
                         Worker(session)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        // User cancellation is not a session failure.
+                        runCatching { session.close() }
+                        throw e
                     } catch (e: Exception) {
                         synchronized(sessionOpenFailures) {
                             sessionOpenFailures += e.message ?: "فشل تسجيل دخول جلسة الإنشاء"

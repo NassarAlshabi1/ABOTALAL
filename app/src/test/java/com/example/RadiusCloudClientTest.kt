@@ -111,4 +111,22 @@ class RadiusCloudClientTest {
             RadiusCloudClient.normalizeBaseUrl("https://x.workers.dev/?a=b")
         }
     }
+
+    @Test fun `loopback lookalike hosts are rejected`() {
+        // Prefix checks would accept these and send the token in clear.
+        for (bad in listOf(
+            "http://127.0.0.1.evil.com",
+            "http://localhost.evil.com",
+            "http://127.0.0.1@evil.com",
+            "http://evil.com#@127.0.0.1",
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                RadiusCloudClient.normalizeBaseUrl(bad)
+            }
+        }
+        assertEquals(
+            "http://localhost:8787",
+            RadiusCloudClient.normalizeBaseUrl("http://localhost:8787/"),
+        )
+    }
 }

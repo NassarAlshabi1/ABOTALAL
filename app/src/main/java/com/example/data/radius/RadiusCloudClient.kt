@@ -1,10 +1,10 @@
 package com.example.data.radius
 
 import com.example.core.common.AppDispatchers
+import com.example.core.network.HttpClients
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -46,7 +46,8 @@ fun interface RadiusTransport {
 }
 
 class OkHttpRadiusTransport : RadiusTransport {
-    private val client = OkHttpClient.Builder()
+    // Shared pool/threads with AiDoctor/Telegram; only timeouts differ.
+    private val client = HttpClients.base.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
@@ -54,17 +55,19 @@ class OkHttpRadiusTransport : RadiusTransport {
 
     override fun execute(method: String, url: String, token: String, jsonBody: String?): Pair<Int, String> {
         val builder = Request.Builder().url(url)
-            .header("Authorization", "Bearer $token")
             .header("Accept", "application/json")
+        // Health probe sends no Authorization header at all.
+        if (token.isNotBlank()) builder.header("Authorization", "Bearer $token")
         if (method == "POST") {
             builder.post((jsonBody ?: "{}").toRequestBody("application/json".toMediaType()))
         }
         client.newCall(builder.build()).execute().use { response ->
-            val body = response.body?.let { rb ->
-                val bytes = rb.bytes()
-                if (bytes.size > MAX_BODY_BYTES) throw RadiusCloudException("رد الخادم كبير جداً")
-                String(bytes, Charsets.UTF_8)
-            } ?: ""
+            // Cap enforced while streaming, never after buffering whole body.
+            val body = try {
+                HttpClients.readBodyCapped(response, MAX_BODY_BYTES, "رد الخادم كبير جداً")
+            } catch (e: IllegalStateException) {
+                throw RadiusCloudException(e.message ?: "رد الخادم كبير جداً")
+            }
             return response.code to body
         }
     }
@@ -184,11 +187,20 @@ class RadiusCloudClient(
         fun normalizeBaseUrl(raw: String): String {
             val url = raw.trim().trimEnd('/')
             require(url.isNotEmpty()) { "أدخل رابط Worker" }
-            val loopback = url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost")
-            require(url.startsWith("https://") || loopback) {
+            // Parse the host properly: a prefix check would accept
+            // http://127.0.0.1.evil.com and send the token in clear.
+            val uri = try {
+                java.net.URI(url)
+            } catch (e: Exception) {
+                throw IllegalArgumentException("رابط Worker غير صالح")
+            }
+            val host = uri.host?.lowercase()
+            require(!host.isNullOrBlank() && uri.userInfo == null) { "رابط Worker غير صالح" }
+            val loopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
+            require(uri.scheme == "https" || (uri.scheme == "http" && loopback)) {
                 "الرابط يجب أن يبدأ بـ https:// حتى لا يُرسل التوكن مكشوفاً"
             }
-            require(!url.contains('?') && !url.contains('#')) { "رابط Worker غير صالح" }
+            require(uri.query == null && uri.fragment == null) { "رابط Worker غير صالح" }
             return url
         }
 
