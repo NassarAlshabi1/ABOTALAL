@@ -1610,12 +1610,14 @@ fun LoginScreen(
                                                 )
                                             }
                                         }
-                                        // Green dot
+                                        // Neutral marker only: the app has not
+                                        // probed this router, so a green
+                                        // "online" dot would be invented.
                                         Box(
                                             modifier = Modifier
                                                 .size(10.dp)
                                                 .clip(CircleShape)
-                                                .background(Brand.success)
+                                                .background(netCraftColors().textMuted)
                                         )
                                     }
 

@@ -1256,7 +1256,8 @@ class MikroTikRepository(
                             txByte = tx,
                             rxSpeedKbps = rs,
                             txSpeedKbps = ts,
-                            running = it["running"] == "true"
+                            running = it["running"] == "true",
+                            disabled = it["disabled"] == "true"
                         )
                     }
                 }
@@ -1819,7 +1820,7 @@ class MikroTikRepository(
                                 )
                                 val interfaces = confirmedOperationsRows(
                                     api, "/interface/print",
-                                    ".proplist=.id,name,type,rx-byte,tx-byte,running",
+                                    ".proplist=.id,name,type,rx-byte,tx-byte,running,disabled",
                                 ).map {
                                     val rx = it["rx-byte"]?.toLongOrNull() ?: 0L
                                     val tx = it["tx-byte"]?.toLongOrNull() ?: 0L
@@ -1830,6 +1831,7 @@ class MikroTikRepository(
                                         rxByte = rx, txByte = tx,
                                         rxSpeedKbps = rxSpeed, txSpeedKbps = txSpeed,
                                         running = it["running"] == "true",
+                                        disabled = it["disabled"] == "true",
                                     )
                                 }
                                 requireCurrent(generation)
@@ -2309,7 +2311,8 @@ class MikroTikRepository(
                                 txByte = tx,
                                 rxSpeedKbps = rs,
                                 txSpeedKbps = ts,
-                                running = it["running"] == "true"
+                                running = it["running"] == "true",
+                                disabled = it["disabled"] == "true"
                             )
                         }
                     }
@@ -2604,7 +2607,8 @@ class MikroTikRepository(
                             txByte = tx,
                             rxSpeedKbps = rxSpd,
                             txSpeedKbps = txSpd,
-                            running = it["running"] == "true"
+                            running = it["running"] == "true",
+                            disabled = it["disabled"] == "true"
                         )
                     }
                 }

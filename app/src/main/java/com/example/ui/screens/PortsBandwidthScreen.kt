@@ -149,7 +149,7 @@ fun PortsBandwidthScreen(
                                         color = Color.White
                                     )
                                     Text(
-                                        text = "مراقبة مباشرة للحركة والبيانات والتحكم بكل منفذ",
+                                        text = "حركة وبيانات المنافذ من آخر مزامنة، مع تشغيل/تعطيل بتأكيد",
                                         maxLines = 1,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
@@ -174,7 +174,7 @@ fun PortsBandwidthScreen(
                                             .background(Brand.success, CircleShape)
                                     )
                                     Text(
-                                        text = "مباشر 3s",
+                                        text = "من آخر قراءة",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFFFEF08A)
@@ -226,7 +226,7 @@ fun PortsBandwidthScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "إجمالي حركة مرور الشبكة اللحظية",
+                                        text = "مجموع حركة المنافذ الفعلية (ether/wlan)",
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
@@ -265,7 +265,7 @@ fun PortsBandwidthScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "سرعة التنزيل (Rx)",
+                                                    text = "مجموع الاستقبال Rx على المنافذ",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
                                                     color = netCraftColors().onInfoContainer
@@ -305,7 +305,7 @@ fun PortsBandwidthScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "سرعة الرفع (Tx)",
+                                                    text = "مجموع الإرسال Tx على المنافذ",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
                                                     color = Color(0xFF7E22CE)
@@ -364,6 +364,22 @@ fun PortsBandwidthScreen(
                                 )
                             }
                             }
+                        }
+                    }
+
+                    if (filteredList.isEmpty()) {
+                        item {
+                            Text(
+                                text = if (interfaces.isEmpty()) {
+                                    "لا بيانات منافذ بعد — تأكد من الاتصال بالراوتر ثم اسحب للتحديث."
+                                } else {
+                                    "لا منافذ مطابقة للبحث أو التصفية الحالية."
+                                },
+                                fontFamily = CairoFontFamily,
+                                fontSize = 13.sp,
+                                color = netCraftColors().textMuted,
+                                modifier = Modifier.padding(vertical = Spacing.lg),
+                            )
                         }
                     }
 
@@ -683,16 +699,16 @@ private fun PortCard(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (iface.running) Brand.error else Brand.success
+                        contentColor = if (!iface.disabled) Brand.error else Brand.success
                     )
                 ) {
                     Icon(
-                        imageVector = if (iface.running) Icons.Filled.PowerSettingsNew else Icons.Filled.PlayArrow,
+                        imageVector = if (!iface.disabled) Icons.Filled.PowerSettingsNew else Icons.Filled.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(Spacing.xs))
-                    Text(if (iface.running) "تعطيل المنفذ" else "تشغيل المنفذ", fontFamily = CairoFontFamily, fontSize = 11.sp)
+                    Text(if (!iface.disabled) "تعطيل المنفذ" else "تشغيل المنفذ", fontFamily = CairoFontFamily, fontSize = 11.sp)
                 }
 
                 OutlinedButton(
