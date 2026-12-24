@@ -172,6 +172,7 @@ fun LoginScreen(
     // In L2TP mode the user is usually scrolled far below it, so a failed login
     // looked like "nothing happened". Surface the same message in a dialog.
     var loginErrorDialog by remember { mutableStateOf<String?>(null) }
+    var pendingClearPin by remember { mutableStateOf<Pair<String, Int>?>(null) }
     LaunchedEffect(connectionError) {
         if (!connectionError.isNullOrBlank()) loginErrorDialog = connectionError
     }
@@ -1450,19 +1451,26 @@ fun LoginScreen(
                                             )
                                         }
 
-                                        if (useSsl) {
+                                        // Shown even with SSL off: a pin saved
+                                        // earlier must stay clearable, and
+                                        // clearing is confirmed because the
+                                        // next SSL connect becomes first-use
+                                        // trust again.
+                                        run {
                                             TextButton(
                                                 onClick = {
                                                     val (sslHost, sslPort) = resolveTarget()
                                                     if (sslHost.isBlank()) {
                                                         loginErrorDialog = "أدخل عنوان الراوتر أولًا ثم امسح شهادة SSL."
                                                     } else {
-                                                        RouterOsTls.clearPin(context, sslHost, sslPort)
-                                                        testResultDialog = Pair(
-                                                            true,
-                                                            "تم مسح شهادة SSL المحفوظة لـ $sslHost:$sslPort. " +
-                                                                "سيُحفظ استلام الشهادة من جديد عند الاتصال التالي."
-                                                        )
+                                                        // Pins are keyed by the SSL
+                                                        // port actually connected to:
+                                                        // with SSL off the field shows
+                                                        // 8728, whose pin does not
+                                                        // exist; target 8729 instead
+                                                        // of reporting a false clear.
+                                                        val pinPort = if (!useSsl && sslPort == 8728) 8729 else sslPort
+                                                        pendingClearPin = sslHost to pinPort
                                                     }
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
@@ -1920,6 +1928,41 @@ fun LoginScreen(
     }
 
     // Dialog 2: نتيجة اختبار الاتصال
+    pendingClearPin?.let { (sslHost, sslPort) ->
+        AlertDialog(
+            onDismissRequest = { pendingClearPin = null },
+            title = { Text("مسح شهادة SSL المحفوظة؟", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "ستُمسح بصمة شهادة $sslHost:$sslPort التي أكّدتها سابقاً. " +
+                        "عند الاتصال التالي عبر SSL ستظهر مطالبة الثقة الأولى من جديد، " +
+                        "ويجب مقارنة البصمة الجديدة مع الراوتر نفسه قبل قبولها. " +
+                        "امسحها فقط إذا جدّدت شهادة الراوتر أو أعدت ضبطه."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        RouterOsTls.clearPin(context, sslHost, sslPort)
+                        pendingClearPin = null
+                        testResultDialog = Pair(
+                            true,
+                            "تم مسح شهادة SSL المحفوظة لـ $sslHost:$sslPort. " +
+                                "سيُطلب تأكيد الشهادة من جديد عند الاتصال التالي عبر SSL."
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = netCraftColors().errorSolid,
+                        contentColor = Color.White
+                    )
+                ) { Text("نعم، امسح الشهادة") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingClearPin = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
     testResultDialog?.let { result ->
         AlertDialog(
             onDismissRequest = { testResultDialog = null },
