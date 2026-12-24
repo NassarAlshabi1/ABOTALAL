@@ -300,15 +300,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         // off-screen. Every text here ellipsizes inside a
                         // weighted slot instead of overlapping its neighbour.
                         Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .shadow(elevation = 8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.background
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .background(MaterialTheme.colorScheme.background)
                                     .statusBarsPadding()
                                     .padding(horizontal = Spacing.md, vertical = Spacing.sm),
                                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -326,13 +324,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                             Icon(
                                                 imageVector = Icons.Filled.Star,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(15.dp)
                                             )
                                             Text(
                                                 text = "NetCraft",
                                                 fontFamily = CairoFontFamily,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                color = MaterialTheme.colorScheme.primary,
                                                 fontSize = 17.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 maxLines = 1,
@@ -342,7 +340,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                         Text(
                                             text = "إدارة وطباعة الكروت",
                                             fontFamily = CairoFontFamily,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -421,7 +419,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     Text(
                                         text = conn?.username?.takeIf { it.isNotBlank() } ?: "المدير",
                                         fontFamily = CairoFontFamily,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -431,7 +429,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     Text(
                                         text = conn?.host?.takeIf { it.isNotBlank() } ?: "-",
                                         fontFamily = CairoFontFamily,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -448,18 +446,21 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                         // each). The previous intrinsic-width row overflowed
                         // a ~360dp phone: the last item (السحابة) was squeezed
                         // to a sliver and its label wrapped letter by letter.
+                        // Floating pill bar: inset from the screen edges with
+                        // a full radius, above the system navigation area.
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(elevation = 10.dp, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
-                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                                .navigationBarsPadding()
+                                .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                                .shadow(elevation = 10.dp, shape = RoundedCornerShape(28.dp)),
+                            shape = RoundedCornerShape(28.dp),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .navigationBarsPadding()
                                     .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -831,7 +832,7 @@ private fun HeaderAction(
 ) {
     Surface(
         shape = RoundedCornerShape(Radii.sm),
-        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
+        color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(Radii.sm))
@@ -840,7 +841,7 @@ private fun HeaderAction(
         Box(contentAlignment = Alignment.Center) {
             if (showSpinner) {
                 CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(18.dp)
                 )
@@ -848,7 +849,7 @@ private fun HeaderAction(
                 Icon(
                     imageVector = icon,
                     contentDescription = description,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(18.dp)
                 )
             }

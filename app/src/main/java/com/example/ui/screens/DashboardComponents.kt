@@ -228,40 +228,37 @@ fun ServiceCard(
     onClick: () -> Unit
 ) {
     val colors = netCraftColors()
-    val titleColor = contentColor
-
+    // Arrangement: calm card surface, tinted rounded-square icon chip
+    // (backgroundColor is the chip tint, contentColor its icon ink),
+    // title in primary text — same structure in light and dark.
     Surface(
         modifier = modifier
-            .heightIn(min = 78.dp)
-            .shadow(elevation = if (hasBorder) 1.dp else 2.dp, shape = RoundedCornerShape(Radii.md))
-            .clip(RoundedCornerShape(Radii.md))
+            .heightIn(min = 92.dp)
+            .shadow(elevation = if (hasBorder) 1.dp else 2.dp, shape = RoundedCornerShape(Radii.lg))
+            .clip(RoundedCornerShape(Radii.lg))
             .clickable { onClick() },
-        shape = RoundedCornerShape(Radii.md),
-        color = backgroundColor,
-        border = if (hasBorder || colors.cardBorderStroke != null) {
-            BorderStroke(1.dp, colors.cardBorder)
-        } else {
-            null
-        }
+        shape = RoundedCornerShape(Radii.lg),
+        color = colors.cardBg,
+        border = BorderStroke(1.dp, colors.cardBorder)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(Spacing.sm),
+                .padding(Spacing.md),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                shape = CircleShape,
-                color = contentColor.copy(alpha = colors.iconChipAlpha),
-                modifier = Modifier.size(32.dp)
+                shape = RoundedCornerShape(Radii.md),
+                color = backgroundColor,
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null, // decorative; title Text below is read once
                         tint = contentColor,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -273,9 +270,9 @@ fun ServiceCard(
                 fontFamily = CairoFontFamily,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = titleColor,
+                color = colors.textPrimary,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -292,7 +289,6 @@ fun WideServiceCard(
     onClick: () -> Unit
 ) {
     val colors = netCraftColors()
-    val titleColor = contentColor
 
     Surface(
         modifier = modifier
@@ -301,7 +297,7 @@ fun WideServiceCard(
             .clip(RoundedCornerShape(Radii.lg))
             .clickable { onClick() },
         shape = RoundedCornerShape(Radii.lg),
-        color = backgroundColor,
+        color = colors.cardBg,
         border = BorderStroke(1.dp, colors.cardBorder)
     ) {
         Row(
@@ -312,9 +308,9 @@ fun WideServiceCard(
             horizontalArrangement = Arrangement.Center
         ) {
             Surface(
-                shape = CircleShape,
-                color = contentColor.copy(alpha = colors.iconChipAlpha),
-                modifier = Modifier.size(36.dp)
+                shape = RoundedCornerShape(Radii.md),
+                color = backgroundColor,
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -333,7 +329,7 @@ fun WideServiceCard(
                 fontFamily = CairoFontFamily,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = titleColor,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

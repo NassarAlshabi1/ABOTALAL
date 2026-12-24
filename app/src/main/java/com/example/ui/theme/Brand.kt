@@ -6,8 +6,10 @@ import androidx.compose.ui.graphics.Color
  * ABOTALAL / NetCraft brand palette — single source of truth for app chrome.
  *
  * Identity (2026 refresh): a deep petrol-teal primary with a clear blue
- * accent on a pale teal-neutral ground in light mode, and the same hues
- * lifted for legibility on deep teal-navy surfaces in dark mode. The
+ * accent on a pale teal-neutral ground in light mode; dark mode is a
+ * deep navy ground with sky-blue primary and teal accent, tinted icon
+ * chips on navy cards and a floating pill navigation bar — the general
+ * arrangement of modern Arabic router tools, with our own values. The
  * values are our own; only the general wallet/router-dashboard spirit —
  * a strong coloured header over calm cards — is shared with similar
  * router tools. Every text/background pair used for body text
@@ -41,15 +43,15 @@ object BrandPalette {
     const val TextMuted: Long = 0xFF486468
 
     // Neutrals (dark)
-    const val BackgroundDark: Long = 0xFF07181D
-    const val SurfaceDark: Long = 0xFF0E242B
-    const val SurfaceDarkAlt: Long = 0xFF17333B
-    const val BorderDark: Long = 0xFF2A4A52
-    const val TextPrimaryDark: Long = 0xFFF4FAFA
-    const val TextSecondaryDark: Long = 0xFFC7DADB
-    const val TextMutedDark: Long = 0xFF9FB8BB
-    const val PrimaryDarkTheme: Long = 0xFF5EEAD4
-    const val AccentDarkTheme: Long = 0xFF7DD3FC
+    const val BackgroundDark: Long = 0xFF08131F
+    const val SurfaceDark: Long = 0xFF0F1E2E
+    const val SurfaceDarkAlt: Long = 0xFF16293C
+    const val BorderDark: Long = 0xFF243A4F
+    const val TextPrimaryDark: Long = 0xFFF2F7FB
+    const val TextSecondaryDark: Long = 0xFFC3D2DE
+    const val TextMutedDark: Long = 0xFF9DB2C3
+    const val PrimaryDarkTheme: Long = 0xFF38BDF8
+    const val AccentDarkTheme: Long = 0xFF2DD4BF
 
     // Status (light-theme values pass AA on white and on Background)
     const val Success: Long = 0xFF137547
@@ -72,20 +74,20 @@ object BrandPalette {
     const val InfoDark: Long = 0xFF7DD3FC
 
     // Status containers (dark theme): deep tint surface, light on-color.
-    const val PrimaryContainerDark: Long = 0xFF0B3F45
-    const val OnPrimaryContainerDark: Long = 0xFF99F6E4
-    const val AccentContainerDark: Long = 0xFF123E66
+    const val PrimaryContainerDark: Long = 0xFF12324A
+    const val OnPrimaryContainerDark: Long = 0xFF7DD3FC
+    const val AccentContainerDark: Long = 0xFF0C2E3A
     // Header gradient stops (white text sits on every stop; AA-locked).
     const val HeaderGradientStart: Long = 0xFF073F4A
     const val HeaderGradientMid: Long = 0xFF0B5F66
     const val HeaderGradientEnd: Long = 0xFF175C9E
-    const val HeaderGradientDarkStart: Long = 0xFF042F36
-    const val HeaderGradientDarkMid: Long = 0xFF073F4A
-    const val HeaderGradientDarkEnd: Long = 0xFF0B4F6C
+    const val HeaderGradientDarkStart: Long = 0xFF0A2438
+    const val HeaderGradientDarkMid: Long = 0xFF0B3B4F
+    const val HeaderGradientDarkEnd: Long = 0xFF0E5A6D
     const val OnPrimary: Long = 0xFFFFFFFF
     const val Outline: Long = 0xFF6E8B8E
-    const val OutlineDark: Long = 0xFF7FA3A8
-    const val OnAccentContainerDark: Long = 0xFFBAE6FD
+    const val OutlineDark: Long = 0xFF7E97A8
+    const val OnAccentContainerDark: Long = 0xFF5EEAD4
     const val SuccessContainerDark: Long = 0xFF0B3D28
     const val OnSuccessContainerDark: Long = 0xFF86EFAC
     const val WarningContainerDark: Long = 0xFF4A2E05
