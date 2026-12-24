@@ -3,6 +3,8 @@ package com.example
 import com.example.core.routeros.RouterOsSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,5 +50,34 @@ class RouterOsSupportTest {
         assertEquals(true, RouterOsSupport.isExactTarget("6.49.21 (stable)"))
         assertEquals(false, RouterOsSupport.isExactTarget("6.49.210"))
         assertEquals(false, RouterOsSupport.isExactTarget("6.49.2"))
+    }
+
+    @Test
+    fun `security warning below the 6_49_24 floor names current and floor`() {
+        for (version in listOf("6.49.23", "6.49.19 (stable)", "(stable) 6.49.10", "6.48.7", "6.43.16")) {
+            val warning = RouterOsSupport.securityWarning(version)
+            assertNotNull(version, warning)
+            assertTrue(warning!!.contains("6.49.24"))
+            assertTrue(warning.contains("لا يمنع"))
+        }
+        assertTrue(RouterOsSupport.securityWarning("6.49.19 (stable)")!!.contains("6.49.19"))
+    }
+
+    @Test
+    fun `no security warning at or above the floor`() {
+        assertNull(RouterOsSupport.securityWarning("6.49.24"))
+        assertNull(RouterOsSupport.securityWarning("6.49.24 (stable)"))
+        assertNull(RouterOsSupport.securityWarning("6.49.25"))
+        assertNull(RouterOsSupport.securityWarning("6.50.1"))
+    }
+
+    @Test
+    fun `no security warning when unreadable or outside v6`() {
+        assertNull(RouterOsSupport.securityWarning(""))
+        assertNull(RouterOsSupport.securityWarning("unknown"))
+        assertNull(RouterOsSupport.securityWarning("6.49"))
+        assertNull(RouterOsSupport.securityWarning("6"))
+        assertNull(RouterOsSupport.securityWarning("7.14.3"))
+        assertNull(RouterOsSupport.securityWarning("5.26"))
     }
 }

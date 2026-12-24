@@ -78,6 +78,8 @@ fun DashboardScreen(
     val distributors by viewModel.distributors.collectAsStateWithLifecycle()
     val operationsSyncState by viewModel.operationsSyncState.collectAsStateWithLifecycle()
     val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
+    val routerVersionSecurityWarning by viewModel.routerVersionSecurityWarning
+        .collectAsStateWithLifecycle()
     val interfaces by viewModel.interfaces.collectAsStateWithLifecycle()
     val neighbors by viewModel.neighbors.collectAsStateWithLifecycle()
     val neighborsUpdatedAt by viewModel.neighborsUpdatedAtEpochMs
@@ -215,6 +217,42 @@ fun DashboardScreen(
         contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // تنبيه إصدار RouterOS الأمني: يظهر فقط عند اتصال قائم بإصدار v6
+        // دون الحد، من الإصدار المقروء عند تسجيل الدخول — بلا استطلاع
+        // إضافي، وغير حاجب لاستخدام التطبيق.
+        routerVersionSecurityWarning?.let { warning ->
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(Radii.md),
+                    color = appColors.warningContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        appColors.onWarningContainer.copy(alpha = 0.35f),
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(Spacing.md),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        Icon(
+                            Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = appColors.onWarningContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = warning,
+                            fontFamily = CairoFontFamily,
+                            fontSize = 13.sp,
+                            color = appColors.onWarningContainer,
+                        )
+                    }
+                }
+            }
+        }
+
         // 1. بطاقة المحفظة والراوتر: هوية الراوتر وحالته ومالياته
         // الحقيقية من اللقطة وكبسولات حالته، في سطح واحد متدرج من الثيم.
         // الغائب يبقى «غير متاح»؛ لا قيمة مخترعة ولا قراءة إضافية.

@@ -116,6 +116,13 @@ class MikroTikRepository(
     private val _currentConnection = MutableStateFlow<RouterConnection?>(null)
     val currentConnection: StateFlow<RouterConnection?> = _currentConnection.asStateFlow()
 
+    // Advisory security notice for a v6 release below the security floor,
+    // derived once from the version already read during login — no polling
+    // and no extra request on the weak router. Null when not applicable.
+    private val _routerVersionSecurityWarning = MutableStateFlow<String?>(null)
+    val routerVersionSecurityWarning: StateFlow<String?> =
+        _routerVersionSecurityWarning.asStateFlow()
+
     private val _routerStats = MutableStateFlow<RouterStats?>(null)
     val routerStats: StateFlow<RouterStats?> = _routerStats.asStateFlow()
 
@@ -849,6 +856,8 @@ class MikroTikRepository(
                 nativeApi = created
                 if (pendingApi === created) pendingApi = null
                 routerVersion = detectedVersion
+                _routerVersionSecurityWarning.value =
+                    RouterOsSupport.securityWarning(detectedVersion)
                 rosMajor = RouterOsSupport.parseVersion(detectedVersion)?.first ?: 0
                 _currentConnection.value = native
                 _isConnected.value = true
@@ -2407,6 +2416,7 @@ class MikroTikRepository(
         cachedCustomer = null
         rosMajor = 0
         routerVersion = ""
+        _routerVersionSecurityWarning.value = null
         _isConnected.value = false
         lastIfaceCounters.clear()
         _currentConnection.value = null
@@ -2456,6 +2466,7 @@ class MikroTikRepository(
         pendingApi = null
         _isConnected.value = false
         _currentConnection.value = null
+        _routerVersionSecurityWarning.value = null
         repositoryScope.cancel()
         // Close on a daemon thread: close() may wait on the socket lock held
         // by a blocking command, and onCleared() runs on the main thread.

@@ -613,6 +613,7 @@ class MikroTikViewModel(
 
     // UI exposed states from repository
     val isConnected = repository.isConnected
+    val routerVersionSecurityWarning = repository.routerVersionSecurityWarning
     val currentConnection = repository.currentConnection
     val routerStats = repository.routerStats
     val hotspotUsers = repository.hotspotUsers
