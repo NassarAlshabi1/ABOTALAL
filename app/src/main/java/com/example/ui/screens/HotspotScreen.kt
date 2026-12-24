@@ -47,6 +47,7 @@ import com.example.data.model.HotspotUser
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.components.AppFeedback
 import com.example.ui.theme.CairoFontFamily
+import com.example.domain.cards.BatchCredentialChange
 import com.example.domain.cards.HotspotProfilePolicy
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.theme.Brand
@@ -1012,6 +1013,19 @@ fun AddUserDialog(
     var comment by remember { mutableStateOf("") }
 
     var expandedDropdown by remember { mutableStateOf(false) }
+    var weakAcknowledged by remember { mutableStateOf(false) }
+    // Same 40-bit policy as batch creation: empty, equal to the
+    // username, or a guessable literal needs explicit acknowledgement,
+    // never silent creation. Editing either field resets it.
+    val weakWarning = when {
+        password.isEmpty() ->
+            "كلمة المرور فارغة: أي شخص يعرف اسم المستخدم يستطيع الدخول به."
+        password == name.trim() ->
+            "كلمة المرور مطابقة لاسم المستخدم؛ من يعرف الاسم يعرف كلمة المرور."
+        BatchCredentialChange.assessFixedPassword(password).weak ->
+            "كلمة مرور ضعيفة سهلة التخمين (أقل من 40 بت قوة تقديرية)."
+        else -> null
+    }
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -1023,7 +1037,7 @@ fun AddUserDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it; weakAcknowledged = false },
                     label = { Text("اسم المستخدم / اسم الكارت (مطلوب)") },
                     isError = name.isEmpty(),
                     supportingText = if (name.isEmpty()) ({ Text("اسم المستخدم مطلوب") }) else null,
@@ -1034,7 +1048,7 @@ fun AddUserDialog(
 
                 OutlinedTextField(
                     value = password,
-                    onValueChange = { password = it },
+                    onValueChange = { password = it; weakAcknowledged = false },
                     label = { Text("كلمة المرور (اختياري)") },
                     singleLine = true,
                     // Masked by default like every other password field.
@@ -1051,6 +1065,18 @@ fun AddUserDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (weakWarning != null && name.isNotBlank()) {
+                    Text(
+                        weakWarning + if (weakAcknowledged) {
+                            " اضغط «إنشاء رغم ضعف كلمة المرور» للتأكيد."
+                        } else {
+                            ""
+                        },
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
 
                 // Profile Selector Dropdown
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -1099,10 +1125,26 @@ fun AddUserDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (name.isNotBlank() && selectedProfile.isNotBlank() && !isSubmitting) onConfirm(name.trim(), password, selectedProfile, limitUptime.trim(), comment.trim()) },
+                onClick = {
+                    if (name.isNotBlank() && selectedProfile.isNotBlank() && !isSubmitting) {
+                        if (weakWarning != null && !weakAcknowledged) {
+                            weakAcknowledged = true
+                        } else {
+                            onConfirm(name.trim(), password, selectedProfile, limitUptime.trim(), comment.trim())
+                        }
+                    }
+                },
                 enabled = name.isNotBlank() && selectedProfile.isNotBlank() && profiles.any { it.name == selectedProfile } && !isSubmitting
             ) {
-                Text(if (isSubmitting) "جارٍ الإضافة..." else "إضافة وحفظ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        isSubmitting -> "جارٍ الإضافة..."
+                        weakWarning != null && weakAcknowledged -> "إنشاء رغم ضعف كلمة المرور"
+                        weakWarning != null -> "إضافة وحفظ (كلمة مرور ضعيفة)"
+                        else -> "إضافة وحفظ"
+                    },
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {

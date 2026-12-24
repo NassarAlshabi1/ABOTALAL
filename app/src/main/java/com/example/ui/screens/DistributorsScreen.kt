@@ -49,6 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.DistributorEntity
 import com.example.data.local.DistributorKind
+import com.example.core.common.AppDispatchers
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.data.local.DistributorProfilePriceEntity
 import com.example.data.local.GeneratedBatchEntity
 import com.example.feature.print.SpreadsheetExport
@@ -126,43 +130,70 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     val kindDistributors = distributors.filter { it.kind == kindTab }
     val kindArchived = archived.filter { it.kind == kindTab }
 
+    val exportScope = rememberCoroutineScope()
+    var exporting by remember { mutableStateOf(false) }
     fun exportStatement(
         targets: List<DistributorEntity>,
         entries: List<LedgerEntryEntity>,
         fileLabel: String,
     ) {
-        try {
-            val rows = DistributorLedger.exportRows(targets, entries) { ms ->
-                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(ms))
+        if (exporting) return
+        if (entries.isEmpty()) {
+            // A header-only XLSX looks like a real empty statement.
+            AppFeedback.error("لا قيود للتصدير في هذا النطاق؛ لم يُنشأ ملف", long = true)
+            return
+        }
+        exporting = true
+        exportScope.launch {
+            try {
+                // Rows + zip + write off the main thread; write to a
+                // unique temp name and only then clear older exports,
+                // so a failure keeps the previous file instead of
+                // deleting it first and leaving a partial.
+                val file = withContext(AppDispatchers.io) {
+                    val rows = DistributorLedger.exportRows(targets, entries) { ms ->
+                        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(ms))
+                    }
+                    val dir = File(context.cacheDir, "distributor-exports")
+                    dir.mkdirs()
+                    val base = SpreadsheetExport.sanitizeFileNamePart(fileLabel, "ledger")
+                    val temp = File(dir, "$base-${System.currentTimeMillis()}.tmp.xlsx")
+                    try {
+                        FileOutputStream(temp).use { out ->
+                            out.write(SpreadsheetExport.xlsx(rows, "دفتر الموزعين"))
+                        }
+                    } catch (e: Exception) {
+                        temp.delete()
+                        throw e
+                    }
+                    val target = File(dir, "$base.xlsx")
+                    // Plaintext money exports must not accumulate.
+                    dir.listFiles()?.forEach { if (it != temp) it.delete() }
+                    if (!temp.renameTo(target)) {
+                        temp.copyTo(target, overwrite = true)
+                        temp.delete()
+                    }
+                    target
+                }
+                val uri = FileProvider.getUriForFile(
+                    context, "${context.packageName}.fileprovider", file,
+                )
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = SpreadsheetExport.XLSX_MIME_TYPE
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(
+                    Intent.createChooser(intent, "مشاركة كشف دفتر الموزعين")
+                )
+            } catch (e: Exception) {
+                AppFeedback.error(
+                    "تعذر تصدير الكشف: ${e.message ?: "خطأ غير معروف"}",
+                    long = true,
+                )
+            } finally {
+                exporting = false
             }
-            val dir = File(context.cacheDir, "distributor-exports")
-            dir.mkdirs()
-            // Plaintext money exports must not accumulate in cache.
-            dir.listFiles()?.forEach { it.delete() }
-            val file = File(
-                dir,
-                SpreadsheetExport.sanitizeFileNamePart(fileLabel, "ledger") +
-                    ".xlsx",
-            )
-            FileOutputStream(file).use { out ->
-                out.write(SpreadsheetExport.xlsx(rows, "دفتر الموزعين"))
-            }
-            val uri = FileProvider.getUriForFile(
-                context, "${context.packageName}.fileprovider", file,
-            )
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = SpreadsheetExport.XLSX_MIME_TYPE
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(
-                Intent.createChooser(intent, "مشاركة كشف دفتر الموزعين")
-            )
-        } catch (e: Exception) {
-            AppFeedback.error(
-                "تعذر تصدير الكشف: ${e.message ?: "خطأ غير معروف"}",
-                long = true,
-            )
         }
     }
 
@@ -317,6 +348,10 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             )
                         }
                         OutlinedButton(
+                            enabled = !exporting &&
+                                (kindDistributors + kindArchived).any {
+                                    entriesByDistributor[it.id].orEmpty().isNotEmpty()
+                                },
                             onClick = {
                                 val visible = (kindDistributors + kindArchived)
                                     .filter { distributor ->
@@ -603,12 +638,15 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    exportStatement(
-                        listOf(distributor), entries,
-                        "statement-${distributor.name}",
-                    )
-                }) { Text("تصدير Excel") }
+                Button(
+                    enabled = !exporting && entries.isNotEmpty(),
+                    onClick = {
+                        exportStatement(
+                            listOf(distributor), entries,
+                            "statement-${distributor.name}",
+                        )
+                    },
+                ) { Text(if (exporting) "جارٍ التصدير…" else "تصدير Excel") }
             },
             dismissButton = {
                 TextButton(onClick = { statementFor = null }) {
@@ -1212,6 +1250,18 @@ private fun AddLedgerEntryDialog(
                                                 .formatMinor(total)
                                         }
                                     },
+                                )
+                            }
+                            if (batches.size > 30) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "تُعرض أحدث 30 دفعة من ${batches.size}؛ " +
+                                                "الأقدم لا تُربط من هنا — أدخل العدد والمبلغ يدوياً"
+                                        )
+                                    },
+                                    onClick = { batchMenuExpanded = false },
+                                    enabled = false,
                                 )
                             }
                         }
