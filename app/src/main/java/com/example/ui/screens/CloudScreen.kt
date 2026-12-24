@@ -43,6 +43,7 @@ import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.components.RefreshableListContainer
 import com.example.ui.components.SecretTextField
 import com.example.ui.theme.Brand
+import com.example.ui.theme.netCraftColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,7 +178,7 @@ fun CloudScreen(
                                         modifier = Modifier
                                             .size(10.dp)
                                             .clip(CircleShape)
-                                            .background(if (cloudInfo.ddnsEnabled) Color(0xFF22C55E) else Brand.error)
+                                            .background(if (cloudInfo.ddnsEnabled) Color(0xFF22C55E) else netCraftColors().error)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
@@ -315,7 +316,7 @@ fun CloudScreen(
                                 text = cloudInfo.publicAddress.ifEmpty { "---" },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Brand.primary
+                                color = netCraftColors().primary
                             )
                         }
                     }
@@ -338,7 +339,7 @@ fun CloudScreen(
                                 text = if (cloudInfo.updateTime) "مفعلة تلقائياً ✅" else "معطلة ❌",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (cloudInfo.updateTime) Brand.success else Brand.error,
+                                color = if (cloudInfo.updateTime) netCraftColors().success else netCraftColors().error,
                                 fontFamily = CairoFontFamily
                             )
                         }
@@ -499,7 +500,7 @@ fun CloudScreen(
                                 Icon(
                                     imageVector = Icons.Filled.CloudUpload,
                                     contentDescription = "رفع نسخة سحابية",
-                                    tint = Brand.primary
+                                    tint = netCraftColors().primary
                                 )
                             }
                         }
@@ -701,7 +702,7 @@ fun CloudScreen(
                                 "لدى RouterOS v6 خانة سحابية واحدة، وسيتم استبدال النسخة الحالية نهائياً بالنسخة الجديدة ولا يمكن التراجع.",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Brand.warning
+                            color = netCraftColors().warning
                         )
                     }
 
@@ -723,7 +724,7 @@ fun CloudScreen(
                         text = backupPolicy.PASSWORD_WARNING,
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Brand.warning
+                        color = netCraftColors().warning
                     )
                     backupInputError?.let { error ->
                         if (backupName.isNotBlank() || backupPassword.isNotEmpty() || backupPasswordConfirm.isNotEmpty()) {
@@ -839,9 +840,9 @@ fun CloudBackupItem(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = when (backup.encrypted) {
-                        true -> Brand.success
-                        false -> Brand.error
-                        null -> Brand.warning
+                        true -> netCraftColors().success
+                        false -> netCraftColors().error
+                        null -> netCraftColors().warning
                     },
                     fontFamily = CairoFontFamily
                 )

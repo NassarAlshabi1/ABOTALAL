@@ -51,7 +51,7 @@ fun AppExitConfirmationDialog(
                 .wrapContentHeight()
                 .shadow(elevation = 20.dp, shape = RoundedCornerShape(Radii.xl)),
             shape = RoundedCornerShape(Radii.xl),
-            color = Color.White
+            color = netCraftColors().cardBg
         ) {
             Column(
                 modifier = Modifier
@@ -94,14 +94,14 @@ fun AppExitConfirmationDialog(
                             .offset(x = (-2).dp, y = (-2).dp)
                             .size(20.dp)
                             .clip(CircleShape)
-                            .background(Brand.warningContainer)
+                            .background(netCraftColors().warningContainer)
                             .border(1.5.dp, Color.White, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.WarningAmber,
                             contentDescription = null,
-                            tint = Brand.warning,
+                            tint = netCraftColors().onWarningContainer,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -115,7 +115,7 @@ fun AppExitConfirmationDialog(
                     fontFamily = CairoFontFamily,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Brand.textPrimary
+                    color = netCraftColors().textPrimary
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -125,7 +125,7 @@ fun AppExitConfirmationDialog(
                     text = ".سيتم إغلاق التطبيق بعد إنهاء الجلسة الحالية",
                     fontFamily = CairoFontFamily,
                     fontSize = 13.sp,
-                    color = Brand.textMuted,
+                    color = netCraftColors().textMuted,
                     textAlign = TextAlign.Center
                 )
 
@@ -134,7 +134,7 @@ fun AppExitConfirmationDialog(
                 // Box 1: Alert / Question Box
                 Surface(
                     shape = RoundedCornerShape(Radii.md),
-                    color = Color(0xFFF0F9FF),
+                    color = netCraftColors().infoContainer,
                     border = androidx.compose.foundation.BorderStroke(1.dp, netCraftColors().onPrimaryContainer),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -148,7 +148,7 @@ fun AppExitConfirmationDialog(
                         Icon(
                             imageVector = Icons.Outlined.WarningAmber,
                             contentDescription = null,
-                            tint = Brand.accent,
+                            tint = netCraftColors().onInfoContainer,
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
@@ -156,7 +156,7 @@ fun AppExitConfirmationDialog(
                             fontFamily = CairoFontFamily,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Brand.info
+                            color = netCraftColors().onInfoContainer
                         )
                     }
                 }
@@ -166,8 +166,8 @@ fun AppExitConfirmationDialog(
                 // Box 2: Info Guidance Box
                 Surface(
                     shape = RoundedCornerShape(Radii.md),
-                    color = Brand.surfaceSubtle,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Brand.border),
+                    color = netCraftColors().surfaceMuted,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, netCraftColors().cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -180,14 +180,14 @@ fun AppExitConfirmationDialog(
                         Icon(
                             imageVector = Icons.Outlined.Info,
                             contentDescription = null,
-                            tint = Brand.textMuted,
+                            tint = netCraftColors().textMuted,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = ".تأكد من اكتمال عملك الحالي قبل إغلاق التطبيق",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Brand.textSecondary
+                            color = netCraftColors().textSecondary
                         )
                     }
                 }
@@ -210,7 +210,7 @@ fun AppExitConfirmationDialog(
                             fontFamily = CairoFontFamily,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Brand.primary
+                            color = netCraftColors().primary
                         )
                     }
 

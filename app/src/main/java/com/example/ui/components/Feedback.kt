@@ -139,11 +139,11 @@ private fun FeedbackType.icon(): ImageVector = when (this) {
     FeedbackType.INFO -> Icons.Filled.Info
 }
 
-private fun FeedbackType.color(): Color = when (this) {
-    FeedbackType.SUCCESS -> Brand.success
-    FeedbackType.ERROR -> Brand.error
-    FeedbackType.WARNING -> Brand.warning
-    FeedbackType.INFO -> Brand.accent
+private fun FeedbackType.color(colors: com.example.ui.theme.NetCraftColors): Color = when (this) {
+    FeedbackType.SUCCESS -> colors.success
+    FeedbackType.ERROR -> colors.error
+    FeedbackType.WARNING -> colors.warning
+    FeedbackType.INFO -> colors.info
 }
 
 @Composable
@@ -161,7 +161,7 @@ private fun FeedbackSnackbar(data: SnackbarData) {
         Icon(
             imageVector = type.icon(),
             contentDescription = null,
-            tint = type.color(),
+            tint = type.color(colors),
             modifier = Modifier.padding(end = Spacing.xs),
         )
         Text(text = text, color = colors.textPrimary)

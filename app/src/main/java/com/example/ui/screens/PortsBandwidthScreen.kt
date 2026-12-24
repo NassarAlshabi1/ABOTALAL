@@ -224,14 +224,14 @@ fun PortsBandwidthScreen(
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = Brand.primary
+                                        color = netCraftColors().primary
                                     )
                                     Text(
                                         text = "المنافذ: $activeCount / ${interfaces.size} نشطة",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Brand.success
+                                        color = netCraftColors().success
                                     )
                                 }
 
@@ -244,7 +244,7 @@ fun PortsBandwidthScreen(
                                     // Total Download Box
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Brand.infoContainer,
+                                        color = netCraftColors().infoContainer,
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(modifier = Modifier.padding(Spacing.md)) {
@@ -255,14 +255,14 @@ fun PortsBandwidthScreen(
                                                 Icon(
                                                     Icons.AutoMirrored.Filled.TrendingDown,
                                                     contentDescription = null,
-                                                    tint = Brand.accent,
+                                                    tint = netCraftColors().onInfoContainer,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
                                                     text = "سرعة التنزيل (Rx)",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
-                                                    color = Brand.info
+                                                    color = netCraftColors().onInfoContainer
                                                 )
                                             }
                                             Text(
@@ -270,13 +270,13 @@ fun PortsBandwidthScreen(
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 18.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Brand.info
+                                                color = netCraftColors().onInfoContainer
                                             )
                                             Text(
                                                 text = "الحجم: ${formatBytes(totalRxBytes)}",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = Brand.accent
+                                                color = netCraftColors().onInfoContainer
                                             )
                                         }
                                     }
@@ -650,14 +650,14 @@ private fun PortCard(
                     text = "إجمالي البيانات المستهلكة:",
                     fontFamily = CairoFontFamily,
                     fontSize = 11.sp,
-                    color = Color.DarkGray
+                    color = netCraftColors().textMuted
                 )
                 Text(
                     text = formatBytes(totalPortBytes),
                     fontFamily = CairoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    color = Brand.primary
+                    color = netCraftColors().primary
                 )
             }
 

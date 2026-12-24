@@ -237,11 +237,11 @@ fun OperationsCenterScreen(
                                 StatusChip(
                                     text = if (connection == null) "غير متصل" else "متصل",
                                     containerColor = if (connection == null) {
-                                        Brand.errorContainer
-                                    } else Brand.successContainer,
+                                        netCraftColors().errorContainer
+                                    } else netCraftColors().successContainer,
                                     contentColor = if (connection == null) {
-                                        Brand.onErrorContainer
-                                    } else Brand.onSuccessContainer,
+                                        netCraftColors().onErrorContainer
+                                    } else netCraftColors().onSuccessContainer,
                                 )
                             },
                         )
@@ -333,7 +333,7 @@ fun OperationsCenterScreen(
                             LinearProgressIndicator(
                                 progress = { syncState.progress },
                                 modifier = Modifier.fillMaxWidth(),
-                                color = Brand.primary,
+                                color = netCraftColors().primary,
                             )
                             Text(
                                 syncState.currentSection?.let { "جارٍ قراءة ${it.labelAr}…" }
@@ -576,14 +576,14 @@ fun OperationsCenterScreen(
                         StatusChip(
                             text = record.displayState.labelAr,
                             containerColor = when (record.displayState) {
-                                OperationDisplayState.DONE -> Brand.successContainer
-                                OperationDisplayState.FAILED -> Brand.errorContainer
-                                else -> Brand.warningContainer
+                                OperationDisplayState.DONE -> netCraftColors().successContainer
+                                OperationDisplayState.FAILED -> netCraftColors().errorContainer
+                                else -> netCraftColors().warningContainer
                             },
                             contentColor = when (record.displayState) {
-                                OperationDisplayState.DONE -> Brand.onSuccessContainer
-                                OperationDisplayState.FAILED -> Brand.onErrorContainer
-                                else -> Brand.onWarningContainer
+                                OperationDisplayState.DONE -> netCraftColors().onSuccessContainer
+                                OperationDisplayState.FAILED -> netCraftColors().onErrorContainer
+                                else -> netCraftColors().onWarningContainer
                             },
                         )
                     }
@@ -613,14 +613,14 @@ fun OperationsCenterScreen(
                                     StatusChip(
                                         text = it.health.level.labelAr,
                                         containerColor = when (it.health.level) {
-                                            HealthLevel.GOOD -> Brand.successContainer
-                                            HealthLevel.CRITICAL -> Brand.errorContainer
-                                            else -> Brand.warningContainer
+                                            HealthLevel.GOOD -> netCraftColors().successContainer
+                                            HealthLevel.CRITICAL -> netCraftColors().errorContainer
+                                            else -> netCraftColors().warningContainer
                                         },
                                         contentColor = when (it.health.level) {
-                                            HealthLevel.GOOD -> Brand.onSuccessContainer
-                                            HealthLevel.CRITICAL -> Brand.onErrorContainer
-                                            else -> Brand.onWarningContainer
+                                            HealthLevel.GOOD -> netCraftColors().onSuccessContainer
+                                            HealthLevel.CRITICAL -> netCraftColors().onErrorContainer
+                                            else -> netCraftColors().onWarningContainer
                                         },
                                     )
                                 }
@@ -855,7 +855,7 @@ fun OperationsCenterScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
-                        Icon(Icons.Filled.Backup, contentDescription = null, tint = Brand.primary)
+                        Icon(Icons.Filled.Backup, contentDescription = null, tint = netCraftColors().primary)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 backup.name,
@@ -933,7 +933,7 @@ fun OperationsCenterScreen(
                         LinearProgressIndicator(
                             progress = { syncState.progress },
                             modifier = Modifier.fillMaxWidth(),
-                            color = Brand.primary,
+                            color = netCraftColors().primary,
                         )
                     }
                     Text(
@@ -1090,7 +1090,7 @@ fun OperationsCenterScreen(
         AlertDialog(
             onDismissRequest = { if (!cancelBusy) showQueueDialog = false },
             icon = {
-                Icon(Icons.Filled.History, contentDescription = null, tint = Brand.primary)
+                Icon(Icons.Filled.History, contentDescription = null, tint = netCraftColors().primary)
             },
             title = {
                 Text(
@@ -1147,13 +1147,13 @@ fun OperationsCenterScreen(
                                             text = record.displayState.labelAr,
                                             containerColor = when (record.displayState) {
                                                 OperationDisplayState.FAILED ->
-                                                    Brand.errorContainer
-                                                else -> Brand.warningContainer
+                                                    netCraftColors().errorContainer
+                                                else -> netCraftColors().warningContainer
                                             },
                                             contentColor = when (record.displayState) {
                                                 OperationDisplayState.FAILED ->
-                                                    Brand.onErrorContainer
-                                                else -> Brand.onWarningContainer
+                                                    netCraftColors().onErrorContainer
+                                                else -> netCraftColors().onWarningContainer
                                             },
                                         )
                                     }
@@ -1239,7 +1239,7 @@ fun OperationsCenterScreen(
         AlertDialog(
             onDismissRequest = { if (!cancelBusy) cancelTarget = null },
             icon = {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = Brand.warning)
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = netCraftColors().warning)
             },
             title = {
                 Text(
@@ -1302,7 +1302,7 @@ fun OperationsCenterScreen(
         AlertDialog(
             onDismissRequest = { if (maintenanceBusy == null) pendingAction = null },
             icon = {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = Brand.warning)
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = netCraftColors().warning)
             },
             title = {
                 Text(action.titleAr, fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
@@ -1522,12 +1522,12 @@ private fun SyncStatusBanner(
 ) {
     val colors = netCraftColors()
     val (container, content) = when (banner.level) {
-        SyncBannerLevel.OK -> Brand.successContainer to Brand.onSuccessContainer
+        SyncBannerLevel.OK -> netCraftColors().successContainer to netCraftColors().onSuccessContainer
         SyncBannerLevel.ERROR, SyncBannerLevel.OFFLINE ->
-            Brand.errorContainer to Brand.onErrorContainer
-        SyncBannerLevel.WARNING -> Brand.warningContainer to Brand.onWarningContainer
+            netCraftColors().errorContainer to netCraftColors().onErrorContainer
+        SyncBannerLevel.WARNING -> netCraftColors().warningContainer to netCraftColors().onWarningContainer
         SyncBannerLevel.RUNNING, SyncBannerLevel.IDLE ->
-            Brand.infoContainer to Brand.onInfoContainer
+            netCraftColors().infoContainer to netCraftColors().onInfoContainer
     }
     Row(
         modifier = Modifier
@@ -1580,31 +1580,31 @@ private fun SyncStatusBanner(
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 StatusChip(
                     text = "محلي ${overview.localEntries}",
-                    containerColor = Brand.infoContainer,
-                    contentColor = Brand.onInfoContainer,
+                    containerColor = netCraftColors().infoContainer,
+                    contentColor = netCraftColors().onInfoContainer,
                 )
                 StatusChip(
                     text = "معلق ${overview.pending}",
-                    containerColor = Brand.warningContainer,
-                    contentColor = Brand.onWarningContainer,
+                    containerColor = netCraftColors().warningContainer,
+                    contentColor = netCraftColors().onWarningContainer,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 StatusChip(
                     text = "فاشل ${overview.failed}",
-                    containerColor = Brand.errorContainer,
-                    contentColor = Brand.onErrorContainer,
+                    containerColor = netCraftColors().errorContainer,
+                    contentColor = netCraftColors().onErrorContainer,
                 )
                 StatusChip(
                     text = "منجز ${overview.done}",
-                    containerColor = Brand.successContainer,
-                    contentColor = Brand.onSuccessContainer,
+                    containerColor = netCraftColors().successContainer,
+                    contentColor = netCraftColors().onSuccessContainer,
                 )
                 if (overview.cancelled > 0) {
                     StatusChip(
                         text = "ملغى ${overview.cancelled}",
-                        containerColor = Brand.infoContainer,
-                        contentColor = Brand.onInfoContainer,
+                        containerColor = netCraftColors().infoContainer,
+                        contentColor = netCraftColors().onInfoContainer,
                     )
                 }
             }

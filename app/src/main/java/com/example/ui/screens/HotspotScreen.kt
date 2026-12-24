@@ -204,7 +204,7 @@ fun HotspotScreen(
                         onClick = { showAddUserDialog = true },
                         icon = { Icon(Icons.Filled.Add, "إضافة حساب") },
                         text = { Text("إضافة مستخدم هوتسبوت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
-                        containerColor = MaterialTheme.colorScheme.primary,
+                        containerColor = netCraftColors().primarySolid,
                         contentColor = Color.White,
                         modifier = Modifier.padding(bottom = Spacing.lg)
                     )
@@ -213,7 +213,7 @@ fun HotspotScreen(
                         onClick = { showAddProfileDialog = true },
                         icon = { Icon(Icons.Filled.Category, "إضافة بروفايل") },
                         text = { Text("إضافة بروفايل سرعة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
-                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        containerColor = netCraftColors().successSolid,
                         contentColor = Color.White,
                         modifier = Modifier.padding(bottom = Spacing.lg)
                     )
@@ -630,7 +630,7 @@ fun ActiveConnectionsTab(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Icon(Icons.Filled.SignalWifiOff, null, tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f), modifier = Modifier.size(60.dp))
-                    Text("لا يوجد مستخدمون متصلون بالشبكة حالياً", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f), fontSize = 16.sp)
+                    Text("لا يوجد مستخدمون متصلون بالشبكة حالياً", color = netCraftColors().textMuted, fontSize = 16.sp)
                 }
             }
         } else {
@@ -686,11 +686,11 @@ fun ActiveUserItemCard(
                 // IP & MAC
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column {
-                        Text("عنوان IP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        Text("عنوان IP", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text(active.address, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     }
                     Column {
-                        Text("عنوان MAC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        Text("عنوان MAC", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text(active.macAddress, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -700,16 +700,16 @@ fun ActiveUserItemCard(
                 // Stats: Uptime, RX, TX
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column {
-                        Text("زمن الاتصال", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        Text("زمن الاتصال", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text(active.uptime, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                     Column {
-                        Text("مجموع التنزيل", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        Text("مجموع التنزيل", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text("$downloadedMb MB", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
                     }
                     Column {
-                        Text("مجموع الرفع", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-                        Text("$uploadedMb MB", style = MaterialTheme.typography.bodyMedium, color = Brand.warning)
+                        Text("مجموع الرفع", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
+                        Text("$uploadedMb MB", style = MaterialTheme.typography.bodyMedium, color = netCraftColors().warning)
                     }
                 }
             }
@@ -763,7 +763,7 @@ fun HotspotUsersTab(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Icon(Icons.Filled.PeopleOutline, null, tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f), modifier = Modifier.size(60.dp))
-                    Text("لا توجد حسابات مطابقة للبحث", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f), fontSize = 16.sp)
+                    Text("لا توجد حسابات مطابقة للبحث", color = netCraftColors().textMuted, fontSize = 16.sp)
                 }
             }
         } else {
@@ -808,7 +808,7 @@ fun HotspotUserItemCard(
                         modifier = Modifier
                             .size(8.dp)
                             .background(
-                                color = if (user.disabled) Color.Gray else MaterialTheme.colorScheme.primary,
+                                color = if (user.disabled) netCraftColors().textMuted else MaterialTheme.colorScheme.primary,
                                 shape = CircleShape
                             )
                     )
@@ -816,7 +816,7 @@ fun HotspotUserItemCard(
                         text = user.name,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (user.disabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface
+                        color = if (user.disabled) netCraftColors().textMuted else MaterialTheme.colorScheme.onSurface
                     )
                     // If comment is set, show tag
                     if (user.comment.isNotBlank()) {
@@ -836,19 +836,19 @@ fun HotspotUserItemCard(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column {
-                        Text("الباقة / البروفايل", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        Text("الباقة / البروفايل", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text(user.profile, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
                     Column {
-                        Text("الحد الأقصى للإنترنت", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        Text("الحد الأقصى للإنترنت", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text(user.limitUptime ?: "unlimited", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     Column {
-                        Text("حالة الكارت", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        Text("حالة الكارت", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                         Text(
                             text = if (user.disabled) "معطل" else "مفعل ومتاح",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (user.disabled) Color.Red else Brand.success,
+                            color = if (user.disabled) netCraftColors().error else netCraftColors().success,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -957,11 +957,11 @@ fun HotspotProfilesTab(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("أجهزة متزامنة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                Text("أجهزة متزامنة", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                                 Text("${profile.sharedUsers} عميل", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("توقيت الخروج", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                Text("توقيت الخروج", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
                                 Text(profile.keepaliveTimeout, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
                             }
                         }

@@ -117,7 +117,7 @@ fun UserManagerProfilesDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .shadow(elevation = 2.dp),
-                        color = Color.White
+                        color = netCraftColors().cardBg
                     ) {
                         Row(
                             modifier = Modifier
@@ -196,7 +196,7 @@ fun UserManagerProfilesDialog(
                                 // Button 1: استيراد باقات اليوزر مانجر (Dark Teal)
                                 Surface(
                                     shape = RoundedCornerShape(Radii.sm),
-                                    color = colors.primary,
+                                    color = colors.primarySolid,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
@@ -242,7 +242,7 @@ fun UserManagerProfilesDialog(
                                 // Button 2: تحديث (Ocean Blue)
                                 Surface(
                                     shape = RoundedCornerShape(Radii.sm),
-                                    color = colors.accent,
+                                    color = colors.accentSolid,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
@@ -278,7 +278,7 @@ fun UserManagerProfilesDialog(
                                 // Button 3: + إضافة باقة (Emerald Green)
                                 Surface(
                                     shape = RoundedCornerShape(Radii.sm),
-                                    color = colors.success,
+                                    color = colors.successSolid,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
@@ -316,7 +316,7 @@ fun UserManagerProfilesDialog(
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(Radii.md),
-                                    color = Color.White,
+                                    color = netCraftColors().cardBg,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 20.dp)
@@ -383,7 +383,7 @@ fun UserManagerProfilesDialog(
                                         // Previous Page Button
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = if (currentPage > 1) Color.White else colors.surfaceSubtle,
+                                            color = if (currentPage > 1) netCraftColors().cardBg else colors.surfaceSubtle,
                                             border = BorderStroke(1.dp, colors.borderStrong),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
@@ -421,7 +421,7 @@ fun UserManagerProfilesDialog(
                                                 val isSelected = pageNum == currentPage
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
-                                                    color = if (isSelected) colors.primary else Color.White,
+                                                    color = if (isSelected) colors.primarySolid else netCraftColors().cardBg,
                                                     border = BorderStroke(
                                                         1.dp,
                                                         if (isSelected) colors.primary else colors.borderStrong
@@ -447,7 +447,7 @@ fun UserManagerProfilesDialog(
                                         // Next Page Button
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = if (currentPage < totalPages) Color.White else colors.surfaceSubtle,
+                                            color = if (currentPage < totalPages) netCraftColors().cardBg else colors.surfaceSubtle,
                                             border = BorderStroke(1.dp, colors.borderStrong),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
@@ -616,7 +616,7 @@ fun ProfileDetailCard(
     val colors = netCraftColors()
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
+        color = netCraftColors().cardBg,
         border = BorderStroke(1.dp, colors.cardBorder),
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()

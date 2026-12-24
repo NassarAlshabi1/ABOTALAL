@@ -419,7 +419,7 @@ fun LogScreen(
                             text = if (routerLogs != null) "${filteredRouterLogs.size} سجل من الراوتر" else "سجلات الراوتر (/log)",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                            color = netCraftColors().textMuted
                         )
                         TextButton(
                             onClick = { loadRouterLogs() },
@@ -429,14 +429,14 @@ fun LogScreen(
                                 Icons.Filled.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
-                                tint = if (routerLogsLoading) Color.Gray else Brand.primary
+                                tint = if (routerLogsLoading) netCraftColors().textMuted else netCraftColors().primary
                             )
                             Spacer(modifier = Modifier.width(Spacing.xs))
                             Text(
                                 if (routerLogsLoading) "جاري التحميل..." else "تحديث",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
-                                color = if (routerLogsLoading) Color.Gray else Brand.primary
+                                color = if (routerLogsLoading) netCraftColors().textMuted else netCraftColors().primary
                             )
                         }
                     }
@@ -477,7 +477,7 @@ fun LogScreen(
                                         routerLogsError ?: "",
                                         fontFamily = CairoFontFamily,
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                        color = netCraftColors().textMuted,
                                         textAlign = TextAlign.Center
                                     )
                                 }
@@ -526,7 +526,7 @@ fun LogScreen(
                             Text(
                                 text = "لا توجد عمليات تطابق البحث الخاص بك",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                                color = netCraftColors().textMuted,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -780,7 +780,7 @@ fun RouterLogItemCard(entry: RouterLogEntry) {
                     Text(
                         text = entry.time,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        color = netCraftColors().textMuted
                     )
                 }
                 Spacer(modifier = Modifier.height(Spacing.xs))
@@ -839,7 +839,7 @@ fun LogItemCard(log: ActivityLog) {
                     Text(
                         text = dateTimeStr,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        color = netCraftColors().textMuted
                     )
                 }
                 Spacer(modifier = Modifier.height(Spacing.xs))

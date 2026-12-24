@@ -36,6 +36,10 @@ data class NetCraftColors(
     val primary: Color,
     val primarySolid: Color,
     val accent: Color,
+    // Solid fills that carry white text in BOTH themes (the foreground
+    // accent/success lighten in dark mode and would fail under white).
+    val accentSolid: Color,
+    val successSolid: Color,
     val warningSolid: Color,
     val errorSolid: Color,
     val surfaceMuted: Color,
@@ -92,6 +96,8 @@ val LightNetCraftColors = NetCraftColors(
     primary = Brand.primary,
     primarySolid = Brand.primary,
     accent = Brand.accent,
+    accentSolid = Brand.accent,
+    successSolid = Brand.success,
     warningSolid = Brand.warning,
     errorSolid = Brand.error,
     surfaceMuted = Brand.surfaceMuted,
@@ -140,6 +146,8 @@ val DarkNetCraftColors = NetCraftColors(
     primary = Color(BrandPalette.PrimaryDarkTheme),
     primarySolid = Brand.primary,
     accent = Color(BrandPalette.AccentDarkTheme),
+    accentSolid = Brand.accent,
+    successSolid = Brand.success,
     warningSolid = Brand.warning,
     errorSolid = Brand.error,
     surfaceMuted = Color(BrandPalette.SurfaceDarkAlt),

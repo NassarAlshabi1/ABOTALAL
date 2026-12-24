@@ -1356,7 +1356,7 @@ fun UserManagerBatchFullDialog(
                 Box(modifier = Modifier.weight(1f)) {
                     Surface(
                         shape = RoundedCornerShape(Radii.sm),
-                        color = Color.White,
+                        color = netCraftColors().cardBg,
                         border = BorderStroke(1.dp, colors.borderStrong),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1421,7 +1421,7 @@ fun UserManagerBatchFullDialog(
                 if (onAdd != null) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color.White,
+                        color = netCraftColors().cardBg,
                         border = BorderStroke(1.dp, colors.primary),
                         modifier = Modifier
                             .size(48.dp)
@@ -1598,7 +1598,7 @@ fun UserManagerBatchFullDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .shadow(4.dp),
-                            color = Color.White
+                            color = colors.cardBg
                         ) {
                             Column(
                                 modifier = Modifier
@@ -2050,7 +2050,7 @@ fun UserManagerBatchFullDialog(
                                             Box(modifier = Modifier.weight(1f)) {
                                                 Surface(
                                                     shape = RoundedCornerShape(Radii.sm),
-                                                    color = Color.White,
+                                                    color = netCraftColors().cardBg,
                                                     border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -2121,7 +2121,7 @@ fun UserManagerBatchFullDialog(
                                             // Add New Profile '+' Button
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
-                                                color = Color.White,
+                                                color = netCraftColors().cardBg,
                                                 border = BorderStroke(1.dp, colors.primary),
                                                 modifier = Modifier
                                                     .size(48.dp)
@@ -2235,7 +2235,7 @@ fun UserManagerBatchFullDialog(
                                             Box(modifier = Modifier.weight(1f)) {
                                                 Surface(
                                                     shape = RoundedCornerShape(Radii.sm),
-                                                    color = Color.White,
+                                                    color = netCraftColors().cardBg,
                                                     border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -2285,7 +2285,7 @@ fun UserManagerBatchFullDialog(
                                             // Add New POS '+' Button
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
-                                                color = Color.White,
+                                                color = netCraftColors().cardBg,
                                                 border = BorderStroke(1.dp, colors.primary),
                                                 modifier = Modifier
                                                     .size(48.dp)
@@ -2379,7 +2379,7 @@ fun UserManagerBatchFullDialog(
                                             Box(modifier = Modifier.weight(1f)) {
                                                 Surface(
                                                     shape = RoundedCornerShape(Radii.sm),
-                                                    color = Color.White,
+                                                    color = netCraftColors().cardBg,
                                                     border = BorderStroke(1.dp, colors.borderStrong),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -2592,7 +2592,7 @@ fun UserManagerBatchFullDialog(
                                                 Box(modifier = Modifier.fillMaxWidth()) {
                                                     Surface(
                                                         shape = RoundedCornerShape(Radii.sm),
-                                                        color = Color.White,
+                                                        color = netCraftColors().cardBg,
                                                         border = BorderStroke(1.dp, colors.borderStrong),
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -3224,7 +3224,7 @@ fun UserManagerBatchFullDialog(
                                         // Table Header (Matching Screenshot: الحالة | الباقة | التاريخ | العدد | الدفعة)
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = colors.primary,
+                                            color = colors.primarySolid,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Row(

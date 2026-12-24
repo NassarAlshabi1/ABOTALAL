@@ -136,7 +136,7 @@ fun CardDetailsDialog(
         Dialog(onDismissRequest = onDismiss) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
+                color = netCraftColors().cardBg,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -458,7 +458,7 @@ fun RenewCardDialog(
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
+                color = netCraftColors().cardBg,
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .padding(vertical = 20.dp)
@@ -545,7 +545,7 @@ fun RenewCardDialog(
                             Surface(
                                 shape = RoundedCornerShape(Radii.sm),
                                 border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.primary else colors.borderStrong),
-                                color = if (isSelected) colors.cardBgAlt else Color.White,
+                                color = if (isSelected) colors.cardBgAlt else netCraftColors().cardBg,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { selectedProfileName = profile.name }

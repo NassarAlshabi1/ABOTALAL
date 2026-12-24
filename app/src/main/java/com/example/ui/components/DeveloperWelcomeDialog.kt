@@ -88,7 +88,7 @@ fun DeveloperWelcomeDialog(
                 .wrapContentHeight()
                 .shadow(24.dp, RoundedCornerShape(26.dp)),
             shape = RoundedCornerShape(26.dp),
-            color = Color.White
+            color = netCraftColors().cardBg
         ) {
             Column(
                 modifier = Modifier
@@ -148,7 +148,7 @@ fun DeveloperWelcomeDialog(
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = netCraftColors().onPrimaryContainer,
+                            color = Color.White.copy(alpha = 0.85f),
                             textAlign = TextAlign.Center
                         )
 
@@ -181,7 +181,7 @@ fun DeveloperWelcomeDialog(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = netCraftColors().successContainer,
-                        border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                        border = BorderStroke(1.dp, netCraftColors().success),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -195,7 +195,7 @@ fun DeveloperWelcomeDialog(
                                 Icon(
                                     imageVector = Icons.Filled.Engineering,
                                     contentDescription = null,
-                                    tint = Brand.success,
+                                    tint = netCraftColors().onSuccessContainer,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Text(
@@ -203,7 +203,7 @@ fun DeveloperWelcomeDialog(
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Brand.onSuccessContainer
+                                    color = netCraftColors().onSuccessContainer
                                 )
                             }
 
@@ -212,16 +212,16 @@ fun DeveloperWelcomeDialog(
                                 fontFamily = CairoFontFamily,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Brand.textPrimary
+                                color = netCraftColors().textPrimary
                             )
 
-                            HorizontalDivider(color = Brand.successContainer, thickness = 1.dp)
+                            HorizontalDivider(color = netCraftColors().divider, thickness = 1.dp)
 
                             Text(
                                 text = "للتواصل المباشر والدعم الفني وطلب الأنظمة:",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 12.sp,
-                                color = Color(0xFF334155)
+                                color = netCraftColors().textSecondary
                             )
 
                             // Contact Row 1: 773114243
@@ -243,8 +243,8 @@ fun DeveloperWelcomeDialog(
                     // Gratitude & Dedication Card
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFEFF6FF),
-                        border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                        color = netCraftColors().infoContainer,
+                        border = BorderStroke(1.dp, netCraftColors().info),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -258,7 +258,7 @@ fun DeveloperWelcomeDialog(
                                 Icon(
                                     imageVector = Icons.Filled.VolunteerActivism,
                                     contentDescription = null,
-                                    tint = Color(0xFF2563EB),
+                                    tint = netCraftColors().onInfoContainer,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
@@ -266,7 +266,7 @@ fun DeveloperWelcomeDialog(
                                     fontFamily = CairoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1E40AF)
+                                    color = netCraftColors().onInfoContainer
                                 )
                             }
 
@@ -304,7 +304,7 @@ fun DeveloperWelcomeDialog(
                             fontFamily = CairoFontFamily,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Brand.textSecondary
+                            color = netCraftColors().textSecondary
                         )
                     }
 
@@ -356,8 +356,8 @@ private fun ContactRow(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Brand.border),
+        color = netCraftColors().cardBg,
+        border = BorderStroke(1.dp, netCraftColors().cardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -372,7 +372,7 @@ private fun ContactRow(
                 fontFamily = CairoFontFamily,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = Brand.textPrimary
+                color = netCraftColors().textPrimary
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -381,7 +381,7 @@ private fun ContactRow(
                     shape = RoundedCornerShape(8.dp),
                     color = Color(0xFF22C55E),
                     modifier = Modifier
-                        .height(32.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onCall() }
                 ) {
@@ -409,9 +409,9 @@ private fun ContactRow(
                 // WhatsApp button
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Brand.success,
+                    color = netCraftColors().success,
                     modifier = Modifier
-                        .height(32.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onWhatsApp() }
                 ) {

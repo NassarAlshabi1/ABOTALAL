@@ -369,7 +369,7 @@ fun UserManagerCardsScreen(
                 // Top App Bar
                 Surface(
                     modifier = Modifier.fillMaxWidth().shadow(2.dp),
-                    color = Color.White
+                    color = netCraftColors().cardBg
                 ) {
                     Column(
                         modifier = Modifier
@@ -399,7 +399,7 @@ fun UserManagerCardsScreen(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                             contentDescription = "الرجوع",
-                                            tint = colors.primary,
+                                            tint = colors.onPrimaryContainer,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -515,7 +515,7 @@ fun UserManagerCardsScreen(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, colors.borderStrong),
-                    color = Color.White,
+                    color = netCraftColors().cardBg,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { showScopeSheet = true }
@@ -585,7 +585,7 @@ fun UserManagerCardsScreen(
                             "الكروت المنتهية"
                         ).forEach { scopeOption ->
                             Surface(
-                                color = if (selectedScope == scopeOption) Color(0xFFE0F2F1) else Color.Transparent,
+                                color = if (selectedScope == scopeOption) colors.primaryContainer else Color.Transparent,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -608,13 +608,13 @@ fun UserManagerCardsScreen(
                                         fontFamily = CairoFontFamily,
                                         fontSize = 14.sp,
                                         fontWeight = if (selectedScope == scopeOption) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (selectedScope == scopeOption) colors.primary else netCraftColors().textPrimary
+                                        color = if (selectedScope == scopeOption) colors.onPrimaryContainer else netCraftColors().textPrimary
                                     )
                                     if (selectedScope == scopeOption) {
                                         Icon(
                                             imageVector = Icons.Filled.CheckCircle,
                                             contentDescription = null,
-                                            tint = colors.primary,
+                                            tint = colors.onPrimaryContainer,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -659,7 +659,7 @@ fun UserManagerCardsScreen(
                     // Action / Export Button on the left (Teal rounded square with down arrow)
                     Surface(
                         shape = RoundedCornerShape(Radii.sm),
-                        color = colors.primary,
+                        color = colors.primarySolid,
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(Radii.sm))
@@ -733,7 +733,7 @@ fun UserManagerCardsScreen(
                         Surface(
                             shape = RoundedCornerShape(Radii.sm),
                             border = BorderStroke(1.dp, colors.borderStrong),
-                            color = Color.White,
+                            color = netCraftColors().cardBg,
                             modifier = Modifier
                                 .height(48.dp)
                                 .clickable { searchMenuExpanded = true }
@@ -1003,7 +1003,7 @@ fun UserManagerCardsScreen(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, colors.primary),
-                            color = if (isFullView) colors.primary else Color.White,
+                            color = if (isFullView) colors.primarySolid else netCraftColors().cardBg,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1034,7 +1034,7 @@ fun UserManagerCardsScreen(
                         // Refresh circular button 🔄
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = colors.primary,
+                            color = colors.primarySolid,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1070,7 +1070,7 @@ fun UserManagerCardsScreen(
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, colors.borderStrong),
-                                color = Color.White,
+                                color = colors.cardBg,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(8.dp))
@@ -1156,7 +1156,7 @@ fun UserManagerCardsScreen(
                 Surface(
                     shape = RoundedCornerShape(Radii.sm),
                     border = BorderStroke(1.dp, colors.borderStrong),
-                    color = Color.White,
+                    color = netCraftColors().cardBg,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -1165,7 +1165,7 @@ fun UserManagerCardsScreen(
                         // Table Header matching the screenshot:
                         // [اسم المستخدم]  |  [الرقم التسلسلي]  |  [الحالة]
                         Surface(
-                            color = colors.primary, // Dark Teal matching screenshot
+                            color = colors.primarySolid, // Dark Teal matching screenshot
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -1240,7 +1240,7 @@ fun UserManagerCardsScreen(
                                     } else if (index % 2 == 1) {
                                         colors.surfaceSubtle
                                     } else {
-                                        Color.White
+                                        netCraftColors().cardBg
                                     }
 
                                     Column(
@@ -1404,7 +1404,7 @@ fun UserManagerCardsScreen(
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, colors.borderStrong),
-                                color = Color.White,
+                                color = netCraftColors().cardBg,
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -1421,7 +1421,7 @@ fun UserManagerCardsScreen(
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, colors.borderStrong),
-                                color = Color.White,
+                                color = netCraftColors().cardBg,
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Row(
@@ -1463,7 +1463,7 @@ fun UserManagerCardsScreen(
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, colors.borderStrong),
-                                color = Color.White,
+                                color = netCraftColors().cardBg,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .clickable { pageSizeMenuExpanded = true }
@@ -1528,7 +1528,7 @@ fun UserManagerCardsScreen(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, colors.borderStrong),
-                            color = if (safeCurrentPage > 1) Color.White else colors.surfaceSubtle,
+                            color = if (safeCurrentPage > 1) netCraftColors().cardBg else colors.surfaceSubtle,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1548,7 +1548,7 @@ fun UserManagerCardsScreen(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, colors.borderStrong),
-                            color = if (safeCurrentPage < totalPages) Color.White else colors.surfaceSubtle,
+                            color = if (safeCurrentPage < totalPages) netCraftColors().cardBg else colors.surfaceSubtle,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1568,7 +1568,7 @@ fun UserManagerCardsScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             border = BorderStroke(1.dp, colors.borderStrong),
-                            color = Color.White,
+                            color = netCraftColors().cardBg,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Box(
@@ -1589,7 +1589,7 @@ fun UserManagerCardsScreen(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, colors.borderStrong),
-                            color = if (safeCurrentPage > 1) Color.White else colors.surfaceSubtle,
+                            color = if (safeCurrentPage > 1) netCraftColors().cardBg else colors.surfaceSubtle,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1609,7 +1609,7 @@ fun UserManagerCardsScreen(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, colors.borderStrong),
-                            color = if (safeCurrentPage < totalPages) Color.White else colors.surfaceSubtle,
+                            color = if (safeCurrentPage < totalPages) netCraftColors().cardBg else colors.surfaceSubtle,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))

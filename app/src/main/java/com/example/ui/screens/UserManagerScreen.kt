@@ -262,7 +262,7 @@ fun UserManagerScreen(
                 title = "إضافة كروت",
                 icon = Icons.Filled.ConfirmationNumber,
                 gradientColors = listOf(Color(0xFFD6EEF8), Color(0xFFB5DEF2)),
-                iconTint = colors.accent
+                iconTint = Color(0xFF175C9E)
             ),
             UserManagerMenuItem(
                 id = 2,
@@ -276,7 +276,7 @@ fun UserManagerScreen(
                 title = "إدارة الباقات",
                 icon = Icons.AutoMirrored.Filled.Assignment,
                 gradientColors = listOf(Color(0xFFD6EFE5), Color(0xFFB6E3D1)),
-                iconTint = colors.success
+                iconTint = Color(0xFF137547)
             ),
             UserManagerMenuItem(
                 id = 4,
@@ -318,7 +318,7 @@ fun UserManagerScreen(
                 title = "النسخ الاحتياطية",
                 icon = Icons.Filled.CloudDownload,
                 gradientColors = listOf(Color(0xFFDCEEF8), Color(0xFFBEDFF2)),
-                iconTint = colors.accent
+                iconTint = Color(0xFF175C9E)
             ),
             UserManagerMenuItem(
                 id = 11,
@@ -348,7 +348,7 @@ fun UserManagerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .shadow(elevation = 2.dp),
-                    color = Color.White
+                    color = colors.cardBg
                 ) {
                     Column(
                         modifier = Modifier
@@ -1776,7 +1776,7 @@ fun UserManagerCard(
         shape = RoundedCornerShape(16.dp),
         shadowElevation = 2.dp,
         modifier = modifier
-            .height(118.dp)
+            .heightIn(min = 118.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() }
     ) {
@@ -1813,7 +1813,11 @@ fun UserManagerCard(
                     fontFamily = CairoFontFamily,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
+                    // Pastel gradient cards keep fixed dark ink in both
+                    // themes; only the semantic-gradient item follows theme.
+                    color = if (item.id == 10) colors.textPrimary else Color(0xFF102A2E),
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth()
                 )

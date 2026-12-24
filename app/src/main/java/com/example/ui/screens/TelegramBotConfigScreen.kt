@@ -594,14 +594,14 @@ fun TelegramBotConfigScreen(
                         text = "سيكتب التطبيق ما يلي على الراوتر المتصل حالياً، ثم يعيد قراءته للتحقق. لن يُكتب شيء قبل ضغطك زر التأكيد:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
-                        color = Color.DarkGray
+                        color = netCraftColors().textMuted
                     )
                     if (scriptInputError != null || plan == null) {
                         Text(
                             text = scriptInputError ?: "تعذر توليد خطة التثبيت",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Brand.error
+                            color = netCraftColors().error
                         )
                     } else {
                         plan.describe().forEach { line ->
@@ -624,7 +624,7 @@ fun TelegramBotConfigScreen(
                             }
                             Text(
                                 "المعاينة مقنّعة التوكن. تغيير مفاتيح الأحداث لاحقاً لا يسري على الراوتر إلا بعد إعادة التثبيت من هنا.",
-                                fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.DarkGray
+                                fontFamily = CairoFontFamily, fontSize = 11.sp, color = netCraftColors().textMuted
                             )
                         }
                     }
@@ -870,7 +870,7 @@ private fun BotConnectionTab(
                                 if (isFetchingChatId) {
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Icon(Icons.Filled.AutoFixHigh, contentDescription = "جلب الآي دي تلقائياً", tint = Brand.success)
+                                    Icon(Icons.Filled.AutoFixHigh, contentDescription = "جلب الآي دي تلقائياً", tint = netCraftColors().success)
                                 }
                             }
                         },
@@ -888,12 +888,12 @@ private fun BotConnectionTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
-                            Icon(Icons.Filled.Info, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.Info, contentDescription = null, tint = netCraftColors().accent, modifier = Modifier.size(20.dp))
                             Text(
                                 text = "💡 للحصول على الآي دي: افتح محادثة البوت بالضغط أدناه، ثم أرسل له كلمة (/start)، ثم اضغط زر العصا السحرية لجلب الـ Chat ID فوراً!",
                                 fontFamily = CairoFontFamily,
                                 fontSize = 11.sp,
-                                color = Brand.info
+                                color = netCraftColors().info
                             )
                         }
                     }
@@ -917,7 +917,7 @@ private fun BotConnectionTab(
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = Brand.primary
+                        color = netCraftColors().primary
                     )
 
                     // Button: Open Telegram
@@ -981,7 +981,7 @@ private fun BotAlertsCustomizationTab(
                 fontFamily = CairoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
-                color = Brand.warning
+                color = netCraftColors().warning
             )
         }
 
@@ -1086,13 +1086,13 @@ private fun AlertToggleCard(
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = if (enabled) Color.DarkGray else Color.Gray
+                        color = if (enabled) netCraftColors().textMuted else netCraftColors().textMuted
                     )
                     Text(
                         text = subtitle,
                         fontFamily = CairoFontFamily,
                         fontSize = 11.sp,
-                        color = Color.Gray
+                        color = netCraftColors().textMuted
                     )
                     if (!enabled) {
                         Text(
@@ -1100,7 +1100,7 @@ private fun AlertToggleCard(
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Brand.warning
+                            color = netCraftColors().warning
                         )
                     }
                 }
@@ -1148,13 +1148,13 @@ private fun BotCommandsTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Filled.Terminal, contentDescription = null, tint = Brand.accent)
+                    Icon(Icons.Filled.Terminal, contentDescription = null, tint = netCraftColors().accent)
                     Text(
                         text = "⚠️ أوامر البوت التالية غير مفعّلة بعد في هذا الإصدار؛ إرسالها إلى البوت لن ينفّذ شيئاً على الراوتر. القائمة للاطلاع على المخطط فقط:",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Brand.info
+                        color = netCraftColors().info
                     )
                 }
             }
@@ -1185,7 +1185,7 @@ private fun BotCommandsTab(
                             text = cmd.second,
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
-                            color = Color.DarkGray
+                            color = netCraftColors().textMuted
                         )
                     }
 
@@ -1197,7 +1197,7 @@ private fun BotCommandsTab(
                             text = "غير مفعّل بعد",
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
-                            color = Color.Gray,
+                            color = netCraftColors().textMuted,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }

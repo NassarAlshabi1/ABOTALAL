@@ -292,7 +292,7 @@ fun SystemToolDetailScreen(
 
                     if (isLoading && itemsList.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = Brand.primary)
+                            CircularProgressIndicator(color = netCraftColors().primary)
                         }
                     } else if (loadError != null && itemsList.isEmpty()) {
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -304,7 +304,7 @@ fun SystemToolDetailScreen(
                             Text(
                                 if (loadError != null) "تعذر التحديث؛ البيانات المعروضة قديمة" else "لا توجد عناصر لعرضها في هذا القسم",
                                 fontFamily = CairoFontFamily,
-                                color = if (loadError != null) MaterialTheme.colorScheme.error else Color.Gray
+                                color = if (loadError != null) MaterialTheme.colorScheme.error else netCraftColors().textMuted
                             )
                         }
                     } else {
@@ -312,7 +312,7 @@ fun SystemToolDetailScreen(
                             Text(
                                 if (isLoading) "جارٍ تحديث البيانات…" else "تعذر التحديث: $loadError. البيانات المعروضة قديمة",
                                 modifier = Modifier.padding(horizontal = Spacing.lg),
-                                color = if (loadError != null) MaterialTheme.colorScheme.error else Color.Gray,
+                                color = if (loadError != null) MaterialTheme.colorScheme.error else netCraftColors().textMuted,
                                 fontFamily = CairoFontFamily
                             )
                         }
@@ -468,7 +468,7 @@ fun SystemToolDetailScreen(
                     },
                     enabled = !isMutating,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (action == "delete") Brand.error else Brand.primary
+                        containerColor = if (action == "delete") Brand.error else netCraftColors().primary
                     )
                 ) { Text(if (isMutating) "جارٍ التنفيذ…" else "تأكيد", fontFamily = CairoFontFamily) }
             },
@@ -671,7 +671,7 @@ private fun GenericItemCard(
             }
             if (item.subtitle.isNotBlank()) {
                 Spacer(modifier = Modifier.height(Spacing.xs))
-                Text(item.subtitle, fontFamily = CairoFontFamily, fontSize = 12.sp, color = Color.DarkGray)
+                Text(item.subtitle, fontFamily = CairoFontFamily, fontSize = 12.sp, color = netCraftColors().textMuted)
             }
             if (item.extra.isNotBlank()) {
                 Spacer(modifier = Modifier.height(Spacing.xs))

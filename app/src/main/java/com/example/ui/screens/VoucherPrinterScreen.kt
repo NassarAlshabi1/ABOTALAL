@@ -97,6 +97,7 @@ import com.example.feature.print.VoucherHtmlWebViews
 import com.example.feature.print.VoucherRenderer
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.ui.theme.Brand
+import com.example.ui.theme.netCraftColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -1593,10 +1594,10 @@ fun VoucherPrinterScreen(
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
-                                    .background(Color(0xFFE2F1FF), RoundedCornerShape(12.dp)),
+                                    .background(netCraftColors().infoContainer, RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.Print, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(24.dp))
+                                Icon(Icons.Filled.Print, contentDescription = null, tint = netCraftColors().onInfoContainer, modifier = Modifier.size(24.dp))
                             }
                             Text(
                                 text = "ستوديو طباعة الكروت الاحترافي",
@@ -1788,10 +1789,10 @@ fun VoucherPrinterScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(if (isSelected) Color(0xFFE2F1FF) else Color(0xFFF1F3F5))
+                                            .background(if (isSelected) netCraftColors().infoContainer else netCraftColors().surfaceMuted)
                                             .border(
                                                 1.dp,
-                                                if (isSelected) Brand.accent else Color(0xFFD2D5D8),
+                                                if (isSelected) netCraftColors().info else netCraftColors().cardBorder,
                                                 RoundedCornerShape(12.dp)
                                             )
                                             .clickable(enabled = !controlsLocked) { selectedProfile = profileName }
@@ -1800,7 +1801,7 @@ fun VoucherPrinterScreen(
                                         Text(
                                             text = profileName,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) Brand.accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (isSelected) netCraftColors().onInfoContainer else netCraftColors().textSecondary
                                         )
                                     }
                                 }
@@ -2167,7 +2168,7 @@ fun VoucherPrinterScreen(
                                 Text(
                                     "ضعيفة صراحة: من يعرفها يجرّبها على كل الأسماء",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Brand.onWarningContainer
+                                    color = netCraftColors().onWarningContainer
                                 )
                             }
                         }
@@ -2187,16 +2188,16 @@ fun VoucherPrinterScreen(
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (weakCredential) {
-                            Color(0xFFFFFBEB)
+                            netCraftColors().warningContainer
                         } else {
-                            Color(0xFFF0FDF4)
+                            netCraftColors().successContainer
                         },
                         border = BorderStroke(
                             1.dp,
                             if (weakCredential) {
-                                Color(0xFFFDE68A)
+                                netCraftColors().warning
                             } else {
-                                Color(0xFFBBF7D0)
+                                netCraftColors().success
                             }
                         ),
                         modifier = Modifier.fillMaxWidth()
@@ -2211,9 +2212,9 @@ fun VoucherPrinterScreen(
                                     ?.let { " $it" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (weakCredential) {
-                                Brand.onWarningContainer
+                                netCraftColors().onWarningContainer
                             } else {
-                                Brand.onSuccessContainer
+                                netCraftColors().onSuccessContainer
                             },
                             modifier = Modifier.padding(Spacing.md)
                         )
@@ -2303,13 +2304,13 @@ fun VoucherPrinterScreen(
                             )
                         },
                         enabled = !importingBg && !controlsLocked,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2F1FF), contentColor = Brand.accent),
+                        colors = ButtonDefaults.buttonColors(containerColor = netCraftColors().infoContainer, contentColor = netCraftColors().onInfoContainer),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (importingBg) {
                             CircularProgressIndicator(
-                                color = Brand.accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp
+                                color = netCraftColors().accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(Spacing.sm))
                             Text("جاري معالجة الصورة وحفظها...", fontWeight = FontWeight.Bold)
@@ -2366,7 +2367,7 @@ fun VoucherPrinterScreen(
                             Text(
                                 text = "صورة الخلفية المحفوظة مستخدمة حالياً في التصميم.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Brand.success,
+                                color = netCraftColors().success,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -2374,7 +2375,7 @@ fun VoucherPrinterScreen(
                             text = "صورة الخلفية محفوظة في تخزين التطبيق الدائم وتبقى بعد إغلاقه، " +
                                 "وتظهر في المعاينة وPDF والطباعة. تُزال بيانات EXIF/الموقع عند الاستيراد.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Brand.success
+                            color = netCraftColors().success
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -2436,8 +2437,8 @@ fun VoucherPrinterScreen(
                         Box(
                             modifier = Modifier
                                 .background(
-                                    if (pushedToRouter) Color(0xFFF0FDF4)
-                                    else Color(0xFFFFFBEB),
+                                    if (pushedToRouter) netCraftColors().successContainer
+                                    else netCraftColors().warningContainer,
                                     RoundedCornerShape(8.dp)
                                 )
                                 .padding(horizontal = 10.dp, vertical = Spacing.xs)
@@ -2446,8 +2447,8 @@ fun VoucherPrinterScreen(
                                 VoucherPrinterPolicy.previewBadge(pushedToRouter),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (pushedToRouter) Brand.success
-                                else Brand.onWarningContainer
+                                color = if (pushedToRouter) netCraftColors().onSuccessContainer
+                                else netCraftColors().onWarningContainer
                             )
                         }
                     }
@@ -2716,16 +2717,16 @@ fun VoucherPrinterScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFFE2F1FF), RoundedCornerShape(12.dp))
+                            .background(netCraftColors().infoContainer, RoundedCornerShape(12.dp))
                             .padding(Spacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
-                        Icon(Icons.Filled.Info, contentDescription = null, tint = Brand.accent)
+                        Icon(Icons.Filled.Info, contentDescription = null, tint = netCraftColors().onInfoContainer)
                         Text(
                             text = "تحليل كروكي: سوف يتم توليد ${sentSnapshot?.quantity ?: qtyToGenerate} بطاقة موزعة على $requiredPages صفحة طباعة (بمعدل $effectiveLimitPerPage كرت بالصفحة بتنسيق $effectiveColumns أعمدة متناسقة).",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF00497E)
+                            color = netCraftColors().onInfoContainer
                         )
                     }
                 }
@@ -2762,14 +2763,14 @@ fun VoucherPrinterScreen(
 
                         Box(
                             modifier = Modifier
-                                .background(Color(0xFFE2F1FF), RoundedCornerShape(8.dp))
+                                .background(netCraftColors().infoContainer, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = Spacing.xs)
                         ) {
                             Text(
                                 VoucherPrinterPolicy.previewBadge(pushedToRouter),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Brand.accent
+                                color = netCraftColors().accent
                             )
                         }
                     }
@@ -2780,7 +2781,7 @@ fun VoucherPrinterScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    HorizontalDivider(color = Brand.border)
+                    HorizontalDivider(color = netCraftColors().divider)
 
                     if (generatedVouchersList.isEmpty()) {
                         Box(
@@ -2792,7 +2793,7 @@ fun VoucherPrinterScreen(
                             Text(
                                 "لا توجد كروت مولدة للاستعراض حالياً! يرجى توليد كروت أولاً.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                color = netCraftColors().textMuted
                             )
                         }
                     } else if (effectiveRenderer == VoucherRenderer.HTML) {
@@ -2860,8 +2861,8 @@ fun VoucherPrinterScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .border(1.dp, Color(0xFFDDE3EA), RoundedCornerShape(16.dp))
-                                        .background(Brand.surfaceSubtle)
+                                        .border(1.dp, netCraftColors().cardBorder, RoundedCornerShape(16.dp))
+                                        .background(netCraftColors().cardBgAlt)
                                         .padding(Spacing.lg),
                                     verticalArrangement = Arrangement.spacedBy(Spacing.md)
                                 ) {
@@ -2874,16 +2875,16 @@ fun VoucherPrinterScreen(
                                             text = "صفحة الطباعة المعاينة رقم ${p + 1} من ${pages.size}",
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = Brand.accent
+                                            color = netCraftColors().accent
                                         )
                                         Text(
                                             text = "(${pageVouchers.size} كرت بالصفحة)",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color.Gray
+                                            color = netCraftColors().textMuted
                                         )
                                     }
 
-                                    HorizontalDivider(color = Color(0xFFEDF2F7))
+                                    HorizontalDivider(color = netCraftColors().divider)
 
                                     val pageBitmap = remember(
                                         pageVouchers, effectiveColumns,

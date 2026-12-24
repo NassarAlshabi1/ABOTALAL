@@ -28,6 +28,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.Brand
+import com.example.ui.theme.netCraftColors
 
 @Composable
 fun AnimatedConnectingDialog(
@@ -69,7 +70,7 @@ fun AnimatedConnectingDialog(
                 .wrapContentHeight()
                 .shadow(24.dp, RoundedCornerShape(26.dp)),
             shape = RoundedCornerShape(26.dp),
-            color = Color.White
+            color = netCraftColors().cardBg
         ) {
             Column(
                 modifier = Modifier
@@ -91,7 +92,7 @@ fun AnimatedConnectingDialog(
                             .size(96.dp)
                             .scale(pulseScale)
                             .clip(CircleShape)
-                            .background(Brand.primary.copy(alpha = 0.12f))
+                            .background(netCraftColors().primary.copy(alpha = 0.12f))
                     )
 
                     // Rotating Gradient Ring
@@ -123,7 +124,7 @@ fun AnimatedConnectingDialog(
                             Icon(
                                 imageVector = Icons.Filled.Router,
                                 contentDescription = null,
-                                tint = Brand.primary,
+                                tint = netCraftColors().primary,
                                 modifier = Modifier.size(32.dp)
                             )
                         }
@@ -140,7 +141,7 @@ fun AnimatedConnectingDialog(
                         fontFamily = CairoFontFamily,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Brand.textPrimary,
+                        color = netCraftColors().textPrimary,
                         textAlign = TextAlign.Center
                     )
 
@@ -149,7 +150,7 @@ fun AnimatedConnectingDialog(
                         fontFamily = CairoFontFamily,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Brand.accent,
+                        color = netCraftColors().accent,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -157,7 +158,7 @@ fun AnimatedConnectingDialog(
                 // Micro Steps / Progress Description
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Brand.surfaceSubtle,
+                    color = netCraftColors().surfaceMuted,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -167,7 +168,7 @@ fun AnimatedConnectingDialog(
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = Brand.primary,
+                            color = netCraftColors().primary,
                             strokeWidth = 2.dp
                         )
 
@@ -175,7 +176,7 @@ fun AnimatedConnectingDialog(
                             text = "جاري التحقق من مصادقة البيانات ومسار API المباشر...",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
-                            color = Brand.textSecondary
+                            color = netCraftColors().textSecondary
                         )
                     }
                 }
@@ -187,13 +188,13 @@ fun AnimatedConnectingDialog(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Brand.border)
+                    border = BorderStroke(1.dp, netCraftColors().cardBorder)
                 ) {
                     Text(
                         text = "إلغاء المحاولة",
                         fontFamily = CairoFontFamily,
                         fontSize = 13.sp,
-                        color = Brand.textMuted
+                        color = netCraftColors().textMuted
                     )
                 }
             }

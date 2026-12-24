@@ -398,7 +398,7 @@ fun InterfaceItemCard(info: InterfaceStats) {
                         modifier = Modifier
                             .size(10.dp)
                             .background(
-                                color = if (info.running) Brand.success else Color.Red,
+                                color = if (info.running) Brand.success else netCraftColors().error,
                                 shape = CircleShape
                             )
                     )
@@ -454,7 +454,7 @@ fun InterfaceItemCard(info: InterfaceStats) {
                             Text(
                                 text = "سرعة الاستلام (Rx Download)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                color = netCraftColors().textMuted
                             )
                         }
                         
@@ -487,13 +487,13 @@ fun InterfaceItemCard(info: InterfaceStats) {
                             Icon(
                                 imageVector = Icons.Filled.ArrowUpward,
                                 contentDescription = "رفع",
-                                tint = Brand.warning,
+                                tint = netCraftColors().warning,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = "سرعة الارسال (Tx Upload)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                color = netCraftColors().textMuted
                             )
                         }
                         
@@ -505,7 +505,7 @@ fun InterfaceItemCard(info: InterfaceStats) {
                             },
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge,
-                            color = Brand.warning,
+                            color = netCraftColors().warning,
                             modifier = Modifier.padding(top = Spacing.xs)
                         )
                     }

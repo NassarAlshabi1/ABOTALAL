@@ -561,7 +561,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     title = {
                         Column {
                             Text("AI Doctor", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = Color.White)
-                            Text("فحص وقراءة فقط لراوتر MikroTik", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.cardBgAlt)
+                            Text("فحص وقراءة فقط لراوتر MikroTik", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
                         }
                     },
                     navigationIcon = {
@@ -570,7 +570,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
+                        containerColor = colors.primarySolid,
                         titleContentColor = MaterialTheme.colorScheme.onPrimary,
                         navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
                         actionIconContentColor = MaterialTheme.colorScheme.onPrimary

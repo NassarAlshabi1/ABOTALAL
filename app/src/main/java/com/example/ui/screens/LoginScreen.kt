@@ -543,7 +543,7 @@ fun LoginScreen(
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
                                     contentDescription = "Error",
-                                    tint = Brand.error,
+                                    tint = netCraftColors().error,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.width(Spacing.md))
@@ -560,7 +560,7 @@ fun LoginScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Close,
                                         contentDescription = "إغلاق",
-                                        tint = Brand.error,
+                                        tint = netCraftColors().error,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -755,7 +755,7 @@ fun LoginScreen(
                                                         Icon(
                                                             imageVector = Icons.Filled.Cloud,
                                                             contentDescription = "Cloud",
-                                                            tint = Brand.primary
+                                                            tint = netCraftColors().primary
                                                         )
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -828,7 +828,7 @@ fun LoginScreen(
                                                         Icon(
                                                             imageVector = Icons.Filled.Dns,
                                                             contentDescription = "Domain",
-                                                            tint = Brand.primary
+                                                            tint = netCraftColors().primary
                                                         )
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -864,7 +864,7 @@ fun LoginScreen(
                                                         Icon(
                                                             imageVector = Icons.Filled.VpnKey,
                                                             contentDescription = "L2TP",
-                                                            tint = Brand.primary
+                                                            tint = netCraftColors().primary
                                                         )
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -896,7 +896,7 @@ fun LoginScreen(
                                                     Icon(
                                                         imageVector = Icons.Filled.Lock,
                                                         contentDescription = null,
-                                                        tint = Brand.primary
+                                                        tint = netCraftColors().primary
                                                     )
                                                 },
                                                 trailingIcon = {
@@ -930,7 +930,7 @@ fun LoginScreen(
                                                         Icon(
                                                             imageVector = Icons.Filled.Person,
                                                             contentDescription = null,
-                                                            tint = Brand.primary
+                                                            tint = netCraftColors().primary
                                                         )
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -1114,8 +1114,8 @@ fun LoginScreen(
                                                         .fillMaxWidth()
                                                         .padding(top = Spacing.sm),
                                                     shape = RoundedCornerShape(Radii.sm),
-                                                    color = Color(0xFFFFF7ED),
-                                                    border = BorderStroke(1.dp, Color(0xFFFDBA74))
+                                                    color = netCraftColors().warningContainer,
+                                                    border = BorderStroke(1.dp, netCraftColors().warning)
                                                 ) {
                                                     Text(
                                                         text = "تنبيه: المنفذ 13196 على ath.vpnbersama.us هو WebFig (HTTP) وليس RouterOS API. استخدم 8728، أو 8729 مع SSL.",
@@ -1141,12 +1141,12 @@ fun LoginScreen(
                                                     .padding(top = Spacing.sm),
                                                 shape = RoundedCornerShape(Radii.sm),
                                                 color = netCraftColors().warningContainer,
-                                                border = BorderStroke(1.dp, Color(0xFFFCD34D))
+                                                border = BorderStroke(1.dp, netCraftColors().warning)
                                             ) {
                                                 Text(
                                                     text = "مهم: اسم المستخدم وكلمة المرور في الأسفل هما حساب RouterOS (مثل admin)، وليسا حساب خدمة VPN. حساب VPN يُدخل في الحقول أعلاه فقط.",
                                                     fontSize = 11.sp,
-                                                    color = Brand.onWarningContainer,
+                                                    color = netCraftColors().onWarningContainer,
                                                     modifier = Modifier.padding(10.dp)
                                                 )
                                             }
@@ -1167,7 +1167,7 @@ fun LoginScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Person,
                                             contentDescription = "Username",
-                                            tint = Brand.primary
+                                            tint = netCraftColors().primary
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth(),
@@ -1186,7 +1186,7 @@ fun LoginScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Lock,
                                             contentDescription = null,
-                                            tint = Brand.primary
+                                            tint = netCraftColors().primary
                                         )
                                     },
                                     trailingIcon = {
@@ -1508,7 +1508,7 @@ fun LoginScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Router,
                                         contentDescription = null,
-                                        tint = Brand.primary,
+                                        tint = netCraftColors().primary,
                                         modifier = Modifier.size(48.dp)
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
@@ -1541,7 +1541,7 @@ fun LoginScreen(
                                     },
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) Color(0xFFE0F2F1) else MaterialTheme.colorScheme.surface
+                                    containerColor = if (isSelected) netCraftColors().primaryContainer else MaterialTheme.colorScheme.surface
                                 ),
                                 border = if (isSelected) {
                                     CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Brand.primary, Color(0xFF167C80))))
@@ -1568,14 +1568,14 @@ fun LoginScreen(
                                     Box(contentAlignment = Alignment.BottomEnd) {
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            color = Brand.primary.copy(alpha = 0.12f),
+                                            color = netCraftColors().primary.copy(alpha = 0.12f),
                                             modifier = Modifier.size(46.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Router,
                                                     contentDescription = null,
-                                                    tint = Brand.primary,
+                                                    tint = netCraftColors().primary,
                                                     modifier = Modifier.size(24.dp)
                                                 )
                                             }
@@ -1641,7 +1641,7 @@ fun LoginScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.DeleteOutline,
                                                 contentDescription = "Delete",
-                                                tint = Brand.error,
+                                                tint = netCraftColors().error,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -1665,7 +1665,7 @@ fun LoginScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.Bolt,
                                                 contentDescription = "Quick Connect",
-                                                tint = Brand.primary,
+                                                tint = netCraftColors().primary,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -1849,7 +1849,7 @@ fun LoginScreen(
                 Icon(
                     imageVector = if (result.first) Icons.Filled.CheckCircle else Icons.Filled.Error,
                     contentDescription = null,
-                    tint = if (result.first) Brand.success else Brand.error,
+                    tint = if (result.first) netCraftColors().success else netCraftColors().error,
                     modifier = Modifier.size(40.dp)
                 )
             },
@@ -1971,12 +1971,12 @@ fun LoginScreen(
                     if (!newUseSsl) {
                         Text(
                             "تنبيه: دون SSL ستُرسل كلمة المرور مكشوفة عند الاتصال بهذا الراوتر.",
-                            color = Brand.warning,
+                            color = netCraftColors().warning,
                             fontSize = 12.sp
                         )
                     }
                     addRouterError?.let { error ->
-                        Text(error, color = Brand.error, fontSize = 12.sp)
+                        Text(error, color = netCraftColors().error, fontSize = 12.sp)
                     }
                 }
             },
@@ -2066,7 +2066,7 @@ fun LoginScreen(
                 Icon(
                     imageVector = Icons.Filled.ErrorOutline,
                     contentDescription = null,
-                    tint = Brand.error,
+                    tint = netCraftColors().error,
                     modifier = Modifier.size(40.dp)
                 )
             },
@@ -2126,7 +2126,7 @@ fun LoginScreen(
                 Icon(
                     imageVector = Icons.Filled.Warning,
                     contentDescription = null,
-                    tint = Brand.warning,
+                    tint = netCraftColors().warning,
                     modifier = Modifier.size(40.dp)
                 )
             },
@@ -2177,7 +2177,7 @@ fun LoginScreen(
                     if (!request.hostnameMatches) {
                         Text(
                             "تنبيه: اسم الشهادة لا يطابق عنوان الاتصال (شائع في شهادات RouterOS الافتراضية)؛ لذلك مقارنة البصمة مع الراوتر نفسه ضرورية قبل القبول.",
-                            color = Brand.warning,
+                            color = netCraftColors().warning,
                             fontSize = 12.sp
                         )
                     }

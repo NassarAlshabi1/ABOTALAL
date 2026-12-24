@@ -830,23 +830,23 @@ private fun DistributorCard(
                         text = movement.labelAr,
                         containerColor = when (movement) {
                             DistributorLedger.MovementState.BATCH_DONE ->
-                                Brand.successContainer
+                                netCraftColors().successContainer
                             DistributorLedger.MovementState.BATCH_FAILED,
                             DistributorLedger.MovementState.REVERSED ->
-                                Brand.errorContainer
+                                netCraftColors().errorContainer
                             DistributorLedger.MovementState.BATCH_PENDING ->
-                                Brand.warningContainer
-                            else -> Brand.infoContainer
+                                netCraftColors().warningContainer
+                            else -> netCraftColors().infoContainer
                         },
                         contentColor = when (movement) {
                             DistributorLedger.MovementState.BATCH_DONE ->
-                                Brand.onSuccessContainer
+                                netCraftColors().onSuccessContainer
                             DistributorLedger.MovementState.BATCH_FAILED,
                             DistributorLedger.MovementState.REVERSED ->
-                                Brand.onErrorContainer
+                                netCraftColors().onErrorContainer
                             DistributorLedger.MovementState.BATCH_PENDING ->
-                                Brand.onWarningContainer
-                            else -> Brand.onInfoContainer
+                                netCraftColors().onWarningContainer
+                            else -> netCraftColors().onInfoContainer
                         },
                     )
                     Text(
