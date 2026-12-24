@@ -79,9 +79,8 @@ fun ToolsScreen(
     var isOperating by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
 
-    // Dark-mode aware background for the main tools list
-    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
-    val toolsScreenBg = if (isDarkMode) Brand.textPrimary else Brand.surfaceSubtle
+    // Semantic background: follows light/dark from the theme tokens.
+    val toolsScreenBg = netCraftColors().screenBg
 
     // Back button handling
     BackHandler(enabled = activeSubView !is ToolsActiveView.MainList) {
@@ -162,7 +161,8 @@ fun ToolsScreen(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
                                     ) {
                                         Surface(
                                             shape = CircleShape,
@@ -182,13 +182,15 @@ fun ToolsScreen(
                                             }
                                         }
 
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Text(
                                                     text = "مركز الأدوات والخدمات",
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 19.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -209,9 +211,11 @@ fun ToolsScreen(
                                             }
                                             Text(
                                                 text = "مجموعة أدوات تحكم وتشخيص شبكات المايكروتك",
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = netCraftColors().onPrimaryContainer
+                                                color = Color.White.copy(alpha = 0.85f)
                                             )
                                         }
                                     }
@@ -232,7 +236,7 @@ fun ToolsScreen(
                                         enabled = !isRefreshing,
                                         modifier = Modifier
                                             .background(Color.White.copy(alpha = 0.18f), CircleShape)
-                                            .size(38.dp)
+                                            .size(48.dp)
                                     ) {
                                         if (isRefreshing) {
                                             CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
@@ -272,7 +276,7 @@ fun ToolsScreen(
                                     Icon(Icons.Filled.HealthAndSafety, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("AI Doctor", fontFamily = CairoFontFamily, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                        Text("فحص قراءة فقط وتشخيص RouterOS v6", fontFamily = CairoFontFamily, fontSize = 11.sp, color = netCraftColors().onPrimaryContainer)
+                                        Text("فحص قراءة فقط وتشخيص RouterOS v6", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
                                     }
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "فتح", tint = Color.White)
                                 }
@@ -283,7 +287,7 @@ fun ToolsScreen(
                         item {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+                                colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                                 elevation = CardDefaults.cardElevation(3.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -306,7 +310,8 @@ fun ToolsScreen(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                                            modifier = Modifier.weight(1f)
                                     ) {
                                         Surface(
                                             shape = CircleShape,
@@ -362,7 +367,7 @@ fun ToolsScreen(
                         item {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+                                colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                                 elevation = CardDefaults.cardElevation(3.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -420,7 +425,7 @@ fun ToolsScreen(
                                                     text = "إعداد بوت التيليجرام وتثبيت تنبيهات أحداث مجدولة على الراوتر بتأكيد",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
-                                                    color = Brand.textMuted
+                                                    color = netCraftColors().textMuted
                                                 )
                                             }
                                         }
@@ -451,7 +456,7 @@ fun ToolsScreen(
                         item {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+                                colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                                 elevation = CardDefaults.cardElevation(3.dp),
                                 modifier = Modifier.fillMaxWidth().clickable { onOpenSettings() }
                             ) {
@@ -473,10 +478,10 @@ fun ToolsScreen(
                                         Text("مركز الإعدادات", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                         Text(
                                             "المظهر وجلسات الكروت والخدمات المرتبطة وحول/الدعم في مكان واحد",
-                                            fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted
+                                            fontFamily = CairoFontFamily, fontSize = 11.sp, color = netCraftColors().textMuted
                                         )
                                     }
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "فتح", tint = Brand.textMuted)
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "فتح", tint = netCraftColors().textMuted)
                                 }
                             }
                         }
@@ -711,14 +716,14 @@ private fun SectionHeader(title: String, count: Int) {
         )
         Surface(
             shape = RoundedCornerShape(Radii.sm),
-            color = Brand.border
+            color = netCraftColors().surfaceMuted
         ) {
             Text(
                 text = "[$count]",
                 fontFamily = CairoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
-                color = Brand.textSecondary,
+                color = netCraftColors().textSecondary,
                 modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp)
             )
         }
@@ -740,7 +745,7 @@ private fun ToolsGrid(
                 rowItems.forEach { item ->
                     Card(
                         shape = RoundedCornerShape(Radii.sm),
-                        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+                        colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                         elevation = CardDefaults.cardElevation(1.5.dp),
                         modifier = Modifier
                             .weight(1f)

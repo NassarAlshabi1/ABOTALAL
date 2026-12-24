@@ -130,7 +130,7 @@ fun SystemToolDetailScreen(
                             .fillMaxWidth()
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Brand.textPrimary, netCraftColors().textPrimary, Brand.primary)
+                                    netCraftColors().headerGradient
                                 )
                             )
                             .statusBarsPadding()
@@ -144,7 +144,8 @@ fun SystemToolDetailScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Surface(
                                     shape = CircleShape,
@@ -163,9 +164,11 @@ fun SystemToolDetailScreen(
                                         )
                                     }
                                 }
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = toolTitle,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.Bold,
@@ -175,7 +178,9 @@ fun SystemToolDetailScreen(
                                         text = toolSubtitle,
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
-                                        color = netCraftColors().textMuted
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -184,7 +189,7 @@ fun SystemToolDetailScreen(
                                 enabled = !isLoading,
                                 modifier = Modifier
                                     .background(Color.White.copy(alpha = 0.15f), CircleShape)
-                                    .size(36.dp)
+                                    .size(48.dp)
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = "تحديث", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
@@ -197,7 +202,7 @@ fun SystemToolDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .background(Brand.surfaceSubtle)
+                    .background(netCraftColors().screenBg)
             ) {
                 if (isConsole) {
                     ConsoleTool(
@@ -231,7 +236,7 @@ fun SystemToolDetailScreen(
                         },
                         fontFamily = CairoFontFamily,
                         fontSize = 11.sp,
-                        color = Brand.textMuted,
+                        color = netCraftColors().textMuted,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                     result?.let { r ->
@@ -244,7 +249,7 @@ fun SystemToolDetailScreen(
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
                             fontWeight = if (r.truncated) FontWeight.Bold else FontWeight.Normal,
-                            color = if (r.truncated) Brand.warning else Brand.textMuted,
+                            color = if (r.truncated) netCraftColors().warning else netCraftColors().textMuted,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                         )
                     }
@@ -260,8 +265,8 @@ fun SystemToolDetailScreen(
                             .height(48.dp),
                         shape = RoundedCornerShape(Radii.sm),
                         colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = Color.White,
-                            focusedContainerColor = Color.White
+                            unfocusedContainerColor = netCraftColors().cardBg,
+                            focusedContainerColor = netCraftColors().cardBg
                         )
                     )
 
@@ -492,7 +497,7 @@ private fun ConsoleTool(
     ) {
         Card(
             shape = RoundedCornerShape(Radii.md),
-            colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+            colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
             elevation = CardDefaults.cardElevation(2.dp)
         ) {
             Column(modifier = Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -554,7 +559,7 @@ private fun ConsoleTool(
         }
         Card(
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Brand.textPrimary),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF07181D), contentColor = Color(0xFFF4FAFA)),
             modifier = Modifier.fillMaxWidth().weight(1f)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -562,7 +567,7 @@ private fun ConsoleTool(
                 Spacer(modifier = Modifier.height(Spacing.sm))
                 Text(
                     text = if (output.isBlank()) "بانتظار بدء الفحص..." else output,
-                    color = Brand.surfaceSubtle,
+                    color = Color(0xFFC7DADB),
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier.fillMaxWidth()
@@ -583,7 +588,7 @@ private fun NetwatchAddCard(
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+        colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
         elevation = CardDefaults.cardElevation(1.5.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Spacing.xs)
     ) {
@@ -631,7 +636,7 @@ private fun GenericItemCard(
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+        colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
         elevation = CardDefaults.cardElevation(1.5.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -646,7 +651,7 @@ private fun GenericItemCard(
                     fontFamily = CairoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
-                    color = Brand.textPrimary
+                    color = netCraftColors().textPrimary
                 )
                 if (item.status.isNotBlank()) {
                     Surface(
@@ -670,7 +675,7 @@ private fun GenericItemCard(
             }
             if (item.extra.isNotBlank()) {
                 Spacer(modifier = Modifier.height(Spacing.xs))
-                Text(item.extra, fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.textMuted)
+                Text(item.extra, fontFamily = CairoFontFamily, fontSize = 11.sp, color = netCraftColors().textMuted)
             }
             if (toolKey == "netwatch" || toolKey == "ip_bindings") {
                 Spacer(modifier = Modifier.height(Spacing.sm))

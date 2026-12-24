@@ -223,7 +223,7 @@ fun TelegramBotConfigScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .background(Color(0xFFF4F6F9))
+                    .background(netCraftColors().screenBg)
             ) {
                 if (secretStorageWarning) {
                     Text(
@@ -244,7 +244,7 @@ fun TelegramBotConfigScreen(
                 // Tab Selection Row
                 TabRow(
                     selectedTabIndex = selectedTab,
-                    containerColor = Color.White,
+                    containerColor = netCraftColors().cardBg,
                     contentColor = netCraftColors().accent,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -746,7 +746,7 @@ private fun BotConnectionTab(
         item {
             Card(
                 shape = RoundedCornerShape(Radii.md),
-                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+                colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                 elevation = CardDefaults.cardElevation(2.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -804,7 +804,7 @@ private fun BotConnectionTab(
         item {
             Card(
                 shape = RoundedCornerShape(Radii.md),
-                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+                colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                 elevation = CardDefaults.cardElevation(2.dp)
             ) {
                 Column(
@@ -905,7 +905,7 @@ private fun BotConnectionTab(
         item {
             Card(
                 shape = RoundedCornerShape(Radii.md),
-                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+                colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                 elevation = CardDefaults.cardElevation(2.dp)
             ) {
                 Column(
@@ -1049,7 +1049,7 @@ private fun AlertToggleCard(
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+        colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
         elevation = CardDefaults.cardElevation(2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1067,14 +1067,14 @@ private fun AlertToggleCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (enabled && checked) netCraftColors().accent.copy(alpha = 0.12f) else Brand.surfaceSubtle,
+                    color = if (enabled && checked) netCraftColors().accent.copy(alpha = 0.12f) else netCraftColors().surfaceMuted,
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (enabled && checked) netCraftColors().accent else Color.Gray,
+                            tint = if (enabled && checked) netCraftColors().accent else netCraftColors().textMuted,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -1163,7 +1163,7 @@ private fun BotCommandsTab(
         items(commands) { cmd ->
             Card(
                 shape = RoundedCornerShape(Radii.sm),
-                colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+                colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                 elevation = CardDefaults.cardElevation(1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1191,7 +1191,7 @@ private fun BotCommandsTab(
 
                     Surface(
                         shape = RoundedCornerShape(Radii.xs),
-                        color = Brand.surfaceSubtle
+                        color = netCraftColors().divider
                     ) {
                         Text(
                             text = "غير مفعّل بعد",

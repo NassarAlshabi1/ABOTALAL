@@ -148,7 +148,7 @@ fun PortsBandwidthScreen(
                                         text = "مراقبة مباشرة للحركة والبيانات والتحكم بكل منفذ",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 11.sp,
-                                        color = netCraftColors().onPrimaryContainer
+                                        color = Color.White.copy(alpha = 0.85f)
                                     )
                                 }
                             }
@@ -195,7 +195,7 @@ fun PortsBandwidthScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .background(Brand.surfaceSubtle)
+                    .background(netCraftColors().screenBg)
             ) {
                 LazyColumn(
                     modifier = Modifier
@@ -209,7 +209,7 @@ fun PortsBandwidthScreen(
                     item {
                         Card(
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+                            colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                             elevation = CardDefaults.cardElevation(3.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -342,8 +342,8 @@ fun PortsBandwidthScreen(
                                     .height(50.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    unfocusedContainerColor = Color.White,
-                                    focusedContainerColor = Color.White
+                                    unfocusedContainerColor = netCraftColors().cardBg,
+                                    focusedContainerColor = netCraftColors().cardBg
                                 )
                             )
 
@@ -499,7 +499,7 @@ private fun PortCard(
 ) {
     Card(
         shape = RoundedCornerShape(Radii.md),
-        colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Brand.textPrimary),
+        colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
         elevation = CardDefaults.cardElevation(2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -543,7 +543,7 @@ private fun PortCard(
                             text = "نوع الواجهة: ${iface.type}",
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = netCraftColors().textMuted
                         )
                     }
                 }
@@ -573,7 +573,7 @@ private fun PortCard(
                 }
             }
 
-            HorizontalDivider(color = Brand.surfaceSubtle)
+            HorizontalDivider(color = netCraftColors().divider)
 
             // Speeds & Data Stats
             Row(
@@ -583,7 +583,7 @@ private fun PortCard(
                 // Rx Box
                 Surface(
                     shape = RoundedCornerShape(Radii.sm),
-                    color = Brand.surfaceSubtle,
+                    color = netCraftColors().surfaceMuted,
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -591,8 +591,8 @@ private fun PortCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.TrendingDown, contentDescription = null, tint = Brand.accent, modifier = Modifier.size(16.dp))
-                            Text("تنزيل (Rx)", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Brand.accent)
+                            Icon(Icons.AutoMirrored.Filled.TrendingDown, contentDescription = null, tint = netCraftColors().accent, modifier = Modifier.size(16.dp))
+                            Text("تنزيل (Rx)", fontFamily = CairoFontFamily, fontSize = 11.sp, color = netCraftColors().textSecondary)
                         }
                         Text(
                             text = formatSpeed(iface.rxSpeedKbps),
@@ -604,7 +604,7 @@ private fun PortCard(
                             text = "الحجم: ${formatBytes(iface.rxByte)}",
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = netCraftColors().textMuted
                         )
                     }
                 }
@@ -612,7 +612,7 @@ private fun PortCard(
                 // Tx Box
                 Surface(
                     shape = RoundedCornerShape(Radii.sm),
-                    color = Brand.surfaceSubtle,
+                    color = netCraftColors().surfaceMuted,
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -621,7 +621,7 @@ private fun PortCard(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = Color(0xFF9333EA), modifier = Modifier.size(16.dp))
-                            Text("رفع (Tx)", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color(0xFF9333EA))
+                            Text("رفع (Tx)", fontFamily = CairoFontFamily, fontSize = 11.sp, color = netCraftColors().textSecondary)
                         }
                         Text(
                             text = formatSpeed(iface.txSpeedKbps),
@@ -633,7 +633,7 @@ private fun PortCard(
                             text = "الحجم: ${formatBytes(iface.txByte)}",
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = netCraftColors().textMuted
                         )
                     }
                 }

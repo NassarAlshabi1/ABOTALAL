@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -291,7 +292,13 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
                     if (currentTab == ShellTab.HOME) {
-                        // Top Header Bar for Home/Dashboard with luxurious teal/blue horizontal gradient
+                        // Two-row header: brand + actions on row 1, connection
+                        // identity on row 2. The previous single row packed a
+                        // badge, username/IP, brand and four 48dp actions into
+                        // one line (~470dp of content on a ~360dp phone), so
+                        // texts overlapped and the refresh action was pushed
+                        // off-screen. Every text here ellipsizes inside a
+                        // weighted slot instead of overlapping its neighbour.
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -303,65 +310,15 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                     .fillMaxWidth()
                                     .background(MaterialTheme.colorScheme.primaryContainer)
                                     .statusBarsPadding()
+                                    .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = Spacing.sm, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                                 ) {
-                                    // Right Side (in RTL): Green "متصل •" Badge + Username & IP
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(7.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.onTertiaryContainer)
-                                                )
-                                                Text(
-                                                    text = "متصل",
-                                                    fontFamily = CairoFontFamily,
-                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-
-                                        Column {
-                                            Text(
-                                                text = conn?.username?.takeIf { it.isNotBlank() } ?: "المدير",
-                                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                                fontFamily = CairoFontFamily,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = conn?.host?.takeIf { it.isNotBlank() } ?: "-",
-                                                fontFamily = CairoFontFamily,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                                                fontSize = 11.sp
-                                            )
-                                        }
-                                    }
-
-                                    // Center: App Brand NetCraft with VIP Star
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -378,7 +335,8 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 fontSize = 17.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                letterSpacing = 0.5.sp
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                         Text(
@@ -386,112 +344,99 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                             fontFamily = CairoFontFamily,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-
-                                    // Left Side: 4 Luxury Action Icons
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        // 1. Red Power Button (Reboot / Shutdown)
-                                        Surface(
-                                            shape = RoundedCornerShape(Radii.sm),
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(RoundedCornerShape(Radii.sm))
-                                                .clickable(role = Role.Button) { showPowerDialog = true }
+                                        HeaderAction(
+                                            icon = Icons.Filled.PowerSettingsNew,
+                                            description = "طاقة الراوتر"
+                                        ) { showPowerDialog = true }
+                                        HeaderAction(
+                                            icon = Icons.AutoMirrored.Filled.ExitToApp,
+                                            description = "تسجيل الخروج"
+                                        ) { showExitDialog = true }
+                                        HeaderAction(
+                                            icon = if (isDarkMode) Icons.Filled.LightMode else Icons.Filled.NightlightRound,
+                                            description = "الوضع الليلي"
+                                        ) { viewModel.toggleDarkMode() }
+                                        HeaderAction(
+                                            icon = Icons.Filled.Refresh,
+                                            description = "مزامنة وتحديث",
+                                            enabled = !isSyncing,
+                                            showSpinner = isSyncing
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.PowerSettingsNew,
-                                                    contentDescription = "طاقة الراوتر",
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-
-                                        // 2. Exit / Disconnect Button
-                                        Surface(
-                                            shape = RoundedCornerShape(Radii.sm),
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(RoundedCornerShape(Radii.sm))
-                                                .clickable(role = Role.Button) { showExitDialog = true }
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                                                    contentDescription = "تسجيل الخروج",
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-
-                                        // 3. Dark / Light Mode Toggle
-                                        Surface(
-                                            shape = RoundedCornerShape(Radii.sm),
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(RoundedCornerShape(Radii.sm))
-                                                .clickable(role = Role.Button) { viewModel.toggleDarkMode() }
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = if (isDarkMode) Icons.Filled.LightMode else Icons.Filled.NightlightRound,
-                                                    contentDescription = "الوضع الليلي",
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-
-                                        // 4. Refresh / Sync Button
-                                        Surface(
-                                            shape = RoundedCornerShape(Radii.sm),
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clip(RoundedCornerShape(Radii.sm))
-                                                    .clickable(enabled = !isSyncing, role = Role.Button) {
-                                                    // Honest refresh: spinner runs until the
-                                                    // repository reports a result; success is
-                                                    // only announced from that callback.
-                                                    isSyncing = true
-                                                    viewModel.refreshAllData { error ->
-                                                        isSyncing = false
-                                                        actionMessage = if (error == null) {
-                                                            "تم تحديث بيانات الشبكة والراوتر بنجاح."
-                                                        } else {
-                                                            "تعذّر تحديث البيانات: $error"
-                                                        }
-                                                    }
-                                                }
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                if (isSyncing) {
-                                                    CircularProgressIndicator(
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                                                        strokeWidth = 2.dp,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
+                                            // Honest refresh: spinner runs until the
+                                            // repository reports a result; success is
+                                            // only announced from that callback.
+                                            isSyncing = true
+                                            viewModel.refreshAllData { error ->
+                                                isSyncing = false
+                                                actionMessage = if (error == null) {
+                                                    "تم تحديث بيانات الشبكة والراوتر بنجاح."
                                                 } else {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Refresh,
-                                                        contentDescription = "مزامنة وتحديث",
-                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
+                                                    "تعذّر تحديث البيانات: $error"
                                                 }
                                             }
                                         }
                                     }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.onTertiaryContainer)
+                                            )
+                                            Text(
+                                                text = "متصل",
+                                                fontFamily = CairoFontFamily,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = conn?.username?.takeIf { it.isNotBlank() } ?: "المدير",
+                                        fontFamily = CairoFontFamily,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = conn?.host?.takeIf { it.isNotBlank() } ?: "-",
+                                        fontFamily = CairoFontFamily,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
                         }
@@ -499,7 +444,10 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                 },
                 bottomBar = {
                     if (currentTab == ShellTab.HOME) {
-                        // Custom Bottom Navigation Bar only shown on the Main Screen
+                        // Six destinations share the width equally (weight 1f
+                        // each). The previous intrinsic-width row overflowed
+                        // a ~360dp phone: the last item (السحابة) was squeezed
+                        // to a sliver and its label wrapped letter by letter.
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -512,201 +460,45 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .navigationBarsPadding()
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceAround,
+                                    .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // 1. الرئيسية
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(Radii.md))
-                                        .semantics(mergeDescendants = true) {}
-                                        .selectable(
-                                            selected = currentTab == ShellTab.HOME,
-                                            role = Role.Tab
-                                        ) { navigateTo(ShellTab.HOME) }
-                                        .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Home,
-                                                contentDescription = "الرئيسية",
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Text(
-                                                text = "الرئيسية",
-                                                fontFamily = CairoFontFamily,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 2.dp)
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                }
-
-                                // 2. الهوتسبوت
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(Radii.md))
-                                        .semantics(mergeDescendants = true) {}
-                                        .selectable(
-                                            selected = currentTab == ShellTab.HOTSPOT,
-                                            role = Role.Tab
-                                        ) { navigateTo(ShellTab.HOTSPOT) }
-                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Wifi,
-                                        contentDescription = "الهوتسبوت",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = "الهوتسبوت",
-                                        fontFamily = CairoFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                // 3. السجل (LogScreen — tab 2)
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(Radii.md))
-                                        .semantics(mergeDescendants = true) {}
-                                        .selectable(
-                                            selected = currentTab == ShellTab.LOG,
-                                            role = Role.Tab
-                                        ) { navigateTo(ShellTab.LOG) }
-                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ListAlt,
-                                        contentDescription = "السجل",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = "السجل",
-                                        fontFamily = CairoFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                // 4. الأدوات
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(Radii.md))
-                                        .semantics(mergeDescendants = true) {}
-                                        .selectable(
-                                            selected = currentTab == ShellTab.TOOLS,
-                                            role = Role.Tab
-                                        ) { navigateTo(ShellTab.TOOLS) }
-                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Build,
-                                        contentDescription = "الأدوات",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = "الأدوات",
-                                        fontFamily = CairoFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                // 5. الشبكة
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(Radii.md))
-                                        .semantics(mergeDescendants = true) {}
-                                        .selectable(
-                                            selected = currentTab == ShellTab.NETWORK,
-                                            role = Role.Tab
-                                        ) { navigateTo(ShellTab.NETWORK) }
-                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Router,
-                                        contentDescription = "الشبكة",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = "الشبكة",
-                                        fontFamily = CairoFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                // 6. السحابة (CloudScreen — tab 7، المسار العلوي)
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(Radii.md))
-                                        .semantics(mergeDescendants = true) {}
-                                        .selectable(
-                                            selected = currentTab == ShellTab.CLOUD,
-                                            role = Role.Tab
-                                        ) { navigateTo(ShellTab.CLOUD) }
-                                        .padding(horizontal = 10.dp, vertical = Spacing.xs)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Cloud,
-                                        contentDescription = "السحابة",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = "السحابة",
-                                        fontFamily = CairoFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                BottomNavItem(
+                                    label = "الرئيسية",
+                                    icon = Icons.Filled.Home,
+                                    selected = currentTab == ShellTab.HOME,
+                                    modifier = Modifier.weight(1f)
+                                ) { navigateTo(ShellTab.HOME) }
+                                BottomNavItem(
+                                    label = "الهوتسبوت",
+                                    icon = Icons.Filled.Wifi,
+                                    selected = currentTab == ShellTab.HOTSPOT,
+                                    modifier = Modifier.weight(1f)
+                                ) { navigateTo(ShellTab.HOTSPOT) }
+                                BottomNavItem(
+                                    label = "السجل",
+                                    icon = Icons.AutoMirrored.Filled.ListAlt,
+                                    selected = currentTab == ShellTab.LOG,
+                                    modifier = Modifier.weight(1f)
+                                ) { navigateTo(ShellTab.LOG) }
+                                BottomNavItem(
+                                    label = "الأدوات",
+                                    icon = Icons.Filled.Build,
+                                    selected = currentTab == ShellTab.TOOLS,
+                                    modifier = Modifier.weight(1f)
+                                ) { navigateTo(ShellTab.TOOLS) }
+                                BottomNavItem(
+                                    label = "الشبكة",
+                                    icon = Icons.Filled.Router,
+                                    selected = currentTab == ShellTab.NETWORK,
+                                    modifier = Modifier.weight(1f)
+                                ) { navigateTo(ShellTab.NETWORK) }
+                                BottomNavItem(
+                                    label = "السحابة",
+                                    icon = Icons.Filled.Cloud,
+                                    selected = currentTab == ShellTab.CLOUD,
+                                    modifier = Modifier.weight(1f)
+                                ) { navigateTo(ShellTab.CLOUD) }
                             }
                         }
                     }
@@ -1024,5 +816,113 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                 }
             )
         }
+    }
+}
+
+/** 48dp header action with a consistent surface; spinner while busy. */
+@Composable
+private fun HeaderAction(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean = true,
+    showSpinner: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(Radii.sm),
+        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(Radii.sm))
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (showSpinner) {
+                CircularProgressIndicator(
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = description,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One bottom-navigation destination. The caller gives it an equal
+ * `weight(1f)` slot; the label never wraps (single line, ellipsis) so a
+ * narrow phone or a large font scale cannot squeeze an item into a
+ * vertical letter stack. Selected state is the icon pill plus the dot;
+ * the dot slot is always reserved so heights stay identical.
+ */
+@Composable
+private fun BottomNavItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(Radii.md))
+            .semantics(mergeDescendants = true) {}
+            .selectable(selected = selected, role = Role.Tab) { onClick() }
+            .padding(horizontal = 2.dp, vertical = Spacing.xs)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                Color.Transparent
+            }
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .size(20.dp)
+            )
+        }
+        Text(
+            text = label,
+            fontFamily = CairoFontFamily,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                )
+        )
     }
 }
