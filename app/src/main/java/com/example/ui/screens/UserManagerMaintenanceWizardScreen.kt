@@ -187,9 +187,24 @@ fun UserManagerMaintenanceWizardScreen(
 
     // Restore persisted progress so leaving/killing the app after pausing
     // Hotspot still shows exactly where recovery stands.
-    LaunchedEffect(Unit) {
+    var restoredForHost by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(connection?.host) {
+        val host = connection?.host ?: return@LaunchedEffect
+        if (host == restoredForHost) return@LaunchedEffect
+        restoreChecked = false
         val saved = runCatching { viewModel.loadMaintenanceState() }.getOrNull()
-        if (saved != null) {
+        if (saved != null && saved.routerHost.isNotBlank() && saved.routerHost != host) {
+            // Progress from another router must never unlock destructive
+            // steps (expired delete, hotspot ids) on this one.
+            viewModel.clearMaintenanceState()
+            for (i in statuses.indices) {
+                statuses[i] = MaintenanceStepState.PENDING
+                messages[i] = null
+            }
+            disabledHotspotIds = emptyList()
+            restoredFromDisk = false
+            repairMessage = "وُجدت حالة صيانة محفوظة لراوتر آخر (${saved.routerHost}) فأُلغيت ولم تُطبق على هذا الراوتر."
+        } else if (saved != null && restoredForHost == null) {
             saved.statusesCsv.split(",").forEachIndexed { i, name ->
                 if (i < statuses.size) {
                     statuses[i] = when (name) {
@@ -210,6 +225,7 @@ fun UserManagerMaintenanceWizardScreen(
             restoredFromDisk = statuses.any { it != MaintenanceStepState.PENDING } ||
                 disabledHotspotIds.isNotEmpty()
         }
+        restoredForHost = host
         restoreChecked = true
     }
 

@@ -714,6 +714,7 @@ private fun DistributorCard(
 ) {
     val colors = netCraftColors()
     var showAll by rememberSaveable(distributor.id) { mutableStateOf(false) }
+    var priceToDelete by remember { mutableStateOf<DistributorProfilePriceEntity?>(null) }
     // Reversal truth comes from ALL of this distributor's entries, not the
     // filtered view: a filter hiding the reversal must not resurrect the
     // cancelled entry's indicator or its correct/reverse actions.
@@ -808,12 +809,36 @@ private fun DistributorCard(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            onClick = { onDeletePrice(price) },
+                            onClick = { priceToDelete = price },
                             enabled = !saving,
                         ) { Text("حذف السعر") }
                     }
                 }
             }
+        }
+        priceToDelete?.let { price ->
+            AlertDialog(
+                onDismissRequest = { priceToDelete = null },
+                title = { Text("حذف السعر؟", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "سيُحذف سعر «${price.profileName}» (${DistributorLedger.formatMinor(price.priceMinor)}) " +
+                            "للموزع ${distributor.name}. القيود السابقة لا تتغير، لكن حساب العهدة الجديدة بهذه الباقة سيتوقف حتى تُدخل سعراً."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { priceToDelete = null; onDeletePrice(price) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.errorSolid,
+                            contentColor = androidx.compose.ui.graphics.Color.White
+                        )
+                    ) { Text("نعم، احذف السعر") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { priceToDelete = null }) { Text("إلغاء") }
+                }
+            )
         }
         if (expanded) {
             if (entries.isEmpty()) {
@@ -1163,7 +1188,7 @@ private fun AddLedgerEntryDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = error == null && !saving,
+                enabled = error == null && !saving && amount.isNotBlank(),
                 onClick = {
                     onConfirm(
                         type, parsed.minorUnits ?: 0L, cardsValue ?: 0L,
@@ -1241,7 +1266,7 @@ private fun CorrectEntryDialog(
                 )
                 OutlinedTextField(
                     amount, { amount = it },
-                    label = { Text("المبلغ الصحيح (صفر للإلغاء)") },
+                    label = { Text("المبلغ الصحيح (اكتب 0 صراحة للإلغاء)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     isError = parsed.errorAr != null,
                     supportingText = parsed.errorAr?.let { e -> { Text(e) } },

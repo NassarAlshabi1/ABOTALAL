@@ -169,6 +169,10 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         selectedSectionsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     var allowFixes by remember { mutableStateOf(prefs.getBoolean("allow_fixes", false)) }
     var suggestedFixes by remember { mutableStateOf<List<AiFix>>(emptyList()) }
+    // Fixes belong to the router whose snapshot produced them; applying
+    // them after switching routers must be impossible, not just warned.
+    var fixesRouterKey by remember { mutableStateOf<String?>(null) }
+    val currentRouterKey = connection?.let { "${it.host}:${it.port}:${it.username}" }
     var selectedFixes by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var showApplyConfirmation by remember { mutableStateOf(false) }
     // First-send consent gate: which action is waiting for key-send consent.
@@ -526,6 +530,8 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                 if (incompatiblePaths.isEmpty()) {
                     diagnosis = prose
                     suggestedFixes = parsedFixes
+                    fixesRouterKey = currentRouterKey
+                    selectedFixes = emptySet()
                     AiDoctorHistory.makeEntry(
                         id = java.util.UUID.randomUUID().toString(),
                         createdAtMillis = System.currentTimeMillis(),
@@ -773,9 +779,15 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                             }
                                         }
                                         Text("سيُنشئ التطبيق نسخة احتياطية تلقائيًا قبل التنفيذ، ويتوقف عند أول خطأ.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
+                                        if (fixesRouterKey != null && fixesRouterKey != currentRouterKey) {
+                                            Text(
+                                                "هذه الإصلاحات من تحليل راوتر آخر؛ التطبيق معطّل. أعد التحليل على الراوتر الحالي.",
+                                                fontFamily = CairoFontFamily, fontSize = 12.sp, color = errorColor
+                                            )
+                                        }
                                         Button(
                                             onClick = { showApplyConfirmation = true },
-                                            enabled = selectedFixes.isNotEmpty() && isConnected && !isApplying,
+                                            enabled = selectedFixes.isNotEmpty() && isConnected && !isApplying && fixesRouterKey != null && fixesRouterKey == currentRouterKey,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             if (isApplying) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -821,7 +833,15 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                                 fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued
                                             )
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                TextButton(onClick = { diagnosis = entry.diagnosis }) {
+                                                TextButton(onClick = {
+                                                    // History view is read-only: fixes from
+                                                    // another analysis must not ride along.
+                                                    diagnosis = entry.diagnosis
+                                                    suggestedFixes = emptyList()
+                                                    selectedFixes = emptySet()
+                                                    fixesRouterKey = null
+                                                    applyStatus = null
+                                                }) {
                                                     Text("عرض", fontFamily = CairoFontFamily, fontSize = 12.sp)
                                                 }
                                                 TextButton(onClick = {
@@ -1273,7 +1293,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Text(
-                        "سيتم أولًا إنشاء نسخة احتياطية على الراوتر، ثم تنفيذ الأوامر التالية بالترتيب على إصدار RouterOS المكتشف. راجعها بعناية، فقد يؤثر بعضها على الاتصال.",
+                        "سيتم أولًا إنشاء نسخة احتياطية على الراوتر ${connection?.host ?: ""}:${connection?.port ?: ""} (${connection?.username ?: ""})، ثم تنفيذ الأوامر التالية بالترتيب عليه. هذه الإصلاحات من تحليل هذا الراوتر نفسه. راجعها بعناية، فقد يؤثر بعضها على الاتصال.",
                         fontFamily = CairoFontFamily,
                         fontSize = 12.sp
                     )

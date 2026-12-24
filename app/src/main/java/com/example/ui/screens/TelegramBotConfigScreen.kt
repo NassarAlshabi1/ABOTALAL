@@ -120,6 +120,50 @@ fun TelegramBotConfigScreen(
         }
     }
 
+    // Persist edits debounced, not per keystroke: deleting one character
+    // by mistake must not instantly overwrite the working saved token.
+    LaunchedEffect(botName, botToken, chatId, botUsername, botIsConnected, currentBot.id) {
+        kotlinx.coroutines.delay(900)
+        if (savedBots.isNotEmpty()) persistCurrentBot()
+    }
+
+    var showDeleteBotConfirm by remember { mutableStateOf(false) }
+    if (showDeleteBotConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteBotConfirm = false },
+            title = { Text("حذف البوت؟", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "سيُحذف «${currentBot.name.ifBlank { "بوت الإشعارات" }}» وتوكنه المحفوظ من هذا الهاتف. سكربت الإشعارات المثبّت على الراوتر لا يُمس.",
+                    fontFamily = CairoFontFamily
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteBotConfirm = false
+                        val remaining = savedBots.filterIndexed { i, _ -> i != selectedBotIndex }
+                        val next = remaining.ifEmpty {
+                            listOf(TelegramBotItem(name = "بوت الإشعارات", token = "", chatId = ""))
+                        }
+                        savedBots = next
+                        selectedBotIndex = 0
+                        secretStorageWarning = !TelegramHelper.saveBots(context, next)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = netCraftColors().errorSolid,
+                        contentColor = Color.White
+                    )
+                ) { Text("نعم، احذف البوت", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteBotConfirm = false }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Scaffold(
             topBar = {
@@ -302,7 +346,7 @@ fun TelegramBotConfigScreen(
                             selectedBotIndex = it
                         },
                         botName = botName,
-                        onBotNameChange = { botName = it; persistCurrentBot(name = it) },
+                        onBotNameChange = { botName = it },
                         botToken = botToken,
                         onBotTokenChange = { newToken ->
                             val identity = TelegramBotLogic.onTokenEdited(
@@ -313,14 +357,9 @@ fun TelegramBotConfigScreen(
                             botToken = newToken
                             botIsConnected = identity.isConnected
                             botUsername = identity.botUsername
-                            persistCurrentBot(
-                                token = newToken,
-                                username = identity.botUsername,
-                                connected = identity.isConnected,
-                            )
                         },
                         chatId = chatId,
-                        onChatIdChange = { chatId = it; persistCurrentBot(chat = it) },
+                        onChatIdChange = { chatId = it },
                         isTestingConnection = isTestingConnection,
                         isFetchingChatId = isFetchingChatId,
                         isSendingTestMsg = isSendingTestMsg,
@@ -397,6 +436,7 @@ fun TelegramBotConfigScreen(
                         onInstallScriptOnRouter = {
                             showScriptPreviewDialog = true
                         },
+                        onDeleteBot = { showDeleteBotConfirm = true },
                         onAddNewBot = { showAddBotDialog = true }
                     )
 
@@ -741,7 +781,8 @@ private fun BotConnectionTab(
     onOpenBotInTelegram: () -> Unit,
     onSendTestMessage: () -> Unit,
     onInstallScriptOnRouter: () -> Unit,
-    onAddNewBot: () -> Unit
+    onAddNewBot: () -> Unit,
+    onDeleteBot: () -> Unit = {}
 ) {
     var tokenVisible by remember(selectedBotIndex) { mutableStateOf(false) }
     LazyColumn(
@@ -769,10 +810,15 @@ private fun BotConnectionTab(
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
+                        Row {
+                        TextButton(onClick = onDeleteBot) {
+                            Text("حذف البوت", fontFamily = CairoFontFamily, fontSize = 12.sp, color = netCraftColors().error)
+                        }
                         TextButton(onClick = onAddNewBot) {
                             Icon(Icons.Filled.AddCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(Spacing.xs))
                             Text("إضافة بوت", fontFamily = CairoFontFamily, fontSize = 12.sp)
+                        }
                         }
                     }
 

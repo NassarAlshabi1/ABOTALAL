@@ -2155,7 +2155,15 @@ fun LoginScreen(
                         Text("البصمة المؤكدة سابقاً:", fontWeight = FontWeight.Bold)
                         SelectionContainer {
                             Text(
-                                text = previous,
+                                // Same hex format as the new fingerprint so
+                                // the comparison is actually possible.
+                                text = runCatching {
+                                    if (previous.startsWith("sha256/")) {
+                                        java.util.Base64.getDecoder()
+                                            .decode(previous.removePrefix("sha256/"))
+                                            .joinToString(":") { "%02X".format(it) }
+                                    } else previous
+                                }.getOrDefault(previous),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp
                             )
