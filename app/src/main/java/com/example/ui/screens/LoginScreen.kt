@@ -1781,7 +1781,8 @@ fun LoginScreen(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 ),
-                                enabled = !isConnecting && !isTestingConnection
+                                enabled = !isConnecting && !isTestingConnection &&
+                                    !(selectedTab == 1 && savedConnections.isEmpty())
                             ) {
                                 if (isConnecting) {
                                     CircularProgressIndicator(

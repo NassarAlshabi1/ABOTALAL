@@ -224,18 +224,6 @@ fun TelegramBotConfigScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White
                                         )
-                                        Surface(
-                                            shape = RoundedCornerShape(Radii.xs),
-                                            color = netCraftColors().successSolid
-                                        ) {
-                                            Text(
-                                                text = "VIP Bot",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
                                     }
                                     Text(
                                         text = "تنبيهات أحداث مجدولة من الراوتر نفسه بعد تأكيد التثبيت",
@@ -434,7 +422,11 @@ fun TelegramBotConfigScreen(
                             }
                         },
                         onInstallScriptOnRouter = {
-                            showScriptPreviewDialog = true
+                            if (!routerConnected) {
+                                AppFeedback.error("اتصل بالراوتر أولاً؛ التثبيت يكتب سكربتات على الراوتر المتصل حالياً")
+                            } else {
+                                showScriptPreviewDialog = true
+                            }
                         },
                         onDeleteBot = { showDeleteBotConfirm = true },
                         onAddNewBot = { showAddBotDialog = true }
@@ -444,8 +436,11 @@ fun TelegramBotConfigScreen(
                         settings = notifSettings,
                         onSettingsChange = {
                             notifSettings = it
-                            TelegramHelper.saveSettings(context, it)
-                            AppFeedback.success("تم حفظ تخصيصات التنبيهات")
+                            if (TelegramHelper.saveSettings(context, it)) {
+                                AppFeedback.success("تم حفظ تخصيصات التنبيهات (تفضيل محلي؛ يسري على الراوتر بعد التثبيت)")
+                            } else {
+                                AppFeedback.error("تعذر حفظ تخصيصات التنبيهات على هذا الجهاز")
+                            }
                         }
                     )
 
@@ -564,7 +559,11 @@ fun TelegramBotConfigScreen(
                                 } else {
                                     chatId = candidate.chatId
                                     persistCurrentBot(chat = candidate.chatId)
-                                    AppFeedback.success("تم تعيين Chat ID للمحادثة: ${candidate.displayName}")
+                                    if (secretStorageWarning) {
+                                        AppFeedback.error("عُيّن Chat ID لكن تعذر حفظه مشفراً على هذا الجهاز")
+                                    } else {
+                                        AppFeedback.success("تم تعيين Chat ID للمحادثة: ${candidate.displayName}")
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
@@ -602,7 +601,11 @@ fun TelegramBotConfigScreen(
                     chatId = candidate.chatId
                     persistCurrentBot(chat = candidate.chatId)
                     pendingChatCandidate = null
-                    AppFeedback.success("تم استبدال Chat ID: ${candidate.displayName}")
+                    if (secretStorageWarning) {
+                        AppFeedback.error("استُبدل Chat ID لكن تعذر حفظه مشفراً على هذا الجهاز")
+                    } else {
+                        AppFeedback.success("تم استبدال Chat ID: ${candidate.displayName}")
+                    }
                 }) { Text("استبدال", fontFamily = CairoFontFamily) }
             },
             dismissButton = {
@@ -812,7 +815,7 @@ private fun BotConnectionTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "قائمة البوتات المحفوظة (${savedBots.size})",
+                            text = if (savedBots.none { it.token.isNotBlank() }) "لا بوت مضبوط بعد — املأ البيانات أدناه" else "قائمة البوتات المحفوظة (${savedBots.count { it.token.isNotBlank() }})",
                             fontFamily = CairoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
@@ -842,7 +845,7 @@ private fun BotConnectionTab(
                                 onClick = { onSelectBot(index) },
                                 label = {
                                     Text(
-                                        text = bot.name.ifBlank { "بوت ${index + 1}" },
+                                        text = bot.name.ifBlank { "بوت ${index + 1}" } + if (bot.token.isBlank()) " (غير مضبوط)" else "",
                                         fontFamily = CairoFontFamily,
                                         fontSize = 12.sp
                                     )
@@ -850,7 +853,7 @@ private fun BotConnectionTab(
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (bot.isConnected) Icons.Filled.CheckCircle else Icons.Filled.SmartToy,
-                                        contentDescription = null,
+                                        contentDescription = if (bot.isConnected) "آخر فحص اتصال ناجح" else null,
                                         tint = if (bot.isConnected) netCraftColors().success else netCraftColors().accent,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -1005,7 +1008,7 @@ private fun BotConnectionTab(
                         } else {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                             Spacer(modifier = Modifier.width(Spacing.sm))
-                            Text("إرسال رسالة تجريبية لهاتفي", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
+                            Text("إرسال رسالة تجريبية إلى Chat ID المضبوط", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -1039,7 +1042,7 @@ private fun BotAlertsCustomizationTab(
     ) {
         item {
             Text(
-                text = "المفاتيح التالية تُترجم عند التثبيت إلى سكربتات ومجدولات RouterOS بصلاحية read,test وفواصل محافظة. تغيير مفتاح هنا يحفظ التفضيل فقط؛ لا يسري على الراوتر إلا بعد «تثبيت السكربت» من تبويب الربط وتأكيد الكتابة.",
+                text = "المفاتيح التالية تُترجم عند التثبيت إلى سكربتات ومجدولات RouterOS بصلاحية read,test وفواصل محافظة. تغيير مفتاح هنا يحفظ التفضيل فقط؛ لا يسري على الراوتر إلا بعد «مراجعة وتثبيت الإشعارات على المايكروتك» من تبويب الربط وتأكيد الكتابة. المفاتيح المطفأة افتراضياً تعني غير مثبّتة بعد.",
                 fontFamily = CairoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,

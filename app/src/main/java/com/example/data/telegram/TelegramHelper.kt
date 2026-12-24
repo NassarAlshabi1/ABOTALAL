@@ -383,17 +383,17 @@ object TelegramHelper {
             val obj = JSONObject(jsonStr)
             TelegramNotificationSettings(
                 notifyNewCardSold = obj.optBoolean("notifyNewCardSold", true),
-                notifyServerReboot = obj.optBoolean("notifyServerReboot", true),
-                notifyHighCpu = obj.optBoolean("notifyHighCpu", true),
+                notifyServerReboot = obj.optBoolean("notifyServerReboot", false),
+                notifyHighCpu = obj.optBoolean("notifyHighCpu", false),
                 notifyNewActiveUser = obj.optBoolean("notifyNewActiveUser", false),
-                notifyDailySummary = obj.optBoolean("notifyDailySummary", true)
+                notifyDailySummary = obj.optBoolean("notifyDailySummary", false)
             )
         } catch (e: Exception) {
             TelegramNotificationSettings()
         }
     }
 
-    fun saveSettings(context: Context, settings: TelegramNotificationSettings) {
+    fun saveSettings(context: Context, settings: TelegramNotificationSettings): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val obj = JSONObject().apply {
             put("notifyNewCardSold", settings.notifyNewCardSold)
@@ -402,7 +402,11 @@ object TelegramHelper {
             put("notifyNewActiveUser", settings.notifyNewActiveUser)
             put("notifyDailySummary", settings.notifyDailySummary)
         }
-        prefs.edit { putString(KEY_SETTINGS_JSON, obj.toString()) }
+        return try {
+            prefs.edit().putString(KEY_SETTINGS_JSON, obj.toString()).commit()
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun defaultInitialBots(): List<TelegramBotItem> {

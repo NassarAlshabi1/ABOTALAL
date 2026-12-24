@@ -83,9 +83,10 @@ fun LogScreen(
     var routerLogsError by remember { mutableStateOf<String?>(null) }
     var routerLogsLoading by remember { mutableStateOf(false) }
     var routerTopicFilter by remember { mutableStateOf("الكل") }
-    val routerTopics = remember(routerLogs) {
-        (routerLogs ?: emptyList()).map { it.topics }.filter { it.isNotBlank() }.distinct().take(12)
+    val allRouterTopics = remember(routerLogs) {
+        (routerLogs ?: emptyList()).map { it.topics }.filter { it.isNotBlank() }.distinct()
     }
+    val routerTopics = allRouterTopics.take(12)
     val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
 
     // --- Diagnostic report sharing (user-reviewed preview only) ---
@@ -453,6 +454,15 @@ fun LogScreen(
                         }
                     }
 
+                    if (allRouterTopics.size > routerTopics.size) {
+                        Text(
+                            text = "تُعرض أول ${routerTopics.size} من ${allRouterTopics.size} موضوعاً؛ بقية المواضيع تظهر في البحث النصي.",
+                            fontFamily = CairoFontFamily, fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = Spacing.xl),
+                        )
+                    }
+
                     when {
                         routerLogsError != null -> {
                             Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
@@ -482,7 +492,7 @@ fun LogScreen(
                         }
                         filteredRouterLogs.isEmpty() -> {
                             EmptyState(
-                                message = if (searchQuery.isBlank()) "لا سجلات من الراوتر بعد" else "لا توجد سجلات من الراوتر تطابق البحث",
+                                message = when { !isConnected -> "غير متصل بالراوتر؛ اتصل أولاً لقراءة سجلاته"; searchQuery.isBlank() -> "لا سجلات من الراوتر بعد"; else -> "لا توجد سجلات من الراوتر تطابق البحث" },
                                 modifier = Modifier.fillMaxSize().weight(1f)
                             )
                         }

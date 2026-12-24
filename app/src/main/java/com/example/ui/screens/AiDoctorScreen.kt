@@ -888,11 +888,12 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 Icon(Icons.Filled.Cloud, contentDescription = null, tint = accent)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        if (isDefaultProvider) "Kiyara Router — المزود الافتراضي" else "مزود مخصص",
+                                        when { currentProvider == AiProvider.GEMINI -> "Google Gemini — API الرسمي"; currentProvider == AiProvider.META -> "Meta Muse — API الرسمي"; isDefaultProvider -> "Kiyara Router — المزود الافتراضي"; else -> "مزود مخصص" },
                                         fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = textColor
                                     )
                                     Text(
-                                        if (isDefaultProvider && apiKey.isBlank()) "أدخل مفتاح API الخاص بك للاستخدام؛ لا يوجد مفتاح مضمّن في التطبيق."
+                                        if (currentProvider == AiProvider.GEMINI || currentProvider == AiProvider.META) "مزود رسمي بمفتاحك الخاص؛ لا يوجد مفتاح مضمّن في التطبيق."
+                                        else if (isDefaultProvider && apiKey.isBlank()) "أدخل مفتاح API الخاص بك للاستخدام؛ لا يوجد مفتاح مضمّن في التطبيق."
                                         else if (isDefaultProvider) "المزود الافتراضي مع مفتاحك الخاص. يمكنك تغيير الحقول في أي وقت."
                                         else "تم تعديل الإعدادات الافتراضية؛ يمكنك استعادتها متى شئت.",
                                         fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued
@@ -965,7 +966,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                 Text("Meta Muse API الرسمي: $apiEndpoint", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
                                 Text(
                                     "يلزم مفتاح خاص بك تنشئه في dev.meta.ai ويُعرض مرة واحدة عند إنشائه؛ لا يوجد مفتاح مضمّن في التطبيق. " +
-                                        "الكلفة التقريبية لكل مليون توكن (إدخال/إخراج): Spark ‏$1.25/$4.25، وEmber ‏$0.07/$0.35، وWonder (معاينة) ‏$4/$20، وتُخصم من حسابك لدى Meta. " +
+                                        "الكلفة التقريبية المعلنة وقت كتابة التطبيق لكل مليون توكن (إدخال/إخراج)، وقد تتغير؛ تحقق من dev.meta.ai: Spark ‏$1.25/$4.25، وEmber ‏$0.07/$0.35، وWonder (معاينة) ‏$4/$20، وتُخصم من حسابك لدى Meta. " +
                                         "التوفر والفوترة يعتمدان على بلد الحساب ووسيلة الدفع المدعومة؛ إن رُفض الطلب تحقق من حسابك في dev.meta.ai.",
                                     fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued
                                 )

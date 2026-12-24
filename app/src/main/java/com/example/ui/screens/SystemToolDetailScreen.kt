@@ -184,7 +184,7 @@ fun SystemToolDetailScreen(
                                     )
                                 }
                             }
-                            IconButton(
+                            if (!isConsole) IconButton(
                                 onClick = { if (!isLoading) refreshData() },
                                 enabled = !isLoading,
                                 modifier = Modifier

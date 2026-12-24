@@ -199,11 +199,11 @@ data class TelegramBotItem(
 )
 
 data class TelegramNotificationSettings(
-    val notifyNewCardSold: Boolean = true,
-    val notifyServerReboot: Boolean = true,
-    val notifyHighCpu: Boolean = true,
+    val notifyNewCardSold: Boolean = false,
+    val notifyServerReboot: Boolean = false,
+    val notifyHighCpu: Boolean = false,
     val notifyNewActiveUser: Boolean = false,
-    val notifyDailySummary: Boolean = true
+    val notifyDailySummary: Boolean = false
 )
 
 /** One generic tool section read: retained rows plus the real total. */

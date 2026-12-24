@@ -180,11 +180,11 @@ fun CloudScreen(
                                         modifier = Modifier
                                             .size(10.dp)
                                             .clip(CircleShape)
-                                            .background(if (cloudInfo.ddnsEnabled) Color(0xFF22C55E) else netCraftColors().error)
+                                            .background(if (!cloudLoaded) Color.White.copy(alpha = 0.5f) else if (cloudInfo.ddnsEnabled) Color(0xFF22C55E) else netCraftColors().error)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (cloudInfo.ddnsEnabled) "الكلاود نشط ومفعل" else "الكلاود معطل",
+                                        text = if (!cloudLoaded) "حالة الكلاود غير مقروءة بعد" else if (cloudInfo.ddnsEnabled) "الكلاود نشط ومفعل" else "الكلاود معطل",
                                         color = Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
@@ -344,10 +344,10 @@ fun CloudScreen(
                             )
                             Spacer(modifier = Modifier.height(Spacing.xs))
                             Text(
-                                text = if (cloudInfo.updateTime) "مفعلة تلقائياً ✅" else "معطلة ❌",
+                                text = if (!cloudLoaded) "غير مقروءة بعد" else if (cloudInfo.updateTime) "مفعلة تلقائياً ✅" else "معطلة ❌",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (cloudInfo.updateTime) netCraftColors().success else netCraftColors().error,
+                                color = if (!cloudLoaded) MaterialTheme.colorScheme.onSurfaceVariant else if (cloudInfo.updateTime) netCraftColors().success else netCraftColors().error,
                                 fontFamily = CairoFontFamily
                             )
                         }
@@ -440,6 +440,7 @@ fun CloudScreen(
                             )
                             Switch(
                                 checked = cloudInfo.ddnsEnabled,
+                                enabled = cloudLoaded,
                                 onCheckedChange = { checked ->
                                     viewModel.setCloudDdns(
                                         checked,
@@ -469,6 +470,7 @@ fun CloudScreen(
                             )
                             Switch(
                                 checked = cloudInfo.updateTime,
+                                enabled = cloudLoaded,
                                 onCheckedChange = { checked ->
                                     viewModel.setCloudUpdateTime(
                                         checked,

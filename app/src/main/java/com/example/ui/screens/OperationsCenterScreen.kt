@@ -828,7 +828,7 @@ fun OperationsCenterScreen(
                             )
                             TextButton(
                                 onClick = { reloadBackups() },
-                                enabled = !backupsLoading,
+                                enabled = !backupsLoading && connection != null,
                                 modifier = Modifier.heightIn(min = Spacing.touchTarget),
                             ) {
                                 Text("تحديث القائمة", fontFamily = CairoFontFamily)
@@ -848,7 +848,11 @@ fun OperationsCenterScreen(
                                 color = colors.error,
                             )
                             backups.isEmpty() -> Text(
-                                "لا نسخة إعدادات محفوظة على الراوتر حالياً.",
+                                if (connection == null) {
+                                    "اتصل بالراوتر أولاً لقراءة نسخ الإعدادات المحفوظة عليه."
+                                } else {
+                                    "لا نسخة إعدادات محفوظة على الراوتر حالياً."
+                                },
                                 fontFamily = CairoFontFamily,
                                 color = colors.textSecondary,
                             )

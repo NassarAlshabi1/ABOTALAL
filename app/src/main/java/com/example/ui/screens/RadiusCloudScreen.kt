@@ -111,17 +111,18 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
         return true
     }
 
-    fun run(label: String, saveFirst: Boolean = true, block: suspend () -> String) {
+    fun run(label: String, saveFirst: Boolean = true, saveAfterSuccess: Boolean = false, block: suspend () -> String) {
         if (busy) return
         busy = true; status = null; isError = false
         scope.launch {
             try {
                 if (saveFirst && !saveSettings()) return@launch
                 status = block()
-                // Test-connection path saves only after the server
-                // accepted these settings, so a wrong token typed for a
-                // test never destroys the working saved one.
-                if (!saveFirst) saveSettings()
+                // Test-connection path saves only when the server
+                // actually verified the token (operator read), so a
+                // health-only check never overwrites the working saved
+                // token with an untested one.
+                if (saveAfterSuccess) saveSettings()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RadiusCloudException) {
@@ -199,14 +200,14 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             Button(
                                 onClick = {
-                                    run("اختبار الاتصال", saveFirst = false) {
+                                    run("اختبار الاتصال", saveFirst = false, saveAfterSuccess = (operatorId.toLongOrNull() ?: 0L) > 0L) {
                                         val c = client()
                                         if (!c.health()) throw RadiusCloudException("الخادم رد دون تأكيد الصحة")
                                         val op = operatorId.toLongOrNull()
                                         if (op != null && op > 0) {
                                             "متصل، والتوكن مقبول. كروت المشغّل الحالية: ${c.testConnection(op)}"
                                         } else {
-                                            "الخادم يعمل. أنشئ مشغّلاً لاختبار التوكن كاملاً"
+                                            "الخادم يعمل، لكن التوكن لم يُختبر ولم يُحفظ. أنشئ مشغّلاً أو أدخل رقمه لاختبار التوكن كاملاً"
                                         }
                                     }
                                 },
@@ -384,6 +385,9 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                                     fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.textMuted
                                 )
                             }
+                        }
+                        if (cards.size > 50) {
+                            Text("يُعرض أول 50 من ${cards.size} كرتاً وصلت من الخادم", fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.textMuted)
                         }
                         sessions.take(50).forEach { s ->
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
