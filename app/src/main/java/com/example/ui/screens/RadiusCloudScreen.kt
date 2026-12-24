@@ -40,7 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -302,7 +304,7 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                 item {
                     RadiusCard("إنشاء كروت على الخادم") {
                         Text(
-                            "تُولّد أسماء وكلمات مرور عشوائية قوية وتُرسل للخادم؛ تظهر هنا مرة واحدة بعد قبول الخادم فقط.",
+                            "تُولّد أسماء وكلمات مرور عشوائية قوية وتُرسل للخادم؛ كلمات المرور لا تُحفظ على الخادم بصورة قابلة للعرض، فانسخ المقبولة منها الآن قبل مغادرة الشاشة.",
                             fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.textMuted
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -330,7 +332,7 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                                     val inserted = client().createCards(opId, pid, batch)
                                     if (inserted >= batch.size) {
                                         generated = batch
-                                        "قُبلت $inserted كروت على الخادم، انسخها الآن فهي لا تُعرض مجدداً"
+                                        "قُبلت $inserted كروت على الخادم؛ انسخها الآن قبل مغادرة الشاشة"
                                     } else {
                                         // Partial acceptance: never present unaccepted
                                         // cards as sellable. Verify by username.
@@ -344,6 +346,19 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                             enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)
                         ) { Text("إنشاء دفعة كروت", fontFamily = CairoFontFamily) }
                         if (generated.isNotEmpty()) {
+                            val clipboard = LocalClipboardManager.current
+                            OutlinedButton(
+                                onClick = {
+                                    clipboard.setText(
+                                        AnnotatedString(
+                                            generated.joinToString("\n") { "${it.username}  ${it.password}" }
+                                        )
+                                    )
+                                    status = "نُسخت ${generated.size} كروت إلى الحافظة"
+                                    isError = false
+                                },
+                                enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)
+                            ) { Text("نسخ كل الكروت المقبولة", fontFamily = CairoFontFamily) }
                             SelectionContainer {
                                 Column {
                                     generated.forEach { card ->
@@ -397,6 +412,9 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                                     fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.textMuted
                                 )
                             }
+                        }
+                        if (sessions.size > 50) {
+                            Text("يُعرض أول 50 من ${sessions.size} جلسة وصلت من الخادم", fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.textMuted)
                         }
                     }
                 }

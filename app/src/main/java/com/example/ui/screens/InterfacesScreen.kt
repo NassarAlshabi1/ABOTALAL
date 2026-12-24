@@ -398,7 +398,7 @@ fun InterfaceItemCard(info: InterfaceStats) {
                         modifier = Modifier
                             .size(10.dp)
                             .background(
-                                color = if (info.running) Brand.success else netCraftColors().error,
+                                color = when { info.disabled -> netCraftColors().error; info.running -> Brand.success; else -> netCraftColors().warning },
                                 shape = CircleShape
                             )
                     )
@@ -413,7 +413,11 @@ fun InterfaceItemCard(info: InterfaceStats) {
 
                 // Type label chip
                 Text(
-                    text = info.type,
+                    text = info.type + " • " + when {
+                        info.disabled -> "معطّل"
+                        info.running -> "متصل"
+                        else -> "مفعّل بلا رابط"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,

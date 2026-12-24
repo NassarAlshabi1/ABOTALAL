@@ -273,7 +273,7 @@ fun OperationsCenterScreen(
                         )
                         if (pendingCount > 0 || expiredCount > 0 || syncState.conflicts.isNotEmpty()) {
                             AlertLine(
-                                "$pendingCount عملية معلقة • $expiredCount كرت منتهٍ مؤكد • " +
+                                "$pendingCount عملية تحتاج متابعة • $expiredCount كرت منتهٍ مؤكد • " +
                                     "${syncState.conflicts.size} تعارض للمراجعة",
                             )
                         }

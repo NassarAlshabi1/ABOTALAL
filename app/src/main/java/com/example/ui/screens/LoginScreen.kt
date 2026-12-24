@@ -609,7 +609,7 @@ fun LoginScreen(
                                     AccessModeOption(
                                         selected = connectionMode != 3,
                                         icon = Icons.Filled.Lan,
-                                        title = "دخول محلي",
+                                        title = "دخول مباشر",
                                         subtitle = "IP / كلاود / دومين",
                                         onClick = { connectionMode = lastLocalMode }
                                     )
@@ -626,7 +626,7 @@ fun LoginScreen(
 
                                 if (connectionMode != 3) {
                                     Text(
-                                        text = "عنوان الراوتر على الشبكة المحلية",
+                                        text = when (connectionMode) { 1 -> "اسم MikroTik Cloud DDNS"; 2 -> "دومين الراوتر"; else -> "عنوان IP الراوتر على الشبكة المحلية" },
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1224,7 +1224,7 @@ fun LoginScreen(
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Text(text = "هل يوجد حساب؟", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(text = "لا حساب ولا ترخيص", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
 
                                     // اختبار الاتصال
