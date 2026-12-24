@@ -59,6 +59,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -284,9 +285,26 @@ fun DesignsScreen(
     }
 
     val logoImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let {
-            activeDesign?.let { d ->
-                viewModel.updateDraft(d.copy(logoOn = true, logoUrl = it.toString()))
+        val picked = uri ?: return@rememberLauncherForActivityResult
+        val design = activeDesign ?: return@rememberLauncherForActivityResult
+        // Copy into app storage like the background: a raw content://
+        // grant dies with the picker session, leaving logoOn=true with
+        // a silently missing logo in preview and print.
+        coroutineScope.launch {
+            try {
+                val storedImage = withContext(AppDispatchers.io) {
+                    copyBackgroundToAppStorage(context, picked, design.id + "_logo")
+                }
+                if (storedImage != null) {
+                    viewModel.updateDraft(design.copy(logoOn = true, logoUrl = storedImage))
+                    AppFeedback.info("نُسخ الشعار إلى تخزين التطبيق؛ احفظ التصميم لتثبيته")
+                } else {
+                    AppFeedback.error("تعذر قراءة صورة الشعار")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppFeedback.error("فشل حفظ الشعار: ${e.localizedMessage ?: "خطأ غير معروف"}")
             }
         }
     }
@@ -659,14 +677,7 @@ fun DesignsScreen(
                                 }
                                 
                                 OutlinedButton(
-                                    onClick = {
-                                        val design = activeDesign
-                                        if (design.userManagerPackageId.isNullOrBlank() && design.hotspotPackageId.isNullOrBlank()) {
-                                            AppFeedback.info("اختر باقة User Manager أو Hotspot قبل إضافة الخلفية", long = true)
-                                        } else {
-                                            bgImagePicker.launch("image/*")
-                                        }
-                                    },
+                                    onClick = { bgImagePicker.launch("image/*") },
                                     enabled = !isBackgroundBusy && !remoteBgDownloading && pendingSave == null,
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(Radii.sm)
@@ -764,7 +775,15 @@ fun DesignsScreen(
                             title = "اسم المستخدم (Username)",
                             element = design.username,
                             onElementChange = { newElement ->
-                                viewModel.updateDraft(design.copy(username = newElement))
+                                // One switch only: element visibility and the
+                                // print flag are the same fact, kept in sync
+                                // so neither can silently veto the other.
+                                viewModel.updateDraft(
+                                    design.copy(
+                                        username = newElement,
+                                        showUsername = newElement.show,
+                                    )
+                                )
                             },
                             step = design.moveStep,
                             onStepChange = { newStep ->
@@ -772,11 +791,6 @@ fun DesignsScreen(
                             },
                             cardWidth = cardSize(design).first,
                             cardHeight = cardSize(design).second,
-                            showUsernameToggle = true,
-                            isUsernameEnabled = design.showUsername,
-                            onUsernameToggle = { enabled ->
-                                viewModel.updateDraft(design.copy(showUsername = enabled))
-                            },
                             onColorRequest = {
                                 currentColorValue = design.username.color
                                 showColorPickerFor = "لون اسم المستخدم"
@@ -937,6 +951,32 @@ fun DesignsScreen(
                         )
                     }
                     
+                    // اسم الباقة
+                    item {
+                        ElementEditorCard(
+                            title = "اسم الباقة (Profile)",
+                            element = design.profile,
+                            onElementChange = { newElement ->
+                                viewModel.updateDraft(design.copy(profile = newElement))
+                            },
+                            step = design.moveStep,
+                            onStepChange = { newStep ->
+                                viewModel.updateDraft(design.copy(moveStep = newStep))
+                            },
+                            cardWidth = cardSize(design).first,
+                            cardHeight = cardSize(design).second,
+                            withText = true,
+                            textLabel = "عنوان الباقة (يسبق اسم الباقة عند الطباعة)",
+                            onColorRequest = {
+                                currentColorValue = design.profile.color
+                                showColorPickerFor = "لون اسم الباقة"
+                                onColorSelectedCallback = { c ->
+                                    viewModel.updateDraft(design.copy(profile = design.profile.copy(color = c)))
+                                }
+                            }
+                        )
+                    }
+
                     // ملاحظة الصفحة
                     item {
                         ElementEditorCard(
@@ -1003,6 +1043,28 @@ fun DesignsScreen(
                             )
                             
                             if (design.barcodeOn) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                                ) {
+                                    FilterChip(
+                                        selected = design.barcodeType != "qr",
+                                        onClick = {
+                                            viewModel.updateDraft(design.copy(barcodeType = "barcode"))
+                                        },
+                                        label = { Text("باركود Code128 (رمز الكرت)") },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FilterChip(
+                                        selected = design.barcodeType == "qr",
+                                        onClick = {
+                                            viewModel.updateDraft(design.copy(barcodeType = "qr"))
+                                        },
+                                        label = { Text("QR (الرمز:كلمة المرور)") },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1261,7 +1323,7 @@ fun DesignsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "معاينة الكرت الفورية",
+                            text = "معاينة الكرت (قيم توضيحية)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = netCraftColors().primary
@@ -1303,7 +1365,7 @@ fun DesignsScreen(
                         }
                     }
                     Text(
-                        text = "اسحب داخل المعاينة لتحريك رقم الكرت",
+                        text = if (activeDesign?.username?.show == true) "اسحب داخل المعاينة لتحريك رقم الكرت" else "اسم المستخدم مخفي؛ فعّله من بطاقته أعلاه لتحريكه بالسحب",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
