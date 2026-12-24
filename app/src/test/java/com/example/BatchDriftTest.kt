@@ -24,6 +24,17 @@ class BatchDriftTest {
     )
 
     @Test
+    fun `disabled only is drift`() {
+        val drift = BatchDrift.compare(
+            listOf(UserManagerUser("a", password = "pw-a", profile = "p1")),
+            listOf(BatchDrift.LiveCard("a", "pw-a", "p1", disabled = true)),
+        )
+        assertTrue(drift.hasDrift)
+        assertEquals(listOf("a"), drift.disabled)
+        assertTrue(drift.summaryAr().contains("معطلة"))
+    }
+
+    @Test
     fun `drift names missing password profile and disabled cards`() {
         val drift = BatchDrift.compare(frozen, live)
         assertTrue(drift.compared)

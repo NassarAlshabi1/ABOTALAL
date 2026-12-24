@@ -29,6 +29,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.print.PageRange
 import android.print.PrintAttributes
@@ -1425,29 +1427,53 @@ object CardPrintAndExportHelper {
      * Direct print of real generated batch. [users] must already be the
      * printable set (profile-linked only, per P0); exactly those print.
      */
+    /**
+     * Returns true only when the system print dialog was actually
+     * handed the job. [onOutcome] reports the job's real end
+     * (completed — including save-as-PDF — vs cancelled/failed):
+     * callers must mark a batch printed from there, never at handoff,
+     * or a cancelled dialog still leaves «طُبعت سابقاً» behind.
+     */
     fun printVoucherBatchDirectly(
         context: Context,
         batch: GeneratedBatchRecord,
         users: List<UserManagerUser>,
         config: CardTemplateConfig,
-        customBgBitmap: Bitmap? = null
-    ) {
+        customBgBitmap: Bitmap? = null,
+        onOutcome: ((completed: Boolean) -> Unit)? = null
+    ): Boolean {
         if (users.isEmpty()) {
             AppFeedback.info("لا توجد كروت فعلية للطباعة", long = true)
-            return
+            return false
         }
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager == null) {
             AppFeedback.info("خدمة الطباعة غير متوفرة في هذا الجهاز!", long = true)
-            return
+            return false
         }
         val assets = loadAssets(context, config, customBgBitmap)
         warnLayoutIssues(layoutFor(config))
-        printManager.print(
+        val job = printManager.print(
             "NetCraft - كروت ${batch.batchId}",
             cardPrintAdapter(context, config, users, batch, assets, "NetCraft_TK_${batch.batchId}.pdf"),
             printAttributesFor(config)
         )
+        if (onOutcome != null) {
+            // PrintJob has no callback; poll like VoucherHtmlPrinter.
+            val handler = Handler(Looper.getMainLooper())
+            val startedAt = System.currentTimeMillis()
+            fun poll() {
+                when {
+                    job.isCompleted -> onOutcome(true)
+                    job.isCancelled || job.isFailed -> onOutcome(false)
+                    System.currentTimeMillis() - startedAt > 30 * 60 * 1000L ->
+                        onOutcome(false)
+                    else -> handler.postDelayed({ poll() }, 500L)
+                }
+            }
+            handler.postDelayed({ poll() }, 500L)
+        }
+        return true
     }
 
     private val pdfExportInProgress = java.util.concurrent.atomic.AtomicBoolean(false)

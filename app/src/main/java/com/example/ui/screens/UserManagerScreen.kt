@@ -1023,19 +1023,21 @@ fun UserManagerScreen(
                                                     )
                                                     printingBatchId = batch.batchId
                                                     try {
-                                                        CardPrintAndExportHelper.printVoucherBatchDirectly(
+                                                        val printStarted = CardPrintAndExportHelper.printVoucherBatchDirectly(
                                                             context = context,
                                                             batch = printBatch,
                                                             users = cardsToPrint,
-                                                            config = CardPrintAndExportHelper.loadTemplateConfig(context, templateName)
+                                                            config = CardPrintAndExportHelper.loadTemplateConfig(context, templateName),
+                                                            onOutcome = { completed ->
+                                                                if (completed && batch.credentialsStale) {
+                                                                    viewModel.clearStaleBatch(batch.batchId)
+                                                                }
+                                                            }
                                                         )
-                                                        // Only after the handoff returns: the
-                                                        // system print dialog owns the rest.
                                                         stalePrintConfirmedId = null
-                                                        if (batch.credentialsStale) {
-                                                            viewModel.clearStaleBatch(batch.batchId)
+                                                        if (printStarted) {
+                                                            feedbackMessage = "تم تسليم ${cardsToPrint.size} كرت إلى نظام الطباعة؛ أكمل من نافذة الطباعة."
                                                         }
-                                                        feedbackMessage = "تم تسليم ${cardsToPrint.size} كرت إلى نظام الطباعة؛ أكمل من نافذة الطباعة."
                                                     } catch (e: Exception) {
                                                         feedbackMessage = "تعذر بدء الطباعة: ${e.message ?: "خطأ غير معروف"}"
                                                     } finally {

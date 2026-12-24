@@ -38,7 +38,7 @@ object BatchDrift {
     ) {
         val hasDrift: Boolean
             get() = missing.isNotEmpty() || passwordChanged.isNotEmpty() ||
-                profileChanged.isNotEmpty()
+                profileChanged.isNotEmpty() || disabled.isNotEmpty()
 
         /** Honest Arabic summary naming every drifted card (capped). */
         fun summaryAr(cap: Int = 20): String {
@@ -46,7 +46,7 @@ object BatchDrift {
                 return "لا قائمة حية من الراوتر للمقارنة؛ حدّث البيانات " +
                     "قبل إعادة الطباعة للتحقق من الانحراف."
             }
-            if (!hasDrift && disabled.isEmpty()) {
+            if (!hasDrift) {
                 return "لا انحراف: كروت السجل مطابقة لقائمة الراوتر الحالية."
             }
             fun named(list: List<String>): String {

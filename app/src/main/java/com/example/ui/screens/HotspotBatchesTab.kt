@@ -242,7 +242,7 @@ fun HotspotBatchesTab(
                                     return@Button
                                 }
                                 try {
-                                    CardPrintAndExportHelper
+                                    val printStarted = CardPrintAndExportHelper
                                         .printVoucherBatchDirectly(
                                             context = context,
                                             batch = GeneratedBatchRecord(
@@ -260,16 +260,28 @@ fun HotspotBatchesTab(
                                                 .loadTemplateConfig(
                                                     context, templateName,
                                                 ),
+                                            onOutcome = { completed ->
+                                                if (completed) {
+                                                    viewModel.markBatchPrinted(batch.batchId)
+                                                    if (stale) {
+                                                        viewModel.clearStaleBatch(batch.batchId)
+                                                    }
+                                                } else {
+                                                    AppFeedback.error(
+                                                        "لم تكتمل الطباعة (إلغاء أو فشل)؛ " +
+                                                            "لم تُوسم الدفعة كمطبوعة.",
+                                                        long = true,
+                                                    )
+                                                }
+                                            },
                                         )
-                                    viewModel.markBatchPrinted(batch.batchId)
-                                    if (stale) {
-                                        viewModel.clearStaleBatch(batch.batchId)
-                                    }
                                     confirmedBatchId = null
-                                    AppFeedback.success(
-                                        "تم تسليم ${cards.size} كرت إلى " +
-                                            "نظام الطباعة؛ أكمل من نافذة الطباعة."
-                                    )
+                                    if (printStarted) {
+                                        AppFeedback.success(
+                                            "تم تسليم ${cards.size} كرت إلى " +
+                                                "نظام الطباعة؛ أكمل من نافذة الطباعة."
+                                        )
+                                    }
                                 } catch (e: Exception) {
                                     AppFeedback.error(
                                         "تعذر بدء الطباعة: ${e.message ?: "خطأ غير معروف"}",

@@ -3443,14 +3443,23 @@ fun UserManagerBatchFullDialog(
                                                                                 titleText = posTextForBatch
                                                                                     ?: templateCfg.posConfig.titleText
                                                                             )
-                                                                        )
+                                                                        ),
+                                                                        onOutcome = { completed ->
+                                                                            if (completed) {
+                                                                                viewModel.markBatchPrinted(batch.batchId)
+                                                                                if (batch.credentialsStale) {
+                                                                                    viewModel.clearStaleBatch(batch.batchId)
+                                                                                }
+                                                                            } else {
+                                                                                AppFeedback.error(
+                                                                                    "لم تكتمل الطباعة (إلغاء أو فشل)؛ لم تُوسم الدفعة كمطبوعة.",
+                                                                                    long = true,
+                                                                                )
+                                                                            }
+                                                                        }
                                                                     )
-                                                                    viewModel.markBatchPrinted(batch.batchId)
                                                                     reprintConfirmedId = null
                                                                     credentialWarningConfirmedId = null
-                                                                    if (batch.credentialsStale) {
-                                                                        viewModel.clearStaleBatch(batch.batchId)
-                                                                    }
                                                                 },
                                                                 enabled = !controlsLocked,
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -4517,9 +4526,18 @@ fun UserManagerBatchFullDialog(
                 context = context,
                 batch = batch,
                 users = previewBatchUsers,
-                config = cfg
+                config = cfg,
+                onOutcome = { completed ->
+                    if (completed) {
+                        viewModel.markBatchPrinted(batch.batchId)
+                    } else {
+                        AppFeedback.error(
+                            "لم تكتمل الطباعة (إلغاء أو فشل)؛ لم تُوسم الدفعة كمطبوعة.",
+                            long = true,
+                        )
+                    }
+                }
             )
-            viewModel.markBatchPrinted(batch.batchId)
             showInAppPrintPreview = false
         }
     }
