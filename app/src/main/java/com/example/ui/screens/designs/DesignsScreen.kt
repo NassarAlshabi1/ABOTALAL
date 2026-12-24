@@ -1271,9 +1271,13 @@ fun DesignsScreen(
                                 shape = RoundedCornerShape(Radii.sm),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "حذف")
+                                Icon(Icons.Default.Delete, contentDescription = "حذف التصميم المحفوظ")
                                 Spacer(modifier = Modifier.width(Spacing.xs))
-                                Text("حذف")
+                                Text(
+                                    if (draftDirty) "حذف المحفوظ (المسودة تبقى)" else "حذف التصميم",
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
                             }
                         }
 

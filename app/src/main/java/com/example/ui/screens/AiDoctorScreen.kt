@@ -578,7 +578,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     title = {
                         Column {
                             Text("AI Doctor", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, color = Color.White)
-                            Text("فحص وقراءة فقط لراوتر MikroTik", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+                            Text("فحص وقراءة فقط؛ أي إصلاح اختياري ولا يُطبق إلا بتأكيدك", fontFamily = CairoFontFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
                         }
                     },
                     navigationIcon = {

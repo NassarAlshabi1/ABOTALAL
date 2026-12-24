@@ -315,7 +315,7 @@ fun TelegramBotConfigScreen(
                         onClick = { selectedTab = 2 },
                         text = {
                             Text(
-                                text = "أوامر السيرفر",
+                                text = "أوامر السيرفر (غير مفعّلة)",
                                 fontFamily = CairoFontFamily,
                                 fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 13.sp
