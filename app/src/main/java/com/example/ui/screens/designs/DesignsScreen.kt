@@ -21,6 +21,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -182,6 +185,14 @@ fun DesignsScreen(
 
     fun requestSave(design: Design, successMessage: String, previousBgUrlToDelete: String? = null) {
         if (pendingSave != null || isMutating) return
+        if (design.name.isBlank()) {
+            AppFeedback.error("أدخل اسماً للتصميم قبل الحفظ")
+            return
+        }
+        if (designs.any { it.id != design.id && it.name.trim().equals(design.name.trim(), ignoreCase = true) }) {
+            AppFeedback.error("يوجد تصميم آخر بنفس الاسم؛ غيّر الاسم قبل الحفظ")
+            return
+        }
         pendingSave = PendingDesignSave(design, successMessage, previousBgUrlToDelete)
         viewModel.saveDesign(design)
     }
@@ -394,14 +405,16 @@ fun DesignsScreen(
                             }
                         } else {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
                                 designs.forEach { design ->
                                     val isSel = (selectedDesign?.id == design.id)
                                     Card(
                                         modifier = Modifier
-                                            .weight(1f)
+                                            .widthIn(min = 120.dp, max = 180.dp)
                                             .clickable { if (!isSel) guardDiscard { viewModel.selectDesign(design.id) } },
                                         shape = RoundedCornerShape(Radii.sm),
                                         colors = CardDefaults.cardColors(

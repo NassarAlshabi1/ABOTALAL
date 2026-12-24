@@ -1246,7 +1246,7 @@ internal fun RecentActivitiesPanel(
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(
-                            "عرض الكل ($totalActivities)",
+                            "عرض السجل الكامل ($totalActivities)",
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,

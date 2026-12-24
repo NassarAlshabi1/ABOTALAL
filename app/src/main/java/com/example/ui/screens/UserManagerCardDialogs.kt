@@ -591,7 +591,7 @@ fun RenewCardDialog(
                                     }
 
                                     Text(
-                                        text = "${profile.price} د.ع",
+                                        text = "السعر: ${profile.price}",
                                         fontFamily = CairoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,

@@ -647,7 +647,7 @@ fun OperationsCenterScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = connection != null && !healthBusy && !syncState.running,
+                            enabled = connection != null && !healthBusy && maintenanceBusy == null && !syncState.running,
                         )
                         health?.let { snapshot ->
                             Text(
@@ -704,7 +704,7 @@ fun OperationsCenterScreen(
                             icon = Icons.Filled.Backup,
                             title = "إنشاء نسخة إعدادات الراوتر",
                             busy = maintenanceBusy == "router-backup",
-                            enabled = maintenanceBusy == null && connection != null && !syncState.running,
+                            enabled = maintenanceBusy == null && !healthBusy && connection != null && !syncState.running,
                         ) {
                             maintenanceBusy = "router-backup"
                             viewModel.createRouterBackup(
@@ -720,7 +720,7 @@ fun OperationsCenterScreen(
                             icon = Icons.Filled.Backup,
                             title = "نسخ قاعدة User Manager على الراوتر",
                             busy = maintenanceBusy == "um-backup",
-                            enabled = maintenanceBusy == null && connection != null && !syncState.running,
+                            enabled = maintenanceBusy == null && !healthBusy && connection != null && !syncState.running,
                         ) {
                             maintenanceBusy = "um-backup"
                             viewModel.backupUserManagerDatabase(
@@ -735,7 +735,7 @@ fun OperationsCenterScreen(
                             icon = Icons.Filled.CleaningServices,
                             title = "حذف الكروت المنتهية المؤكدة ($expiredCount)",
                             busy = maintenanceBusy == "expired",
-                            enabled = maintenanceBusy == null && connection != null && expiredCount > 0 && !syncState.running,
+                            enabled = maintenanceBusy == null && !healthBusy && connection != null && expiredCount > 0 && !syncState.running,
                         ) {
                             pendingAction = PendingMaintenance.Expired(expiredCount)
                         }
@@ -743,7 +743,7 @@ fun OperationsCenterScreen(
                             icon = Icons.Filled.Group,
                             title = "إغلاق كل جلسات User Manager وحذف سجلات الاستخدام",
                             busy = maintenanceBusy == "sessions",
-                            enabled = maintenanceBusy == null && connection != null && !syncState.running,
+                            enabled = maintenanceBusy == null && !healthBusy && connection != null && !syncState.running,
                         ) {
                             pendingAction = PendingMaintenance.StaleSessions
                         }
@@ -880,14 +880,14 @@ fun OperationsCenterScreen(
                         }
                         IconButton(
                             onClick = { pendingAction = PendingMaintenance.Restore(backup.name) },
-                            enabled = maintenanceBusy == null && connection != null && !backupsLoading,
+                            enabled = maintenanceBusy == null && !healthBusy && connection != null && !backupsLoading,
                             modifier = Modifier.size(Spacing.touchTarget),
                         ) {
                             Icon(Icons.Filled.Restore, contentDescription = "استعادة ${backup.name}")
                         }
                         IconButton(
                             onClick = { pendingAction = PendingMaintenance.DeleteBackup(backup.name) },
-                            enabled = maintenanceBusy == null && connection != null && !backupsLoading,
+                            enabled = maintenanceBusy == null && !healthBusy && connection != null && !backupsLoading,
                             modifier = Modifier.size(Spacing.touchTarget),
                         ) {
                             Icon(

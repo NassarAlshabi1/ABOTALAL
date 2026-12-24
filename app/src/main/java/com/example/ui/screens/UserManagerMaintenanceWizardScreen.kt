@@ -355,7 +355,7 @@ fun UserManagerMaintenanceWizardScreen(
                 viewModel.cleanStaleUserManagerSessions(
                     onSuccess = { n ->
                         counts[index] = n
-                        done(true, "نُظّف $n جلسة/سجل")
+                        done(true, "أُغلق $n جلسة وحُذفت سجلات الاستخدام")
                     },
                     onError = { done(false, SafeFailure.messageAr(it)) },
                 )
@@ -385,6 +385,8 @@ fun UserManagerMaintenanceWizardScreen(
                     onSuccess = {
                         counts[index] = restoring
                         if (maintenanceFinished) {
+                            disabledHotspotIds = emptyList()
+                            restoredFromDisk = false
                             done(true, "أُعيد تفعيل $restoring خادم Hotspot")
                         } else {
                             // Emergency recovery: service is back, sequence

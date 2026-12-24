@@ -498,7 +498,7 @@ fun ToolsScreen(
                                     ToolGridItem("logs", "سجل النشاط وسجلات الراوتر", Icons.AutoMirrored.Filled.ListAlt, Brand.accent),
                                     ToolGridItem("users", "المستخدمون والصلاحيات (عرض فقط)", Icons.Filled.AdminPanelSettings, Brand.success),
                                     ToolGridItem("reboot", "إعادة تشغيل (Reboot)", Icons.Filled.RestartAlt, Brand.error),
-                                    ToolGridItem("backup", "ملفات النسخ الاحتياطي (عرض فقط)", Icons.Filled.CloudUpload, Color(0xFF8B5CF6))
+                                    ToolGridItem("backup", "كل ملفات الراوتر (عرض فقط)", Icons.Filled.CloudUpload, Color(0xFF8B5CF6))
                                 ),
                                 onItemClick = { item ->
                                     when (item.id) {
@@ -530,7 +530,7 @@ fun ToolsScreen(
                                     ToolGridItem("dhcp_relay", "DHCP Relay (عرض فقط)", Icons.AutoMirrored.Filled.AltRoute, Color(0xFF6366F1)),
                                     // /ip/dns/static/print: static DNS entries, which is
                                     // also where blocked-site entries live — one card only.
-                                    ToolGridItem("dns", "سجلات DNS الثابتة والحظر (عرض فقط)", Icons.Filled.Language, Color(0xFF06B6D4)),
+                                    ToolGridItem("dns", "سجلات DNS الثابتة (عرض فقط)", Icons.Filled.Language, Color(0xFF06B6D4)),
                                     ToolGridItem("arp", "جدول ARP (عرض فقط)", Icons.Filled.FormatListNumbered, Brand.textMuted),
                                     ToolGridItem("ip_bindings", "قيود IP Binding (عرض وحذف)", Icons.Filled.LinkOff, Brand.error)
                                 ),
@@ -627,7 +627,7 @@ fun ToolsScreen(
                                 items = listOf(
                                     ToolGridItem("cloud", "سحابة مايكروتيك (DDNS والنسخ السحابي)", Icons.Filled.Cloud, Brand.primary),
                                     ToolGridItem("resources", "موارد الجهاز CPU/ذاكرة (عرض فقط)", Icons.Filled.Memory, Brand.primary),
-                                    ToolGridItem("graphing_interface", "رسوم مرور الواجهات (عرض فقط)", Icons.Filled.Insights, Brand.accent),
+                                    ToolGridItem("graphing_interface", "إعدادات رسوم الواجهات (عرض فقط)", Icons.Filled.Insights, Brand.accent),
                                     ToolGridItem("routerboard", "RouterBOARD (عرض فقط)", Icons.Filled.DeveloperBoard, Color(0xFF7C3AED)),
                                     ToolGridItem("health", "صحة الجهاز Health (عرض فقط)", Icons.Filled.Favorite, Brand.error)
                                 ),

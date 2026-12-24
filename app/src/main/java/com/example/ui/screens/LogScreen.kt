@@ -614,7 +614,7 @@ fun LogScreen(
                                                         type = "text/plain"
                                                         putExtra(
                                                             Intent.EXTRA_SUBJECT,
-                                                            "تقرير تشخيص ABOTALAL"
+                                                            "تقرير تشخيص NetCraft"
                                                         )
                                                         putExtra(
                                                             Intent.EXTRA_TEXT,
@@ -655,7 +655,7 @@ fun LogScreen(
                                             ) as ClipboardManager
                                             clipboard.setPrimaryClip(
                                                 ClipData.newPlainText(
-                                                    "تقرير تشخيص ABOTALAL",
+                                                    "تقرير تشخيص NetCraft",
                                                     report
                                                 )
                                             )

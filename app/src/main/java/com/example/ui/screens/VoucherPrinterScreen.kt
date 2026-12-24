@@ -3395,7 +3395,7 @@ fun VoucherPrinterScreen(
                 ) {
                     Icon(Icons.Filled.Print, contentDescription = null, tint = Color.White)
                     Spacer(modifier = Modifier.width(Spacing.sm))
-                    Text("بدء عملية الطباعة وتصدير كملف PDF", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("طباعة الكروت (وتصدير PDF من حوار النظام)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
 
                 // Direct PDF export to Downloads (HTML path): sequential

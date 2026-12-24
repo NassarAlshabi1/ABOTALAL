@@ -574,7 +574,7 @@ fun DashboardScreen(
                     )
                     ServiceCard(
                         modifier = Modifier.weight(1f),
-                        title = "استيراد كروت",
+                        title = "إدارة واستيراد الكروت",
                         icon = Icons.Filled.UploadFile,
                         backgroundColor = appColors.successContainer,
                         contentColor = appColors.onSuccessContainer,
