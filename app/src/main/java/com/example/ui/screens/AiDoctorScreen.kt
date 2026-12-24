@@ -1124,8 +1124,8 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             }
                         }
 
-                        DoctorSectionCard(title = "الموصل (متقدم، اختياري)", icon = Icons.Filled.Router, card = card, textColor = textColor) {
-                            Text("موصل قائم ومتوافق إن وُجد. اختبار الوصول لا يثبت دعم بروتوكول MikroTik، ولا تُرسل إليه بيانات اعتماد المزود.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
+                        DoctorSectionCard(title = "الموصل (غير مستخدم في التحليل حالياً)", icon = Icons.Filled.Router, card = card, textColor = textColor) {
+                            Text("تنبيه صريح: هذا الرابط يُحفظ ويُختبر وصوله فقط؛ لا يُمرَّر إلى التحليل ولا إلى الراوتر ولا يغيّر أي سلوك في التطبيق حالياً. اختبار الوصول لا يثبت دعم بروتوكول MikroTik، ولا تُرسل إليه بيانات اعتماد المزود.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)
                             DoctorField(connectorUrl, { connectorUrl = it }, "Connector URL (اختياري)", "رابط موصل قائم ومتوافق")
                             OutlinedButton(onClick = { testConnector() }, enabled = !isTestingConnector) {
                                 if (isTestingConnector) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)

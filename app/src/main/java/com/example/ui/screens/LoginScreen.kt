@@ -678,8 +678,8 @@ fun LoginScreen(
 
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
-                                                    color = netCraftColors().successContainer,
-                                                    modifier = Modifier.clickable { if (detectedGateway.isNotBlank()) routerHost = detectedGateway }
+                                                    color = if (detectedGateway.isNotBlank()) netCraftColors().successContainer else netCraftColors().warningContainer,
+                                                    modifier = Modifier.clickable(enabled = detectedGateway.isNotBlank()) { routerHost = detectedGateway }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp),
@@ -696,7 +696,7 @@ fun LoginScreen(
                                                             text = if (detectedGateway.isNotBlank()) "بوابة الراوتر: $detectedGateway ⚡" else "لم تُكتشف بوابة تلقائياً",
                                                             fontSize = 11.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = netCraftColors().onSuccessContainer
+                                                            color = if (detectedGateway.isNotBlank()) netCraftColors().onSuccessContainer else netCraftColors().onWarningContainer
                                                         )
                                                     }
                                                 }

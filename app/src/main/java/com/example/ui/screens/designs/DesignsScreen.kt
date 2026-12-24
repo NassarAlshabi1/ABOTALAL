@@ -307,11 +307,14 @@ fun DesignsScreen(
                     actionIconContentColor = Color.White
                 ),
                 actions = {
-                    IconButton(onClick = {
-                        activeDesign?.let { d ->
-                            designPendingPdf = d
-                        }
-                    }) {
+                    IconButton(
+                        onClick = {
+                            activeDesign?.let { d ->
+                                designPendingPdf = d
+                            }
+                        },
+                        enabled = activeDesign != null,
+                    ) {
                         Icon(Icons.Default.PictureAsPdf, contentDescription = "معاينة PDF وطباعة")
                     }
                     IconButton(onClick = { guardDiscard { viewModel.createNewDesign() } }, enabled = !isLoading && !isMutating && pendingSave == null && pendingDelete == null) {

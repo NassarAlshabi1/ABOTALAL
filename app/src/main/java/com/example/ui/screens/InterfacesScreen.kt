@@ -195,7 +195,7 @@ fun InterfacesScreen(
                                 }
                                 
                                 Text(
-                                    text = "إعادة التشغيل ستؤدي لقطع اتصال جميع العملاء وفصل الهوتسبوت لدقيقتين لإعادة جدولة موارد الخدمة.",
+                                    text = "إعادة التشغيل ستقطع اتصال جميع العملاء حتى يكتمل إقلاع الراوتر؛ المدة تعتمد على الجهاز ولا يتحقق التطبيق من عودته.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
                                     modifier = Modifier.padding(top = Spacing.sm, bottom = Spacing.lg)
@@ -333,7 +333,7 @@ fun InterfacesScreen(
                                 modifier = Modifier.size(64.dp)
                             )
                             Text(
-                                text = "تم تنفيذ إعادة التشغيل",
+                                text = "أُرسل أمر إعادة التشغيل",
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.displaySmall,
                                 textAlign = TextAlign.Center
