@@ -1136,7 +1136,7 @@ class MikroTikRepository(
                     HotspotProfile(
                         name = it["name"] ?: "default",
                         sharedUsers = it["shared-users"] ?: "1",
-                        rateLimit = it["rate-limit"] ?: "unlimited",
+                        rateLimit = it["rate-limit"]?.ifBlank { "unlimited" } ?: "unlimited",
                         keepaliveTimeout = it["keepalive-timeout"] ?: "2m"
                     )
                 }
@@ -1749,7 +1749,7 @@ class MikroTikRepository(
                                     HotspotProfile(
                                         name = it["name"] ?: "default",
                                         sharedUsers = it["shared-users"] ?: "1",
-                                        rateLimit = it["rate-limit"] ?: "unlimited",
+                                        rateLimit = it["rate-limit"]?.ifBlank { "unlimited" } ?: "unlimited",
                                         keepaliveTimeout = it["keepalive-timeout"] ?: "2m",
                                     )
                                 }
@@ -2246,7 +2246,7 @@ class MikroTikRepository(
                             HotspotProfile(
                                 name = it["name"] ?: "default",
                                 sharedUsers = it["shared-users"] ?: "1",
-                                rateLimit = it["rate-limit"] ?: "unlimited",
+                                rateLimit = it["rate-limit"]?.ifBlank { "unlimited" } ?: "unlimited",
                                 keepaliveTimeout = it["keepalive-timeout"] ?: "2m"
                             )
                         }
@@ -2773,11 +2773,18 @@ class MikroTikRepository(
                 val params = mutableMapOf("name" to profile.name)
                 if (profile.rateLimit.isNotBlank() && profile.rateLimit != "unlimited") params["rate-limit"] = profile.rateLimit
                 if (profile.sharedUsers.isNotBlank()) params["shared-users"] = profile.sharedUsers
-                if (profile.keepaliveTimeout.isNotBlank()) params["keepalive-timeout"] = profile.keepaliveTimeout
+                // Blank means no idle timeout (as in edit), not the
+                // RouterOS default the omission would silently take.
+                params["keepalive-timeout"] = profile.keepaliveTimeout.trim().ifEmpty { "none" }
                 napi.executeStrict("/ip/hotspot/user/profile/add", params)
                 insertActivityLog("إضافة بروفايل هوتسبوت", "تم إضافة البروفايل '${profile.name}' على الراوتر", host)
                 if (sessionGuard.isActive(generation)) {
-                    _hotspotProfiles.update { it + profile }
+                    _hotspotProfiles.update {
+                        it + profile.copy(
+                            keepaliveTimeout = profile.keepaliveTimeout.trim().ifEmpty { "none" },
+                            rateLimit = profile.rateLimit.trim().takeIf { r -> r.isNotEmpty() } ?: "unlimited",
+                        )
+                    }
                 }
                 deliverIfCurrent(generation) { onSuccess() }
             } catch (e: CancellationException) {

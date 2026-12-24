@@ -963,7 +963,7 @@ fun HotspotProfilesTab(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("توقيت الخروج", style = MaterialTheme.typography.labelSmall, color = netCraftColors().textMuted)
-                                Text(profile.keepaliveTimeout, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+                                Text(if (profile.keepaliveTimeout == "none" || profile.keepaliveTimeout.isBlank()) "بلا انتهاء" else profile.keepaliveTimeout, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

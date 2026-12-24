@@ -486,8 +486,15 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     fun performAnalysis() {
         val snapshot = pendingSnapshot ?: return
         if (!saveSettings()) return
-        if (apiEndpoint.isBlank() || modelName.isBlank()) {
-            settingsMessage = "أدخل API Endpoint URL وModel Name المقدمين من خدمتك قبل التحليل."
+        if (!settingsReady) {
+            // Includes the API key: sending with a blank key used to
+            // clear the snapshot first, so the collected router read
+            // was lost and had to be repeated. Refusing here keeps it.
+            settingsMessage = when {
+                apiKey.isBlank() -> "أدخل مفتاح API للمزود الحالي قبل التحليل؛ اللقطة المجمعة محفوظة ولن تُرسل."
+                modelName.isBlank() -> "اختر أو أدخل Model Name للمزود الحالي قبل التحليل؛ اللقطة المجمعة محفوظة."
+                else -> "أدخل API Endpoint URL للمزود الحالي قبل التحليل؛ اللقطة المجمعة محفوظة."
+            }
             settingsMessageIsError = true
             showUploadConfirmation = false
             selectedTab = 1
