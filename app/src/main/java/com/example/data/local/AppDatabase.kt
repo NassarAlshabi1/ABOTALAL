@@ -29,7 +29,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BatchCredentialStaleEntity::class,
         DistributorProfilePriceEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -557,6 +557,197 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v17 → v18: ledger referential integrity + credential-journal
+         *  AAD. Entries/prices gain a foreign key to distributors;
+         *  distributors/entries/prices gain CHECK constraints via
+         *  table rebuilds. Orphan money rows are preserved under an
+         *  archived placeholder distributor (never deleted, never
+         *  silently dropped from export); invalid kind normalizes to
+         *  DISTRIBUTOR and negative amounts/counts clamp to 0 (domain
+         *  always wrote positive; a negative was corrupt and reversed
+         *  the balance direction). Credential-journal itemsJson is
+         *  re-encrypted from the batch-journal AAD it historically
+         *  shared to its own column AAD; rows that cannot decrypt are
+         *  left untouched and fail closed on read, as corrupt rows
+         *  already did. */
+        internal val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1) Distributors with CHECKs.
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `distributors_new` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `phone` TEXT NOT NULL DEFAULT '',
+                        `note` TEXT NOT NULL DEFAULT '',
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `archived` INTEGER NOT NULL DEFAULT 0,
+                        `kind` TEXT NOT NULL DEFAULT 'DISTRIBUTOR',
+                        `location` TEXT NOT NULL DEFAULT '',
+                        PRIMARY KEY(`id`),
+                        CHECK(`kind` IN ('DISTRIBUTOR', 'GROCERY')),
+                        CHECK(`archived` IN (0, 1))
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "INSERT INTO `distributors_new` " +
+                        "(id, name, phone, note, createdAtEpochMs, archived, kind, location) " +
+                        "SELECT id, name, phone, note, createdAtEpochMs, " +
+                        "CASE WHEN archived = 0 THEN 0 ELSE 1 END, " +
+                        "CASE WHEN kind IN ('DISTRIBUTOR', 'GROCERY') " +
+                        "THEN kind ELSE 'DISTRIBUTOR' END, location " +
+                        "FROM `distributors`"
+                )
+                // Placeholder parties for orphan ledger/price rows so
+                // the foreign key can land without deleting money.
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `distributors_new` " +
+                        "(id, name, phone, note, createdAtEpochMs, archived, kind, location) " +
+                        "SELECT DISTINCT distributorId, '(موزع محذوف)', '', " +
+                        "'سجل يتيم حُفظ عند ترحيل v18', 0, 1, 'DISTRIBUTOR', '' " +
+                        "FROM `distributor_ledger_entries` " +
+                        "WHERE distributorId NOT IN (SELECT id FROM `distributors_new`)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `distributors_new` " +
+                        "(id, name, phone, note, createdAtEpochMs, archived, kind, location) " +
+                        "SELECT DISTINCT distributorId, '(موزع محذوف)', '', " +
+                        "'سجل يتيم حُفظ عند ترحيل v18', 0, 1, 'DISTRIBUTOR', '' " +
+                        "FROM `distributor_profile_prices` " +
+                        "WHERE distributorId NOT IN (SELECT id FROM `distributors_new`)"
+                )
+                db.execSQL("DROP TABLE `distributors`")
+                db.execSQL("ALTER TABLE `distributors_new` RENAME TO `distributors`")
+
+                // 2) Ledger entries with FK + CHECKs.
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `distributor_ledger_entries_new` (
+                        `id` TEXT NOT NULL,
+                        `distributorId` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `amount` INTEGER NOT NULL,
+                        `cardCount` INTEGER NOT NULL DEFAULT 0,
+                        `note` TEXT NOT NULL DEFAULT '',
+                        `idempotencyKey` TEXT NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `batchId` TEXT NOT NULL DEFAULT '',
+                        `profileName` TEXT NOT NULL DEFAULT '',
+                        `mode` TEXT NOT NULL DEFAULT '',
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`distributorId`) REFERENCES `distributors`(`id`)
+                            ON UPDATE NO ACTION ON DELETE NO ACTION,
+                        CHECK(`amount` >= 0),
+                        CHECK(`cardCount` >= 0)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "INSERT INTO `distributor_ledger_entries_new` " +
+                        "(id, distributorId, type, amount, cardCount, note, " +
+                        "idempotencyKey, createdAtEpochMs, batchId, profileName, mode) " +
+                        "SELECT id, distributorId, type, MAX(amount, 0), " +
+                        "MAX(cardCount, 0), note, idempotencyKey, " +
+                        "createdAtEpochMs, batchId, profileName, mode " +
+                        "FROM `distributor_ledger_entries`"
+                )
+                db.execSQL("DROP TABLE `distributor_ledger_entries`")
+                db.execSQL(
+                    "ALTER TABLE `distributor_ledger_entries_new` " +
+                        "RENAME TO `distributor_ledger_entries`"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                        "`index_distributor_ledger_entries_idempotencyKey` " +
+                        "ON `distributor_ledger_entries` (`idempotencyKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_distributor_ledger_entries_distributorId_createdAtEpochMs` " +
+                        "ON `distributor_ledger_entries` (`distributorId`, `createdAtEpochMs`)"
+                )
+
+                // 3) Profile prices with FK + CHECK.
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `distributor_profile_prices_new` (
+                        `distributorId` TEXT NOT NULL,
+                        `mode` TEXT NOT NULL,
+                        `profileName` TEXT NOT NULL,
+                        `priceMinor` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`distributorId`, `mode`, `profileName`),
+                        FOREIGN KEY(`distributorId`) REFERENCES `distributors`(`id`)
+                            ON UPDATE NO ACTION ON DELETE NO ACTION,
+                        CHECK(`priceMinor` >= 0)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "INSERT INTO `distributor_profile_prices_new` " +
+                        "(distributorId, mode, profileName, priceMinor, updatedAtEpochMs) " +
+                        "SELECT distributorId, mode, profileName, " +
+                        "MAX(priceMinor, 0), updatedAtEpochMs " +
+                        "FROM `distributor_profile_prices`"
+                )
+                db.execSQL("DROP TABLE `distributor_profile_prices`")
+                db.execSQL(
+                    "ALTER TABLE `distributor_profile_prices_new` " +
+                        "RENAME TO `distributor_profile_prices`"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_distributor_profile_prices_distributorId` " +
+                        "ON `distributor_profile_prices` (`distributorId`)"
+                )
+
+                // 4) Credential-journal AAD: decrypt under the historic
+                // batch-journal label, re-encrypt under its own.
+                val journalExists = db.query(
+                    "SELECT name FROM sqlite_master WHERE type='table' " +
+                        "AND name='credential_change_journal'"
+                ).use { it.moveToFirst() }
+                if (journalExists) {
+                    val rows = mutableListOf<Pair<String, String>>()
+                    db.query(
+                        "SELECT operationId, itemsJson FROM credential_change_journal"
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            rows += cursor.getString(0) to
+                                (cursor.getString(1) ?: "")
+                        }
+                    }
+                    for ((operationId, stored) in rows) {
+                        if (!stored.startsWith("enc:v2:")) continue
+                        val plain = try {
+                            CryptoManager.decryptCardSecret(
+                                stored, CardSecretAad.BATCH_JOURNAL_CARDS,
+                            )
+                        } catch (_: Exception) {
+                            // Already new-AAD or corrupt: leave it;
+                            // corrupt rows fail closed on read.
+                            continue
+                        }
+                        val reencrypted = CryptoManager.encryptCardSecret(
+                            plain, CardSecretAad.CREDENTIAL_JOURNAL_ITEMS,
+                        )
+                        db.execSQL(
+                            "UPDATE credential_change_journal " +
+                                "SET itemsJson = ? WHERE operationId = ?",
+                            arrayOf(reencrypted, operationId),
+                        )
+                    }
+                }
+                OperationTelemetry.record(
+                    event = OperationTelemetry.Event.STORAGE_MIGRATION,
+                    operation = OperationTelemetry.Operation.DATABASE_MIGRATION,
+                    outcome = OperationTelemetry.Outcome.SUCCESS,
+                    storageVersion = 18
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -567,7 +758,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations going forward. v1/v2 databases predate schema
                     // tracking (they were always rebuilt destructively), so only
                     // those two legacy versions keep the destructive fallback.
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                     .fallbackToDestructiveMigrationFrom(false, 1, 2)
                     .build()
                 INSTANCE = instance

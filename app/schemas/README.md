@@ -16,14 +16,14 @@ To establish the baseline, run the manual **CI → generate-baselines** job
 Or on a machine with the Android SDK:
 
 1. Compile once, e.g. `./gradlew :app:compileDebugKotlin` (the Room
-   compiler writes `com.example.data.local.AppDatabase/17.json` here).
+   compiler writes `com.example.data.local.AppDatabase/18.json` here).
 2. Commit the generated JSON as-is.
 3. Add a `MigrationTestHelper` test that creates a v12 database from the
-   baseline history and migrates to 17, alongside the existing direct
+   baseline history and migrates to 18, alongside the existing direct
    migration tests.
 
 Repeat for every future version bump: generate, commit, extend the helper
 test. Note the distributor-ledger amounts are `Long` minor units in Kotlin
 but plain `INTEGER` in SQLite; MIGRATION_13_14 converts v13 whole-unit
 amounts to minor units exactly once. A future foreign-key/CHECK hardening
-of `distributor_ledger_entries` would need a future v18 migration (after v17 is device-verified).
+of `distributor_ledger_entries` would need a future migration.

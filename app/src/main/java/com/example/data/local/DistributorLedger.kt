@@ -2,6 +2,7 @@ package com.example.data.local
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -24,14 +25,14 @@ import kotlinx.coroutines.flow.Flow
  * [LedgerEntryEntity.idempotencyKey]: a double tap, a retried save, or a
  * re-imported movement inserts once (IGNORE), never twice.
  *
- * There is deliberately no foreign key / CHECK constraint yet: adding one
- * changes the table definition and needs a v14 migration plus the matching
- * MIGRATION_12_13 rewrite in AppDatabase, otherwise Room's schema
- * validation fails on databases migrated from v12. Until that migration is
- * done as one change, referential safety is enforced here instead:
- * [DistributorDao.addEntry] inserts through a guarded INSERT … SELECT that
- * only writes when the distributor exists and is not archived, and every
- * multi-row write runs in a single [Transaction].
+ * Since v18 entries/prices carry a foreign key to distributors and
+ * CHECK constraints (kind/archived/amount/cardCount/priceMinor), added
+ * by MIGRATION_17_18 table rebuilds. Referential safety is still also
+ * enforced procedurally: [DistributorDao.addEntry] inserts through a
+ * guarded INSERT … SELECT that only writes when the distributor
+ * exists and is not archived, and every multi-row write runs in a
+ * single [Transaction]. batchId deliberately has no FK: deleting a
+ * batch record must not erase a money entry.
  */
 /** Who holds the custody: a distributor, or a grocery point of sale.
  *  Both share the same ledger engine (custody, collection, balance);
@@ -57,6 +58,14 @@ data class DistributorEntity(
 
 @Entity(
     tableName = "distributor_ledger_entries",
+    foreignKeys = [
+        ForeignKey(
+            entity = DistributorEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["distributorId"],
+            onDelete = ForeignKey.NO_ACTION,
+        )
+    ],
     indices = [
         Index(value = ["idempotencyKey"], unique = true),
         Index(value = ["distributorId", "createdAtEpochMs"]),
@@ -94,6 +103,14 @@ data class LedgerEntryEntity(
 @Entity(
     tableName = "distributor_profile_prices",
     primaryKeys = ["distributorId", "mode", "profileName"],
+    foreignKeys = [
+        ForeignKey(
+            entity = DistributorEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["distributorId"],
+            onDelete = ForeignKey.NO_ACTION,
+        )
+    ],
     indices = [Index(value = ["distributorId"])],
 )
 data class DistributorProfilePriceEntity(

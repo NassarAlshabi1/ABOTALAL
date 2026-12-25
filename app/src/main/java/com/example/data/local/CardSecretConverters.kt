@@ -51,6 +51,7 @@ object CardSecretAad {
     const val CACHED_UM_PASSWORD = "cached_usermanager_users.password"
     const val GENERATED_BATCH_CARDS = "generated_batches.cardsJson"
     const val BATCH_JOURNAL_CARDS = "batch_journal.cardsJson"
+    const val CREDENTIAL_JOURNAL_ITEMS = "credential_change_journal.itemsJson"
 }
 
 class CachedHotspotPasswordConverter {
@@ -93,6 +94,16 @@ class BatchJournalCardsConverter {
         StoredCardsJson(CryptoManager.decryptCardSecret(stored, CardSecretAad.BATCH_JOURNAL_CARDS))
 }
 
+class CredentialJournalItemsConverter {
+    @TypeConverter
+    fun toStorage(value: StoredCardsJson): String =
+        CryptoManager.encryptCardSecret(value.plain, CardSecretAad.CREDENTIAL_JOURNAL_ITEMS)
+
+    @TypeConverter
+    fun fromStorage(stored: String): StoredCardsJson =
+        StoredCardsJson(CryptoManager.decryptCardSecret(stored, CardSecretAad.CREDENTIAL_JOURNAL_ITEMS))
+}
+
 /** Raw stored-secret row projections for the re-encryption sweep. The
  *  secret column is read as the stored String (no converter), so legacy
  *  plaintext / v1 values are distinguishable from current v2 ciphertext.
@@ -100,6 +111,7 @@ class BatchJournalCardsConverter {
 data class LegacyHotspotSecretRow(val routerKey: String, val id: String, val storedSecret: String)
 data class LegacyUserManagerSecretRow(val routerKey: String, val username: String, val storedSecret: String)
 data class LegacyBatchSecretRow(val batchId: String, val storedSecret: String)
+data class LegacyCredentialSecretRow(val operationId: String, val storedSecret: String)
 
 /** One row that could not be re-encrypted. [rowId] names the row (never the
  *  secret value) so the failure is actionable instead of silent. */
@@ -144,7 +156,8 @@ object LegacyCardSecretReencryptor {
     suspend fun reencryptAll(
         cacheDao: CacheDao,
         generatedBatchDao: GeneratedBatchDao,
-        batchJournalDao: BatchJournalDao
+        batchJournalDao: BatchJournalDao,
+        credentialChangeJournalDao: CredentialChangeJournalDao? = null,
     ): LegacyReencryptReport {
         var reencrypted = 0
         var skippedChanged = 0
@@ -213,6 +226,21 @@ object LegacyCardSecretReencryptor {
             stored = { it.storedSecret },
         ) { row, newValue ->
             batchJournalDao.reencryptSecretCas(row.batchId, row.storedSecret, newValue)
+        }
+
+        if (credentialChangeJournalDao != null) {
+            sweep(
+                table = "credential_change_journal",
+                aad = CardSecretAad.CREDENTIAL_JOURNAL_ITEMS,
+                rows = credentialChangeJournalDao
+                    .getLegacySecretsForReencryption(),
+                rowId = { it.operationId },
+                stored = { it.storedSecret },
+            ) { row, newValue ->
+                credentialChangeJournalDao.reencryptSecretCas(
+                    row.operationId, row.storedSecret, newValue,
+                )
+            }
         }
 
         val report = LegacyReencryptReport(reencrypted, skippedChanged, failures)

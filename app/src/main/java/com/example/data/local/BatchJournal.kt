@@ -310,7 +310,7 @@ fun decodeCredentialChangeItems(json: StoredCardsJson): List<CredentialChangeIte
         Index(value = ["state", "createdAt"]),
     ]
 )
-@TypeConverters(BatchJournalCardsConverter::class)
+@TypeConverters(CredentialJournalItemsConverter::class)
 data class CredentialChangeJournalEntity(
     @PrimaryKey val operationId: String,
     /** Stable router identity (host+port+username); resume only matches this. */
@@ -365,6 +365,24 @@ interface CredentialChangeJournalDao {
             "AND updatedAt < :cutoffMs"
     )
     suspend fun pruneFinishedBefore(cutoffMs: Long): Int
+
+    @Query(
+        "SELECT operationId, itemsJson AS storedSecret " +
+            "FROM credential_change_journal " +
+            "WHERE itemsJson != '' AND itemsJson NOT LIKE 'enc:v2:%'"
+    )
+    suspend fun getLegacySecretsForReencryption():
+        List<LegacyCredentialSecretRow>
+
+    @Query(
+        "UPDATE credential_change_journal SET itemsJson = :newValue " +
+            "WHERE operationId = :operationId AND itemsJson = :expectedOld"
+    )
+    suspend fun reencryptSecretCas(
+        operationId: String,
+        expectedOld: String,
+        newValue: String,
+    ): Int
 }
 
 /**

@@ -495,4 +495,119 @@ class AppDatabaseMigrationTest {
         }
         db.close()
     }
+
+    @Test
+    fun `migration 17 to 18 adds FK CHECK placeholder orphans and journal AAD`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = newInMemoryDb(context)
+        db.execSQL(
+            "CREATE TABLE distributors (id TEXT NOT NULL PRIMARY KEY, " +
+                "name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '', " +
+                "note TEXT NOT NULL DEFAULT '', " +
+                "createdAtEpochMs INTEGER NOT NULL, " +
+                "archived INTEGER NOT NULL DEFAULT 0, " +
+                "kind TEXT NOT NULL DEFAULT 'DISTRIBUTOR', " +
+                "location TEXT NOT NULL DEFAULT '')"
+        )
+        db.execSQL(
+            "CREATE TABLE distributor_ledger_entries (id TEXT NOT NULL PRIMARY KEY, " +
+                "distributorId TEXT NOT NULL, type TEXT NOT NULL, " +
+                "amount INTEGER NOT NULL, cardCount INTEGER NOT NULL DEFAULT 0, " +
+                "note TEXT NOT NULL DEFAULT '', idempotencyKey TEXT NOT NULL, " +
+                "createdAtEpochMs INTEGER NOT NULL, " +
+                "batchId TEXT NOT NULL DEFAULT '', " +
+                "profileName TEXT NOT NULL DEFAULT '', " +
+                "mode TEXT NOT NULL DEFAULT '')"
+        )
+        db.execSQL(
+            "CREATE TABLE distributor_profile_prices (distributorId TEXT NOT NULL, " +
+                "mode TEXT NOT NULL, profileName TEXT NOT NULL, " +
+                "priceMinor INTEGER NOT NULL, updatedAtEpochMs INTEGER NOT NULL, " +
+                "PRIMARY KEY(distributorId, mode, profileName))"
+        )
+        db.execSQL(
+            "CREATE TABLE credential_change_journal (operationId TEXT NOT NULL PRIMARY KEY, " +
+                "itemsJson TEXT NOT NULL DEFAULT '')"
+        )
+        // Invalid kind normalizes; orphan entry/price keep their money
+        // under an archived placeholder; negative amount clamps.
+        db.execSQL(
+            "INSERT INTO distributors (id, name, createdAtEpochMs, kind) " +
+                "VALUES ('d1', 'shop', 1, 'WEIRD')"
+        )
+        db.execSQL(
+            "INSERT INTO distributor_ledger_entries " +
+                "(id, distributorId, type, amount, idempotencyKey, createdAtEpochMs) " +
+                "VALUES ('e1', 'ghost', 'CUSTODY', -500, 'k1', 2)"
+        )
+        db.execSQL(
+            "INSERT INTO distributor_profile_prices VALUES " +
+                "('ghost2', 'USER_MANAGER', '1M', 100, 2)"
+        )
+        val plainItems = "[{\"oldName\":\"1001\"}]"
+        val oldAadCipher = com.example.core.security.CryptoManager
+            .encryptCardSecret(
+                plainItems,
+                com.example.data.local.CardSecretAad.BATCH_JOURNAL_CARDS,
+            )
+        db.execSQL(
+            "INSERT INTO credential_change_journal (operationId, itemsJson) " +
+                "VALUES ('op1', ?)",
+            arrayOf(oldAadCipher),
+        )
+
+        AppDatabase.MIGRATION_17_18.migrate(db)
+
+        db.query("SELECT kind FROM distributors WHERE id = 'd1'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("DISTRIBUTOR", c.getString(0))
+        }
+        db.query(
+            "SELECT archived FROM distributors WHERE id = 'ghost'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+        }
+        db.query(
+            "SELECT amount FROM distributor_ledger_entries WHERE id = 'e1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        // FK landed on entries.
+        db.query(
+            "PRAGMA foreign_key_list(distributor_ledger_entries)"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("distributors", c.getString(2))
+        }
+        // CHECK rejects an invalid kind now.
+        var checkRejected = false
+        try {
+            db.execSQL(
+                "INSERT INTO distributors (id, name, createdAtEpochMs, kind) " +
+                    "VALUES ('d2', 'x', 3, 'WEIRD')"
+            )
+        } catch (_: Exception) {
+            checkRejected = true
+        }
+        assertTrue(checkRejected)
+        // Journal items now decrypt under their own AAD only.
+        db.query(
+            "SELECT itemsJson FROM credential_change_journal " +
+                "WHERE operationId = 'op1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            val stored = c.getString(0)
+            assertEquals(
+                plainItems,
+                com.example.core.security.CryptoManager.decryptCardSecret(
+                    stored,
+                    com.example.data.local.CardSecretAad
+                        .CREDENTIAL_JOURNAL_ITEMS,
+                ),
+            )
+        }
+        db.close()
+    }
 }

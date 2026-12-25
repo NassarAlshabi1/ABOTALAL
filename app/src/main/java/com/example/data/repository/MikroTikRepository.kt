@@ -505,7 +505,9 @@ class MikroTikRepository(
         val batchDao = generatedBatchDao ?: return
         legacyReencryptMutex.withLock {
             if (!legacyReencryptDone) {
-                LegacyCardSecretReencryptor.reencryptAll(cacheDao, batchDao, journalDao)
+                LegacyCardSecretReencryptor.reencryptAll(
+                    cacheDao, batchDao, journalDao, credentialJournalDao,
+                )
                 val legacyCache = cacheDao.countLegacyUserManagerUsers(
                     RouterIdentity.LEGACY_LIKE_PATTERN
                 )
