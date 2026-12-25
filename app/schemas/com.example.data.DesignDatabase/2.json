@@ -1,0 +1,285 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "18709f97ffccd361eec385b920ee4e4a",
+    "entities": [
+      {
+        "tableName": "designs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `columns` INTEGER NOT NULL, `rows` INTEGER NOT NULL, `marginH` REAL NOT NULL, `marginV` REAL NOT NULL, `autoFit` INTEGER NOT NULL, `pageMargin` REAL NOT NULL, `cardWidth` REAL NOT NULL, `cardHeight` REAL NOT NULL, `userManagerPackageId` TEXT, `hotspotPackageId` TEXT, `showUsername` INTEGER NOT NULL, `username` TEXT NOT NULL, `title` TEXT NOT NULL, `password` TEXT NOT NULL, `payment` TEXT NOT NULL, `serial` TEXT NOT NULL, `price` TEXT NOT NULL, `pos` TEXT NOT NULL, `profile` TEXT NOT NULL, `pageNote` TEXT NOT NULL, `pageNumber` TEXT NOT NULL, `borderOn` INTEGER NOT NULL, `borderSize` REAL NOT NULL, `borderColor` TEXT NOT NULL, `bgOn` INTEGER NOT NULL, `bgUrl` TEXT, `bgType` TEXT NOT NULL, `barcodeOn` INTEGER NOT NULL, `barcodeType` TEXT NOT NULL, `barcodeWidth` REAL NOT NULL, `barcodeHeight` REAL NOT NULL, `barcodeX` REAL NOT NULL, `barcodeY` REAL NOT NULL, `logoOn` INTEGER NOT NULL, `logoUrl` TEXT, `logoWidth` REAL NOT NULL, `logoHeight` REAL NOT NULL, `logoX` REAL NOT NULL, `logoY` REAL NOT NULL, `digits` INTEGER NOT NULL, `charset` TEXT NOT NULL, `moveStep` REAL NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "columns",
+            "columnName": "columns",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rows",
+            "columnName": "rows",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "marginH",
+            "columnName": "marginH",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "marginV",
+            "columnName": "marginV",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "autoFit",
+            "columnName": "autoFit",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pageMargin",
+            "columnName": "pageMargin",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cardWidth",
+            "columnName": "cardWidth",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cardHeight",
+            "columnName": "cardHeight",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userManagerPackageId",
+            "columnName": "userManagerPackageId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hotspotPackageId",
+            "columnName": "hotspotPackageId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "showUsername",
+            "columnName": "showUsername",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "username",
+            "columnName": "username",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "password",
+            "columnName": "password",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payment",
+            "columnName": "payment",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serial",
+            "columnName": "serial",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "price",
+            "columnName": "price",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pos",
+            "columnName": "pos",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "profile",
+            "columnName": "profile",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pageNote",
+            "columnName": "pageNote",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pageNumber",
+            "columnName": "pageNumber",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "borderOn",
+            "columnName": "borderOn",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "borderSize",
+            "columnName": "borderSize",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "borderColor",
+            "columnName": "borderColor",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bgOn",
+            "columnName": "bgOn",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bgUrl",
+            "columnName": "bgUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "bgType",
+            "columnName": "bgType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "barcodeOn",
+            "columnName": "barcodeOn",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "barcodeType",
+            "columnName": "barcodeType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "barcodeWidth",
+            "columnName": "barcodeWidth",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "barcodeHeight",
+            "columnName": "barcodeHeight",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "barcodeX",
+            "columnName": "barcodeX",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "barcodeY",
+            "columnName": "barcodeY",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "logoOn",
+            "columnName": "logoOn",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "logoUrl",
+            "columnName": "logoUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "logoWidth",
+            "columnName": "logoWidth",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "logoHeight",
+            "columnName": "logoHeight",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "logoX",
+            "columnName": "logoX",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "logoY",
+            "columnName": "logoY",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "digits",
+            "columnName": "digits",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "charset",
+            "columnName": "charset",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "moveStep",
+            "columnName": "moveStep",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '18709f97ffccd361eec385b920ee4e4a')"
+    ]
+  }
+}
