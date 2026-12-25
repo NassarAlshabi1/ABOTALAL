@@ -55,6 +55,8 @@ import com.example.data.telegram.TelegramHelper
 import com.example.ui.theme.Brand
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.example.core.common.AppDispatchers
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -434,12 +436,20 @@ fun TelegramBotConfigScreen(
 
                     1 -> BotAlertsCustomizationTab(
                         settings = notifSettings,
-                        onSettingsChange = {
-                            notifSettings = it
-                            if (TelegramHelper.saveSettings(context, it)) {
-                                AppFeedback.success("تم حفظ تخصيصات التنبيهات (تفضيل محلي؛ يسري على الراوتر بعد التثبيت)")
-                            } else {
-                                AppFeedback.error("تعذر حفظ تخصيصات التنبيهات على هذا الجهاز")
+                        onSettingsChange = { updated ->
+                            notifSettings = updated
+                            // saveSettings commits synchronously for an
+                            // honest Boolean; keep that disk write off
+                            // the main thread and report its real result.
+                            scope.launch {
+                                val saved = withContext(AppDispatchers.io) {
+                                    TelegramHelper.saveSettings(context, updated)
+                                }
+                                if (saved) {
+                                    AppFeedback.success("تم حفظ تخصيصات التنبيهات (تفضيل محلي؛ يسري على الراوتر بعد التثبيت)")
+                                } else {
+                                    AppFeedback.error("تعذر حفظ تخصيصات التنبيهات على هذا الجهاز")
+                                }
                             }
                         }
                     )

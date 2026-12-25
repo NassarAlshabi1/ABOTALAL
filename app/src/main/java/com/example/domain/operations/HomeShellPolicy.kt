@@ -241,29 +241,6 @@ object HomeNavigationPolicy {
         return NavigationDecision.Allowed(dest)
     }
 
-    /**
-     * Dashboard service cards use their own request codes (1..9); map them
-     * to shell tabs here, once. An unknown code is blocked honestly
-     * instead of falling back to home as if it had worked.
-     */
-    fun resolveDashboardRequest(code: Int, connected: Boolean): NavigationDecision {
-        val tab = when (code) {
-            1 -> 1 // Hotspot
-            2 -> 4 // User Manager
-            3 -> 2 // Log
-            4 -> 3 // Interfaces / network
-            5 -> 5 // Designs
-            6 -> 6 // Tools
-            7 -> 7 // Cloud
-            8 -> 8 // Operations centre
-            9 -> 9 // Settings
-            else -> return NavigationDecision.Blocked(
-                "هذا الاختصار غير متاح في هذا الإصدار؛ لم يُفتح شيء.",
-            )
-        }
-        return guard(tab, connected)
-    }
-
     /** Loading label for a transition, or null when staying put. */
     fun transitionLabelAr(fromTab: Int, toTab: Int): String? {
         if (fromTab == toTab) return null

@@ -63,6 +63,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import com.example.ui.viewmodel.MikroTikViewModel
+import com.example.domain.operations.ShellTab
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -70,7 +71,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DashboardScreen(
     viewModel: MikroTikViewModel,
-    navigateToTab: (Int) -> Unit,
+    navigateToTab: (ShellTab) -> Unit,
     onOpenBatch: (mode: String, profileName: String) -> Unit = { _, _ -> },
 ) {
     val stats by viewModel.routerStats.collectAsStateWithLifecycle()
@@ -200,14 +201,21 @@ fun DashboardScreen(
             }
             viewModel.routerStats.collect { s ->
                 val cpu = s?.cpuUsage ?: return@collect
+                val total = s.totalMemoryBytes
+                // One shared time axis: both series append on every
+                // sample or neither does. A missing memory total holds
+                // the last known percentage (flat segment) instead of
+                // silently stretching the memory window; before the
+                // first valid total the sample is skipped entirely.
+                val memPct = if (total > 0) {
+                    (((total - s.freeMemoryBytes) * 100) / total).toInt()
+                } else {
+                    memHistory.lastOrNull() ?: return@collect
+                }
                 cpuHistory.add(cpu)
                 if (cpuHistory.size > 40) cpuHistory.removeAt(0)
-                val total = s.totalMemoryBytes
-                if (total > 0) {
-                    val memPct = (((total - s.freeMemoryBytes) * 100) / total).toInt()
-                    memHistory.add(memPct)
-                    if (memHistory.size > 40) memHistory.removeAt(0)
-                }
+                memHistory.add(memPct)
+                if (memHistory.size > 40) memHistory.removeAt(0)
             }
         }
     }
@@ -554,9 +562,9 @@ fun DashboardScreen(
                 DashboardStatsStrip(
                     snapshot = snapshot,
                     onSalesClick = { showFinancialReportDialog = true },
-                    onCardsClick = { navigateToTab(2) },
-                    onRemainingClick = { navigateToTab(2) },
-                    onActiveClick = { navigateToTab(1) },
+                    onCardsClick = { navigateToTab(ShellTab.USER_MANAGER) },
+                    onRemainingClick = { navigateToTab(ShellTab.USER_MANAGER) },
+                    onActiveClick = { navigateToTab(ShellTab.HOTSPOT) },
                 )
             }
         }
@@ -575,7 +583,7 @@ fun DashboardScreen(
                         icon = Icons.Filled.AddCircle,
                         backgroundColor = appColors.primaryContainer,
                         contentColor = appColors.onPrimaryContainer,
-                        onClick = { navigateToTab(2) },
+                        onClick = { navigateToTab(ShellTab.USER_MANAGER) },
                     )
                     ServiceCard(
                         modifier = Modifier.weight(1f),
@@ -583,7 +591,7 @@ fun DashboardScreen(
                         icon = Icons.Filled.UploadFile,
                         backgroundColor = appColors.successContainer,
                         contentColor = appColors.onSuccessContainer,
-                        onClick = { navigateToTab(2) },
+                        onClick = { navigateToTab(ShellTab.USER_MANAGER) },
                     )
                     ServiceCard(
                         modifier = Modifier.weight(1f),
@@ -591,7 +599,7 @@ fun DashboardScreen(
                         icon = Icons.Filled.Print,
                         backgroundColor = appColors.warningContainer,
                         contentColor = appColors.onWarningContainer,
-                        onClick = { navigateToTab(5) },
+                        onClick = { navigateToTab(ShellTab.DESIGNS) },
                     )
                     ServiceCard(
                         modifier = Modifier.weight(1f),
@@ -599,7 +607,7 @@ fun DashboardScreen(
                         icon = Icons.Filled.Build,
                         backgroundColor = appColors.infoContainer,
                         contentColor = appColors.onInfoContainer,
-                        onClick = { navigateToTab(8) },
+                        onClick = { navigateToTab(ShellTab.OPERATIONS) },
                     )
                 }
             }
@@ -660,7 +668,7 @@ fun DashboardScreen(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(Radii.sm))
-                                .clickable { navigateToTab(8) },
+                                .clickable { navigateToTab(ShellTab.OPERATIONS) },
                         ) {
                             Row(
                                 modifier = Modifier.padding(
@@ -697,7 +705,7 @@ fun DashboardScreen(
                             iconBackground = appColors.infoContainer,
                             value = dashboardCountText(snapshot.batches),
                             footer = "سجل محلي لهذا الراوتر",
-                            onClick = { navigateToTab(2) },
+                            onClick = { navigateToTab(ShellTab.USER_MANAGER) },
                         )
                         StatCardItem(
                             modifier = Modifier.weight(1f),
@@ -707,7 +715,7 @@ fun DashboardScreen(
                             iconBackground = appColors.successContainer,
                             value = dashboardCountText(snapshot.distributors),
                             footer = "دفتر محلي",
-                            onClick = { navigateToTab(2) },
+                            onClick = { navigateToTab(ShellTab.USER_MANAGER) },
                         )
                         StatCardItem(
                             modifier = Modifier.weight(1f),
@@ -717,7 +725,7 @@ fun DashboardScreen(
                             iconBackground = appColors.warningContainer,
                             value = dashboardCountText(snapshot.profiles),
                             footer = "UM + Hotspot",
-                            onClick = { navigateToTab(2) },
+                            onClick = { navigateToTab(ShellTab.USER_MANAGER) },
                         )
                     }
 
@@ -880,7 +888,7 @@ fun DashboardScreen(
             RecentActivitiesPanel(
                 activities = snapshot.recentActivities,
                 totalActivities = snapshot.totalActivities,
-                onOpenAll = { navigateToTab(3) },
+                onOpenAll = { navigateToTab(ShellTab.LOG) },
             )
         }
 
@@ -890,7 +898,7 @@ fun DashboardScreen(
             RouterNeighborsPanel(
                 interfaces = if (isConnected) interfaces else null,
                 neighbors = if (isConnected) neighbors else null,
-                onOpenTools = { navigateToTab(6) },
+                onOpenTools = { navigateToTab(ShellTab.TOOLS) },
                 neighborsLoading = neighborsLoading,
                 neighborsUpdatedAtEpochMs = neighborsUpdatedAt,
                 onRefreshNeighbors = {
@@ -977,7 +985,7 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .shadow(elevation = 3.dp, shape = RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable { navigateToTab(5) },
+                    .clickable { navigateToTab(ShellTab.DESIGNS) },
                 shape = RoundedCornerShape(16.dp),
                 color = appColors.warningBanner,
                 border = appColors.warningBannerBorder
@@ -1025,7 +1033,7 @@ fun DashboardScreen(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(Radii.sm))
-                            .clickable { navigateToTab(5) }
+                            .clickable { navigateToTab(ShellTab.DESIGNS) }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = Spacing.md, vertical = 6.dp),
@@ -1073,7 +1081,7 @@ fun DashboardScreen(
                     icon = Icons.Filled.People,
                     backgroundColor = appColors.infoContainer,
                     contentColor = appColors.onInfoContainer,
-                    onClick = { navigateToTab(2) }
+                    onClick = { navigateToTab(ShellTab.USER_MANAGER) }
                 )
 
                 // نظام الهوتسبوت (وسط - تركواز فاتح)
@@ -1083,7 +1091,7 @@ fun DashboardScreen(
                     icon = Icons.Filled.Wifi,
                     backgroundColor = appColors.primaryContainer,
                     contentColor = appColors.onPrimaryContainer,
-                    onClick = { navigateToTab(1) }
+                    onClick = { navigateToTab(ShellTab.HOTSPOT) }
                 )
 
             }
@@ -1103,7 +1111,7 @@ fun DashboardScreen(
                     backgroundColor = appColors.accentContainer,
                     contentColor = appColors.onAccentContainer,
                     hasBorder = true,
-                    onClick = { navigateToTab(5) }
+                    onClick = { navigateToTab(ShellTab.DESIGNS) }
                 )
 
                 // الاكتف والهوتسبوت (وسط)
@@ -1114,7 +1122,7 @@ fun DashboardScreen(
                     backgroundColor = appColors.warningContainer,
                     contentColor = appColors.onWarningContainer,
                     hasBorder = true,
-                    onClick = { navigateToTab(1) }
+                    onClick = { navigateToTab(ShellTab.HOTSPOT) }
                 )
 
                 // الحسابات المالية (يسار)
@@ -1164,7 +1172,7 @@ fun DashboardScreen(
                     icon = Icons.Filled.History,
                     backgroundColor = appColors.accentContainer,
                     contentColor = appColors.onAccentContainer,
-                    onClick = { navigateToTab(3) }
+                    onClick = { navigateToTab(ShellTab.LOG) }
                 )
             }
         }
@@ -1176,7 +1184,7 @@ fun DashboardScreen(
                 icon = Icons.Filled.Settings,
                 backgroundColor = appColors.primaryContainer,
                 contentColor = appColors.onPrimaryContainer,
-                onClick = { navigateToTab(9) }
+                onClick = { navigateToTab(ShellTab.SETTINGS) }
             )
         }
 
@@ -1232,7 +1240,7 @@ fun DashboardScreen(
                     )
                 }
 
-                TextButton(onClick = { navigateToTab(6) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(onClick = { navigateToTab(ShellTab.TOOLS) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(
                         text = "فتح قسم الأدوات",
                         fontFamily = CairoFontFamily,
@@ -1259,7 +1267,7 @@ fun DashboardScreen(
                 elevation = CardDefaults.cardElevation(3.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { navigateToTab(6) }
+                    .clickable { navigateToTab(ShellTab.TOOLS) }
             ) {
                 Row(
                     modifier = Modifier
@@ -1349,7 +1357,7 @@ Brush.horizontalGradient(appColors.headerGradient)
                 Button(
                     onClick = {
                         showFinancialReportDialog = false
-                        navigateToTab(2)
+                        navigateToTab(ShellTab.USER_MANAGER)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = appColors.primarySolid, contentColor = appColors.textOnPrimary)
                 ) {

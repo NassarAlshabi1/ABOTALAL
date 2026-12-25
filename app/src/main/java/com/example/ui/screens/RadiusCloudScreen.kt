@@ -102,14 +102,25 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
     }
 
     fun saveSettings(): Boolean {
-        store.baseUrl = url
-        operatorId.toLongOrNull()?.let { store.operatorId = it }
-        planId.toLongOrNull()?.let { store.planId = it }
+        // Validate everything before writing anything: a bad URL or a
+        // failed encrypted-token save must not leave partial settings
+        // overwriting the working ones (the bad URL would reload on
+        // next open).
+        val normalized = try {
+            RadiusCloudClient.normalizeBaseUrl(url)
+        } catch (e: IllegalArgumentException) {
+            status = e.message ?: "رابط Worker غير صالح"
+            isError = true
+            return false
+        }
         if (token.isNotBlank() && !store.saveToken(token)) {
             status = "تعذر حفظ التوكن مشفراً على هذا الجهاز"
             isError = true
             return false
         }
+        store.baseUrl = normalized
+        operatorId.toLongOrNull()?.let { store.operatorId = it }
+        planId.toLongOrNull()?.let { store.planId = it }
         return true
     }
 

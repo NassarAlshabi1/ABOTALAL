@@ -119,30 +119,10 @@ class HomeShellPolicyTest {
     }
 
     @Test
-    fun `unknown tab and unknown dashboard code blocked not sent home`() {
+    fun `unknown tab blocked not sent home`() {
         assertTrue(
             HomeNavigationPolicy.guard(99, true) is NavigationDecision.Blocked,
         )
-        assertTrue(
-            HomeNavigationPolicy.resolveDashboardRequest(42, true)
-                is NavigationDecision.Blocked,
-        )
-        assertTrue(
-            HomeNavigationPolicy.resolveDashboardRequest(0, true)
-                is NavigationDecision.Blocked,
-        )
-    }
-
-    @Test
-    fun `dashboard codes map to their documented shell tabs`() {
-        val expected = mapOf(1 to 1, 2 to 4, 3 to 2, 4 to 3, 5 to 5, 6 to 6, 7 to 7, 8 to 8, 9 to 9)
-        for ((code, tab) in expected) {
-            val decision = HomeNavigationPolicy.resolveDashboardRequest(code, true)
-            assertEquals(
-                tab,
-                (decision as NavigationDecision.Allowed).destination.tab,
-            )
-        }
     }
 
     @Test

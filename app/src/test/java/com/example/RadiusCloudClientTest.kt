@@ -110,6 +110,42 @@ class RadiusCloudClientTest {
         assertThrows(IllegalArgumentException::class.java) {
             RadiusCloudClient.normalizeBaseUrl("https://x.workers.dev/?a=b")
         }
+        // ::1 cleartext is not in network_security_config exceptions:
+        // reject here instead of failing generically at runtime.
+        assertThrows(IllegalArgumentException::class.java) {
+            RadiusCloudClient.normalizeBaseUrl("http://[::1]:8787")
+        }
+        assertEquals(
+            "https://[::1]:8787",
+            RadiusCloudClient.normalizeBaseUrl("https://[::1]:8787/"),
+        )
+    }
+
+    @Test fun `non-json error body is classified by status`() {
+        val gateway = FakeTransport { _, _, _, _ ->
+            502 to "<html><body>Bad Gateway</body></html>"
+        }
+        val e1 = assertThrows(RadiusCloudException::class.java) {
+            runBlocking { client(gateway).health() }
+        }
+        assertTrue(e1.message!!.contains("خطأ داخل خادم RADIUS"))
+        assertTrue(e1.message!!.contains("502"))
+
+        val unauthorized = FakeTransport { _, _, _, _ ->
+            401 to "<html>challenge</html>"
+        }
+        val e2 = assertThrows(RadiusCloudException::class.java) {
+            runBlocking { client(unauthorized).listCards(1) }
+        }
+        assertTrue(e2.message!!.contains("توكن الإدارة مرفوض"))
+
+        val redirect = FakeTransport { _, _, _, _ ->
+            302 to "<html>redirect</html>"
+        }
+        val e3 = assertThrows(RadiusCloudException::class.java) {
+            runBlocking { client(redirect).health() }
+        }
+        assertTrue(e3.message!!.contains("إعادة توجيه"))
     }
 
     @Test fun `loopback lookalike hosts are rejected`() {

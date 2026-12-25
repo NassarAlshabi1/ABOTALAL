@@ -213,17 +213,6 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
             is NavigationDecision.Allowed -> pendingTab = ShellTab.fromTab(decision.destination.tab)
         }
     }
-    fun navigateFromDashboard(code: Int) {
-        if (pendingTab != null) return
-        when (val decision =
-            HomeNavigationPolicy.resolveDashboardRequest(code, isConnected)) {
-            is NavigationDecision.Blocked -> AppFeedback.info(decision.reasonAr)
-            is NavigationDecision.Allowed ->
-                if (ShellTab.fromTab(decision.destination.tab) != currentTab) {
-                    pendingTab = ShellTab.fromTab(decision.destination.tab)
-                }
-        }
-    }
     LaunchedEffect(pendingTab) {
         val target = pendingTab ?: return@LaunchedEffect
         // Keep the indicator visible for its documented minimum, then
@@ -563,9 +552,7 @@ fun MainAppNavigation(viewModel: MikroTikViewModel) {
                     when (currentTab) {
                         ShellTab.HOME -> DashboardScreen(
                             viewModel = viewModel,
-                            navigateToTab = { tabIndex ->
-                                navigateFromDashboard(tabIndex)
-                            },
+                            navigateToTab = { tab -> navigateTo(tab) },
                             onOpenBatch = { mode, profileName ->
                                 if (mode == "HOTSPOT") {
                                     pendingHotspotProfileFilter = profileName

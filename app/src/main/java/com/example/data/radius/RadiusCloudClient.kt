@@ -47,7 +47,12 @@ fun interface RadiusTransport {
 
 class OkHttpRadiusTransport : RadiusTransport {
     // Shared pool/threads with AiDoctor/Telegram; only timeouts differ.
+    // Never follow redirects: this client carries the Worker admin
+    // Bearer token, and a same-host or https->http redirect would keep
+    // it (and may silently rewrite POST). A 3xx surfaces as an error.
     private val client = HttpClients.base.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
@@ -176,6 +181,12 @@ class RadiusCloudClient(
             val json = try {
                 if (raw.isBlank()) JSONObject() else JSONObject(raw)
             } catch (e: Exception) {
+                // Non-JSON error bodies are routine (Cloudflare HTML on
+                // 502/403): classify by status instead of hiding it
+                // behind "unintelligible response".
+                if (code !in 200..299) {
+                    throw RadiusCloudException(httpErrorAr(code, ""))
+                }
                 throw RadiusCloudException("رد غير مفهوم من الخادم (HTTP $code)")
             }
             if (code !in 200..299) throw RadiusCloudException(httpErrorAr(code, json.optString("error")))
@@ -196,7 +207,11 @@ class RadiusCloudClient(
             }
             val host = uri.host?.lowercase()
             require(!host.isNullOrBlank() && uri.userInfo == null) { "رابط Worker غير صالح" }
-            val loopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
+            // No ::1: network_security_config cleartext exceptions cover
+            // only localhost/127.0.0.1, so http://[::1] would pass here
+            // then fail at runtime with a generic reachability error.
+            // https://[::1] stays accepted via the https branch.
+            val loopback = host == "127.0.0.1" || host == "localhost"
             require(uri.scheme == "https" || (uri.scheme == "http" && loopback)) {
                 "الرابط يجب أن يبدأ بـ https:// حتى لا يُرسل التوكن مكشوفاً"
             }
@@ -208,6 +223,7 @@ class RadiusCloudClient(
             401, 403 -> "توكن الإدارة مرفوض، تحقق منه"
             404 -> "المسار غير موجود على الخادم، تحقق من رابط Worker"
             400 -> "رفض الخادم الطلب" + if (serverError.isNotBlank()) ": $serverError" else ""
+            in 300..399 -> "الخادم رد بإعادة توجيه (HTTP $code) ولا نتبعها حفاظاً على التوكن؛ تحقق من رابط Worker"
             in 500..599 -> "خطأ داخل خادم RADIUS (HTTP $code)، حاول لاحقاً"
             else -> "فشل الطلب (HTTP $code)" + if (serverError.isNotBlank()) ": $serverError" else ""
         }

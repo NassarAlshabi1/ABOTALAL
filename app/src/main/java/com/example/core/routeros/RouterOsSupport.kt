@@ -6,6 +6,10 @@ package com.example.core.routeros
  *  RouterOS 6.49.21, but all 6.x releases share the v6 API/menu family. Any
  *  non-6.x release is rejected before the connection is published. */
 internal object RouterOsSupport {
+    /** Release this build was actually validated against. Deliberately
+     *  NOT raised to [SECURITY_MIN_VERSION] without real validation on
+     *  that release — the two constants have different roles and the
+     *  user-facing text names both so they do not read as a conflict. */
     const val TARGET_VERSION: String = "6.49.21"
 
     /** Security floor for v6: releases below this predate later security
@@ -57,6 +61,6 @@ internal object RouterOsSupport {
 
     fun unsupportedMessage(version: String): String {
         val shown = version.trim().ifBlank { "غير معروف" }
-        return "إصدار RouterOS المكتشف ($shown) غير مدعوم. هذا الإصدار من التطبيق يعمل فقط مع RouterOS v6 (6.x)؛ تم التحقق على $TARGET_VERSION."
+        return "إصدار RouterOS المكتشف ($shown) غير مدعوم. هذا الإصدار من التطبيق يعمل فقط مع RouterOS v6 (6.x)؛ تم التحقق على $TARGET_VERSION، ويُنصح أمنياً بـ$SECURITY_MIN_VERSION أو أحدث."
     }
 }
