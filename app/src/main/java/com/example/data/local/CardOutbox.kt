@@ -80,23 +80,11 @@ abstract class CardOutboxDao {
     @Query("SELECT * FROM card_outbox ORDER BY createdAt DESC")
     abstract fun all(): Flow<List<CardOutboxEntity>>
 
-    @Query(
-        "UPDATE card_outbox SET state = :state, attempts = :attempts, " +
-            "lastError = :lastError, updatedAt = :updatedAt WHERE operationId = :operationId"
-    )
-    abstract suspend fun updateState(
-        operationId: String,
-        state: String,
-        attempts: Int,
-        lastError: String,
-        updatedAt: Long
-    )
-
     /**
      * State transition compare-and-swap: writes only while the row is
      * still in one of [fromStates]; 0 rows means another writer moved
      * it first (cancelled/completed) and this stale write must not
-     * resurrect it. All lifecycle writers use this, never updateState.
+     * resurrect it. All lifecycle writers use this, never an unconditional update.
      */
     @Query(
         "UPDATE card_outbox SET state = :state, attempts = :attempts, " +
@@ -132,4 +120,12 @@ abstract class CardOutboxDao {
 
     @Query("DELETE FROM card_outbox WHERE batchId = :batchId")
     abstract suspend fun deleteByBatchId(batchId: String)
+
+    /** Retention: finished operations older than the cutoff go;
+     *  waiting/failed rows stay until reconciled or cancelled. */
+    @Query(
+        "DELETE FROM card_outbox WHERE state IN ('DONE', 'CANCELLED') " +
+            "AND updatedAt < :cutoffMs"
+    )
+    abstract suspend fun pruneFinishedBefore(cutoffMs: Long): Int
 }

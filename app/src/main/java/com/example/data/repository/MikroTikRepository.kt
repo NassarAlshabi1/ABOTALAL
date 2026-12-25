@@ -312,7 +312,26 @@ class MikroTikRepository(
     // interleave writes and journals, so exactly one batch may run and
     // connect/test refuse while it does. Disconnect cancels the batch,
     // which aborts every pool session socket.
-    private val batchInFlight = AtomicBoolean(false)
+    // ONE router-write owner across card batches and credential
+    // edits: two booleans checked-then-CASed separately let a batch
+    // and a credential edit both pass their cross-check in a race
+    // (safe only while every entry was main-thread). Claim is a
+    // single CAS on the owner name; release only by the owner.
+    private val routerWriteOwner =
+        java.util.concurrent.atomic.AtomicReference<String?>(null)
+
+    private fun claimRouterWrite(owner: String): Boolean =
+        routerWriteOwner.compareAndSet(null, owner)
+
+    private fun releaseRouterWrite(owner: String) {
+        routerWriteOwner.compareAndSet(owner, null)
+    }
+
+    private fun isBatchInFlight(): Boolean =
+        routerWriteOwner.get() == "batch"
+
+    private fun isCredentialInFlight(): Boolean =
+        routerWriteOwner.get() == "credential"
 
     @Volatile
     private var batchJob: Job? = null
@@ -329,7 +348,7 @@ class MikroTikRepository(
     /** Throttled (~250 ms) progress of the running card batch, if any. */
     val batchProgress: StateFlow<ParallelBatchProgress?> = _batchProgress.asStateFlow()
 
-    fun isCardBatchInFlight(): Boolean = batchInFlight.get()
+    fun isCardBatchInFlight(): Boolean = isBatchInFlight()
 
     /**
      * Cancels the running card batch for real: the engine aborts every pool
@@ -339,7 +358,7 @@ class MikroTikRepository(
      * batch is running.
      */
     fun cancelCardBatch(): Boolean {
-        if (!batchInFlight.get()) return false
+        if (!isBatchInFlight()) return false
         val job = batchJob ?: return false
         job.cancel()
         return true
@@ -349,7 +368,6 @@ class MikroTikRepository(
     // Exactly one credential edit at a time, and never overlapping a card
     // creation batch: both write the same UM user table, and interleaving
     // them would make fresh-name validation and journal outcomes lie.
-    private val credentialInFlight = AtomicBoolean(false)
 
     @Volatile
     private var credentialJob: Job? = null
@@ -370,7 +388,7 @@ class MikroTikRepository(
     val credentialChangeProgress: StateFlow<CredentialChangeProgress?> =
         _credentialChangeProgress.asStateFlow()
 
-    fun isCredentialChangeInFlight(): Boolean = credentialInFlight.get()
+    fun isCredentialChangeInFlight(): Boolean = isCredentialInFlight()
 
     /**
      * Requests a cooperative stop: the item currently being written
@@ -379,7 +397,7 @@ class MikroTikRepository(
      * write is never interrupted mid-sentence. False when none is running.
      */
     fun cancelCredentialChange(): Boolean {
-        if (!credentialInFlight.get()) return false
+        if (!isCredentialInFlight()) return false
         credentialCancelRequested = true
         return true
     }
@@ -470,8 +488,10 @@ class MikroTikRepository(
             // Journal retention: finished batches older than 90 days go;
             // incomplete ones stay until reconciled (B17).
             runCatching {
-                batchJournalDao?.pruneFinishedBefore(
-                    System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000)
+                val cutoff =
+                    System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000
+                batchJournalDao?.pruneFinishedBefore(cutoff)
+                cardOutboxDao?.pruneFinishedBefore(cutoff)
             }
             try {
                 ensureLegacySecretsReencrypted()
@@ -696,7 +716,7 @@ class MikroTikRepository(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ): Boolean {
-        if (batchInFlight.get()) {
+        if (isBatchInFlight()) {
             repositoryScope.launch(AppDispatchers.main) {
                 onError("دفعة كروت جارية حالياً؛ انتظر انتهاءها أو ألغها قبل إعادة الاتصال")
             }
@@ -994,7 +1014,7 @@ class MikroTikRepository(
         // Single-flight, and never alongside a real connect attempt or a
         // running card batch: extra logins racing the pool only confuse
         // the result (and a test login is not a batch session).
-        if (batchInFlight.get()) {
+        if (isBatchInFlight()) {
             repositoryScope.launch(AppDispatchers.main) {
                 onResult(false, "دفعة كروت جارية حالياً؛ انتظر انتهاءها أو ألغها قبل اختبار الاتصال")
             }
@@ -1744,7 +1764,7 @@ class MikroTikRepository(
             repositoryScope.launch(AppDispatchers.main) { onComplete(failed) }
             return
         }
-        if (batchInFlight.get() || credentialInFlight.get()) {
+        if (isBatchInFlight() || isCredentialInFlight()) {
             val failed = _operationsSyncState.value.copy(
                 scope = scope,
                 outcome = SyncOutcome.FAILED,
@@ -2206,6 +2226,7 @@ class MikroTikRepository(
             activityLogDao.pruneBeyondNewest(ActivityLogRetention.MAX_ROWS)
         val prunedJournals = batchJournalDao?.pruneFinishedBefore(cutoff) ?: 0
         val prunedCredential = credentialJournalDao?.pruneFinishedBefore(cutoff) ?: 0
+        cardOutboxDao?.pruneFinishedBefore(cutoff)
         var deletedCache = 0
         listOf("exports", "previews", "voucher_export").forEach { dirName ->
             val dir = java.io.File(context.cacheDir, dirName)
@@ -3657,21 +3678,21 @@ class MikroTikRepository(
         fun deliverError(message: String) {
             repositoryScope.launch(AppDispatchers.main) { onError(message) }
         }
-        if (batchInFlight.get()) {
+        if (isBatchInFlight()) {
             deliverError(
                 "دفعة إنشاء كروت جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً " +
                     "حتى لا تتداخل الكتابات على جدول الكروت نفسه"
             )
             return
         }
-        if (!credentialInFlight.compareAndSet(false, true)) {
+        if (!claimRouterWrite("credential")) {
             deliverError("عملية جماعية مسجلة جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
             return
         }
         val session = captureSession()
         val connection = _currentConnection.value
         if (session == null || connection == null) {
-            credentialInFlight.set(false)
+            releaseRouterWrite("credential")
             deliverError(if (_isConnected.value) umRequiresNativeApiMessage() else "غير متصل بالراوتر")
             return
         }
@@ -3696,7 +3717,7 @@ class MikroTikRepository(
             } catch (e: Exception) {
                 deliverError(e.message ?: "تعذرت عملية تغيير الاعتماد")
             } finally {
-                credentialInFlight.set(false)
+                releaseRouterWrite("credential")
                 _credentialChangeProgress.value = null
                 if (credentialJob === coroutineContext[Job]) credentialJob = null
             }
@@ -5349,14 +5370,14 @@ class MikroTikRepository(
             deliverError(validationError)
             return
         }
-        if (credentialInFlight.get()) {
+        if (isCredentialInFlight()) {
             deliverError(
                 "عملية تغيير اعتماد دفعة جارية حالياً؛ انتظر انتهاءها أو ألغها " +
                     "أولاً حتى لا تتداخل الكتابات على جدول الكروت نفسه"
             )
             return
         }
-        if (!batchInFlight.compareAndSet(false, true)) {
+        if (!claimRouterWrite("batch")) {
             deliverError("دفعة كروت جارية حالياً؛ انتظر انتهاءها أو ألغها أولاً")
             return
         }
@@ -5365,7 +5386,7 @@ class MikroTikRepository(
         if (session == null || connection == null ||
             !sessionGuard.isActive(session.first)
         ) {
-            batchInFlight.set(false)
+            releaseRouterWrite("batch")
             deliverError("غير متصل بالراوتر")
             return
         }
@@ -5373,7 +5394,7 @@ class MikroTikRepository(
         if (resumeJournal != null &&
             resumeJournal.routerKey != RouterIdentity.of(connection)
         ) {
-            batchInFlight.set(false)
+            releaseRouterWrite("batch")
             deliverError(
                 "سجل الدفعة ${resumeJournal.batchId} يخص راوتراً آخر؛ " +
                     "اتصل بذلك الراوتر لاستئنافه حتى لا تُكتب كروته هنا"
@@ -5829,7 +5850,7 @@ class MikroTikRepository(
                     }
                 }
             } finally {
-                batchInFlight.set(false)
+                releaseRouterWrite("batch")
                 if (batchJob === coroutineContext[Job]) batchJob = null
             }
         }
