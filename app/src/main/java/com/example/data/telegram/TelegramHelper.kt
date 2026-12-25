@@ -108,7 +108,7 @@ object TelegramHelper {
         try {
             val url = "https://api.telegram.org/bot$cleanToken/getMe"
             val request = Request.Builder().url(url).get().build()
-            val result = httpClient.newCall(request).execute().use { response ->
+            val result = HttpClients.executeCancellable(httpClient.newCall(request)) { response ->
                 val json = readJson(response)
                 if (json.optBoolean("ok")) {
                     val bot = json.getJSONObject("result")
@@ -149,7 +149,7 @@ object TelegramHelper {
         try {
             val url = "https://api.telegram.org/bot$cleanToken/getUpdates?limit=50"
             val request = Request.Builder().url(url).get().build()
-            val result = httpClient.newCall(request).execute().use { response ->
+            val result = HttpClients.executeCancellable(httpClient.newCall(request)) { response ->
                 val json = readJson(response)
                 if (!json.optBoolean("ok")) {
                     ChatCandidatesResult(false, emptyList(), json.optString("description", "خطأ في التوكن"))
@@ -226,7 +226,7 @@ object TelegramHelper {
             }
             val body = jsonPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
             val request = Request.Builder().url(url).post(body).build()
-            val result = httpClient.newCall(request).execute().use { response ->
+            val result = HttpClients.executeCancellable(httpClient.newCall(request)) { response ->
                 val json = readJson(response)
                 if (json.optBoolean("ok")) Pair(true, "تم إرسال الرسالة إلى تليجرام بنجاح! 🚀")
                 else Pair(false, "فشل الإرسال: ${json.optString("description", "فشل الإرسال")}")

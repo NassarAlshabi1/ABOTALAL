@@ -23,7 +23,7 @@ class RadiusCloudClientTest {
         val handler: (method: String, url: String, token: String, body: String?) -> Pair<Int, String>,
     ) : RadiusTransport {
         val calls = mutableListOf<Triple<String, String, String?>>()
-        override fun execute(method: String, url: String, token: String, jsonBody: String?): Pair<Int, String> {
+        override suspend fun execute(method: String, url: String, token: String, jsonBody: String?): Pair<Int, String> {
             calls += Triple(method, url, jsonBody)
             return handler(method, url, token, jsonBody)
         }

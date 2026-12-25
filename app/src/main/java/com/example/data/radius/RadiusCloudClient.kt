@@ -41,8 +41,11 @@ data class RadiusCloudSession(
 
 /** One HTTP exchange; injectable so unit tests mock the Worker without a network. */
 fun interface RadiusTransport {
-    /** Returns (status code, body). Throws IOException on transport failure. */
-    fun execute(method: String, url: String, token: String, jsonBody: String?): Pair<Int, String>
+    /** Returns (status code, body). Throws IOException on transport
+     *  failure. Suspending so coroutine cancellation cancels the
+     *  in-flight call instead of letting a POST complete server-side
+     *  after the operator cancelled. */
+    suspend fun execute(method: String, url: String, token: String, jsonBody: String?): Pair<Int, String>
 }
 
 class OkHttpRadiusTransport : RadiusTransport {
@@ -58,7 +61,7 @@ class OkHttpRadiusTransport : RadiusTransport {
         .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    override fun execute(method: String, url: String, token: String, jsonBody: String?): Pair<Int, String> {
+    override suspend fun execute(method: String, url: String, token: String, jsonBody: String?): Pair<Int, String> {
         val builder = Request.Builder().url(url)
             .header("Accept", "application/json")
         // Health probe sends no Authorization header at all.
@@ -66,14 +69,14 @@ class OkHttpRadiusTransport : RadiusTransport {
         if (method == "POST") {
             builder.post((jsonBody ?: "{}").toRequestBody("application/json".toMediaType()))
         }
-        client.newCall(builder.build()).execute().use { response ->
+        return HttpClients.executeCancellable(client.newCall(builder.build())) { response ->
             // Cap enforced while streaming, never after buffering whole body.
             val body = try {
                 HttpClients.readBodyCapped(response, MAX_BODY_BYTES, "رد الخادم كبير جداً")
             } catch (e: IllegalStateException) {
                 throw RadiusCloudException(e.message ?: "رد الخادم كبير جداً")
             }
-            return response.code to body
+            response.code to body
         }
     }
 

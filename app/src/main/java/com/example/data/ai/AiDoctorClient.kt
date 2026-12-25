@@ -74,7 +74,7 @@ internal object AiDoctorClient {
             .toRequestBody("application/json; charset=utf-8".toMediaType())
         val requestBuilder = Request.Builder().url(endpoint).post(body)
         addConfiguredHeaders(requestBuilder, additionalHeaders, apiKey)
-        val content = http.newCall(requestBuilder.build()).execute().use { response ->
+        val content = HttpClients.executeCancellable(http.newCall(requestBuilder.build())) { response ->
             if (!response.isSuccessful) throw IllegalStateException(httpErrorMessage(response.code))
             val raw = readBodyCapped(response)
             val json = runCatching { JSONObject(raw) }.getOrElse {
@@ -113,7 +113,7 @@ internal object AiDoctorClient {
         val key = apiKey.trim()
         require(key.isNotBlank()) { "أدخل Gemini API Key أولاً." }
         val url = "$GEMINI_ENDPOINT/models"
-        http.newCall(Request.Builder().url(url).header("x-goog-api-key", key).get().build()).execute().use { response ->
+        HttpClients.executeCancellable(http.newCall(Request.Builder().url(url).header("x-goog-api-key", key).get().build())) { response ->
             val raw = readBodyCapped(response)
             if (!response.isSuccessful) throw IllegalStateException("فشل تحميل نماذج Gemini: HTTP ${response.code}.")
             val models = JSONObject(raw).optJSONArray("models") ?: JSONArray()
@@ -152,7 +152,7 @@ internal object AiDoctorClient {
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))))
             .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-        http.newCall(Request.Builder().url(url).header("x-goog-api-key", key).post(body).build()).execute().use { response ->
+        HttpClients.executeCancellable(http.newCall(Request.Builder().url(url).header("x-goog-api-key", key).post(body).build())) { response ->
             val raw = readBodyCapped(response)
             if (!response.isSuccessful) throw IllegalStateException("استجاب Gemini برمز HTTP ${response.code}; تحقق من المفتاح والنموذج.")
             val parts = JSONObject(raw).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
@@ -193,9 +193,11 @@ internal object AiDoctorClient {
         val key = apiKey.trim()
         require(key.isNotBlank()) { "أدخل Meta Muse API Key أولاً؛ أنشئه في dev.meta.ai (يُعرض مرة واحدة)." }
         val url = "$META_ENDPOINT/models"
-        http.newCall(
-            Request.Builder().url(url).header("Authorization", "Bearer $key").get().build()
-        ).execute().use { response ->
+        HttpClients.executeCancellable(
+            http.newCall(
+                Request.Builder().url(url).header("Authorization", "Bearer $key").get().build()
+            )
+        ) { response ->
             if (!response.isSuccessful) throw IllegalStateException(metaHttpErrorMessage(response.code))
             parseMetaModels(readBodyCapped(response))
         }
@@ -263,7 +265,7 @@ internal object AiDoctorClient {
             if (URI(endpoint).scheme == "http") transport = OperationTelemetry.Transport.LOCAL
             val requestBuilder = Request.Builder().url(endpoint).get()
             addConfiguredHeaders(requestBuilder, additionalHeaders, apiKey)
-            val result = http.newCall(requestBuilder.build()).execute().use { response ->
+            val result = HttpClients.executeCancellable(http.newCall(requestBuilder.build())) { response ->
                 when {
                     response.code in 200..299 -> "الخادم استجاب HTTP ${response.code}. هذا يثبت الوصول فقط؛ لم يُختبر نموذج أو إكمال طلب لأن Model Name فارغ."
                     response.code == 405 -> "الخادم استجاب HTTP 405. يبدو أن العنوان قابل للوصول لكنه يتطلب POST؛ أدخل اسم النموذج لاختبار إكمال API فعليًا."
@@ -304,7 +306,7 @@ internal object AiDoctorClient {
         // Do not send the AI provider key or custom headers to an unrelated
         // connector URL. A generic connector has no universal auth contract.
         val requestBuilder = Request.Builder().url(endpoint).get()
-        val result = http.newCall(requestBuilder.build()).execute().use { response ->
+        val result = HttpClients.executeCancellable(http.newCall(requestBuilder.build())) { response ->
             when {
                 response.code in 200..299 -> "استجاب رابط الموصل HTTP ${response.code}. هذا اختبار وصول فقط ولا يثبت دعم بروتوكول MikroTik أو أوامره؛ يلزم توثيق خدمة الموصل."
                 response.code in 300..399 -> "رابط الموصل قابل للوصول وأعاد HTTP ${response.code} بعد التحويل، لكنه لم يُتحقق من بروتوكوله."
