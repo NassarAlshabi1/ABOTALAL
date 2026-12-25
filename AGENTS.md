@@ -3,7 +3,7 @@
 This file defines how AI coding agents (including **Meta Muse AI**) must analyze, design, verify, and modify code in this repository.
 
 ## Project Facts
-- **App / Repo:** ABOTALAL / NetCraft (Android, Kotlin 2.2, Jetpack Compose, Material 3, Room v16, OkHttp, WorkManager, Roborazzi).
+- **App / Repo:** ABOTALAL / NetCraft (Android, Kotlin 2.2, Jetpack Compose, Material 3, Room v18, OkHttp, WorkManager, Roborazzi).
 - **Modules:** `:app` (`app/src/main/java/com/example/...`, `applicationId = "com.marina.flutter"`) and `:l2tp-core` (pure Kotlin JVM VPN stack).
 - **RouterOS Scope:** **v6.x only** (`RouterOsSupport.kt`). Never add REST/HTTP router paths or unguarded v7 commands.
 - **Primary Language & Direction:** Arabic (`RTL`) UI with `CairoFontFamily`. Technical values (IPs, ports, MACs, usernames, passwords, URLs, versions, fingerprints) **must** use `LtrText`.

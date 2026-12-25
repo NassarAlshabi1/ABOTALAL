@@ -545,6 +545,9 @@ class AppDatabaseMigrationTest {
                 "('ghost2', 'USER_MANAGER', '1M', 100, 2)"
         )
         val plainItems = "[{\"oldName\":\"1001\"}]"
+        // Keystore is unavailable under Robolectric; without a test key
+        // encryptCardSecret fails closed before the migration even runs.
+        installTestCryptoKey()
         val oldAadCipher = com.example.core.security.CryptoManager
             .encryptCardSecret(
                 plainItems,

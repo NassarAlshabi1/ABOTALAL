@@ -101,7 +101,10 @@ class DistributorDaoTest {
 
     @Test
     fun create_openingKeyConflictRollsBackDistributorToo() = runBlocking {
-        // Corrupt pre-existing orphan entry squatting on the opening key.
+        // Pre-existing entry squatting on the opening key. Since Room
+        // v18 the FK refuses a true orphan, so the squatter belongs to
+        // another real distributor; the key conflict is what matters.
+        dao.createDistributor(distributor(id = "ghost"), null)
         dao.insertEntry(
             entry(id = "orphan", distributorId = "ghost", key = "opening:d1")
         )
