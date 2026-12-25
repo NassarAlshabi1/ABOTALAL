@@ -392,15 +392,33 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         }
                     }
                 }
+                val visibleDistributors = kindDistributors.filter { distributor ->
+                    DistributorLedger.matchesFilter(
+                        distributor.name, distributor.phone,
+                        summaryOf(distributor).owed,
+                        entriesByDistributor[distributor.id].orEmpty(),
+                        ledgerFilter,
+                    )
+                }
+                if (kindDistributors.isNotEmpty() && visibleDistributors.isEmpty()) {
+                    item {
+                        CardSection {
+                            Text(
+                                "لا مطابق للفلتر الحالي من أصل ${kindDistributors.size} " +
+                                    (if (isGrocery) "بقالة" else "موزع") +
+                                    "؛ البيانات موجودة والفلتر يخفيها.",
+                                color = colors.textSecondary,
+                            )
+                            TextButton(onClick = {
+                                searchQuery = ""
+                                typeFilterName = null
+                                balanceFilter = null
+                            }) { Text("مسح الفلاتر") }
+                        }
+                    }
+                }
                 items(
-                    kindDistributors.filter { distributor ->
-                        DistributorLedger.matchesFilter(
-                            distributor.name, distributor.phone,
-                            summaryOf(distributor).owed,
-                            entriesByDistributor[distributor.id].orEmpty(),
-                            ledgerFilter,
-                        )
-                    },
+                    visibleDistributors,
                     key = { it.id },
                 ) { distributor ->
                     DistributorCard(
@@ -515,18 +533,10 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             onCorrect = { correctFor = it },
                             onStatement = { statementFor = distributor },
                             onPrices = null,
-                            onDeletePrice = { price ->
-                                viewModel.deleteDistributorProfilePrice(
-                                    price.distributorId, price.mode,
-                                    price.profileName,
-                                ) { error ->
-                                    if (error == null) {
-                                        AppFeedback.success("حُذف سعر الباقة")
-                                    } else {
-                                        AppFeedback.error(error, long = true)
-                                    }
-                                }
-                            },
+                            // Archived: prices are read-only like entry
+                            // creation; correction/reversal stay allowed
+                            // for ledger integrity (declared at archive).
+                            onDeletePrice = null,
                         )
                     }
                 }
@@ -779,7 +789,7 @@ private fun DistributorCard(
     onCorrect: (LedgerEntryEntity) -> Unit,
     onStatement: () -> Unit = {},
     onPrices: (() -> Unit)? = null,
-    onDeletePrice: (DistributorProfilePriceEntity) -> Unit = {},
+    onDeletePrice: ((DistributorProfilePriceEntity) -> Unit)? = null,
     batchOutboxStates: Map<String, String> = emptyMap(),
     reversedEntryIds: Set<String> = emptySet(),
 ) {
@@ -887,10 +897,12 @@ private fun DistributorCard(
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(
-                            onClick = { priceToDelete = price },
-                            enabled = !saving,
-                        ) { Text("حذف السعر") }
+                        if (onDeletePrice != null) {
+                            TextButton(
+                                onClick = { priceToDelete = price },
+                                enabled = !saving,
+                            ) { Text("حذف السعر") }
+                        }
                     }
                 }
             }
@@ -907,7 +919,7 @@ private fun DistributorCard(
                 },
                 confirmButton = {
                     Button(
-                        onClick = { priceToDelete = null; onDeletePrice(price) },
+                        onClick = { priceToDelete = null; onDeletePrice?.invoke(price) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.errorSolid,
                             contentColor = androidx.compose.ui.graphics.Color.White
@@ -1113,6 +1125,11 @@ private fun AddLedgerEntryDialog(
     }
     val type = DistributorLedger.typeOf(typeName) ?: DistributorLedger.EntryType.CUSTODY
     var amount by rememberSaveable { mutableStateOf("") }
+    // True while amount is machine-filled from count x profile price.
+    // Any manual amount edit turns it off permanently for this form:
+    // choosing a batch or editing the count must never silently
+    // overwrite a hand-typed custody amount.
+    var amountAuto by rememberSaveable { mutableStateOf(true) }
     var cards by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     // One idempotency key per form opening: double taps insert once.
@@ -1168,7 +1185,7 @@ private fun AddLedgerEntryDialog(
                     }
                 }
                 OutlinedTextField(
-                    amount, { amount = it },
+                    amount, { amount = it; amountAuto = false },
                     label = { Text("المبلغ (يقبل الكسور والأرقام العربية، مثل ١٠٫٥٠)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     isError = amount.isNotEmpty() && parsed.errorAr != null,
@@ -1179,7 +1196,27 @@ private fun AddLedgerEntryDialog(
                 )
                 if (type == DistributorLedger.EntryType.CUSTODY) {
                     OutlinedTextField(
-                        cards, { cards = it },
+                        cards, { newCards ->
+                            cards = newCards
+                            // Keep an auto amount in sync with the count;
+                            // a manual amount is never recalculated over.
+                            if (amountAuto) {
+                                val price = batchPrice
+                                val count = DistributorLedger
+                                    .parseCardCount(newCards)
+                                    ?.takeIf { it > 0 }
+                                val total = if (price != null && count != null) {
+                                    DistributorLedger.custodyAmountMinor(
+                                        count, price.priceMinor,
+                                    )
+                                } else {
+                                    null
+                                }
+                                if (total != null) {
+                                    amount = DistributorLedger.formatMinor(total)
+                                }
+                            }
+                        },
                         label = { Text("عدد الكروت المسلمة (اختياري)") },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                         isError = cardsError != null,
@@ -1245,7 +1282,7 @@ private fun AddLedgerEntryDialog(
                                                 count, it.priceMinor,
                                             )
                                         }
-                                        if (total != null) {
+                                        if (total != null && amountAuto) {
                                             amount = DistributorLedger
                                                 .formatMinor(total)
                                         }
@@ -1273,7 +1310,13 @@ private fun AddLedgerEntryDialog(
                                     DistributorLedger.formatMinor(
                                         batchPrice.priceMinor
                                     ) +
-                                    " للكرت؛ حُسب المبلغ من العدد ويمكن تعديله."
+                                    if (amountAuto) {
+                                        " للكرت؛ المبلغ محسوب تلقائياً من العدد " +
+                                            "ويتحدث معه، وتعديله يدوياً يوقفه."
+                                    } else {
+                                        " للكرت؛ المبلغ الحالي يدوي ولن يُستبدل " +
+                                            "تلقائياً عند تغيير العدد أو الدفعة."
+                                    }
                             } else {
                                 "لا سعر محفوظ لهذا الموزع لباقة " +
                                     "${batch.profileName}؛ أدخل المبلغ يدوياً " +

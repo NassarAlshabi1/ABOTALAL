@@ -1210,7 +1210,7 @@ class MikroTikRepository(
                         price = priceVal,
                         downloadLimit = dlLimit,
                         uptimeLimit = upLimit,
-                        templateName = name,
+                        templateName = linkedTemplateName(name),
                         sharedUsers = p["override-shared-users"]?.toIntOrNull() ?: 1
                     )
                 }
@@ -1482,7 +1482,7 @@ class MikroTikRepository(
                     ?: lim["rate-limit-rx"] ?: profile["download-limit"] ?: "unlimited",
                 uptimeLimit = lim["uptime-limit"] ?: lim["uptime"]
                     ?: profile["uptime-limit"] ?: "unlimited",
-                templateName = name,
+                templateName = linkedTemplateName(name),
                 sharedUsers = profile["override-shared-users"]?.toIntOrNull() ?: 1,
             )
         }
@@ -1594,6 +1594,56 @@ class MikroTikRepository(
 
     private fun operationsPrefs() =
         context.getSharedPreferences("operations_center", Context.MODE_PRIVATE)
+
+    /**
+     * Print-template link for a profile: single source of truth is
+     * card_templates_prefs `"<profile>_template"` (what printing
+     * actually reads). Profile read-back used to force
+     * templateName = profile name, claiming a link that may not exist
+     * and hiding the real one; now the field mirrors the prefs link,
+     * or blank when unlinked/stale.
+     */
+    private fun linkedTemplateName(profileName: String): String {
+        if (profileName.isBlank()) return ""
+        val prefs = context.getSharedPreferences(
+            "card_templates_prefs", Context.MODE_PRIVATE
+        )
+        val linked = prefs.getString("${profileName}_template", "")
+            ?.trim().orEmpty()
+        if (linked.isEmpty()) return ""
+        val templates = prefs.getStringSet("all_templates_set", null).orEmpty()
+        return if (linked in templates) linked else ""
+    }
+
+    /**
+     * Persists the operator's template choice from the profile dialog
+     * into the same prefs link printing reads (previously it lived
+     * only in the in-memory object and never affected printing).
+     * Returns the effective link: blank when cleared or when the typed
+     * name is not a saved template. Profile rename moves the key.
+     */
+    private fun persistTemplateLink(
+        profileName: String,
+        templateName: String,
+        oldProfileName: String? = null,
+    ): String {
+        val prefs = context.getSharedPreferences(
+            "card_templates_prefs", Context.MODE_PRIVATE
+        )
+        val templates = prefs.getStringSet("all_templates_set", null).orEmpty()
+        val effective = templateName.trim().takeIf { it in templates } ?: ""
+        val editor = prefs.edit()
+        if (oldProfileName != null && oldProfileName != profileName) {
+            editor.remove("${oldProfileName}_template")
+        }
+        if (effective.isEmpty()) {
+            editor.remove("${profileName}_template")
+        } else {
+            editor.putString("${profileName}_template", effective)
+        }
+        editor.apply()
+        return effective
+    }
 
     private fun operationsRouterPrefsKey(routerKey: String, suffix: String): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
@@ -2202,7 +2252,7 @@ class MikroTikRepository(
                                 price = p["price"]?.toDoubleOrNull()?.toInt() ?: 0,
                                 downloadLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited",
                                 uptimeLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited",
-                                templateName = name,
+                                templateName = linkedTemplateName(name),
                                 sharedUsers = p["override-shared-users"]?.toIntOrNull() ?: 1
                             )
                         }
@@ -4634,9 +4684,12 @@ class MikroTikRepository(
                     if (profile.sharedUsers > 1) params["override-shared-users"] = profile.sharedUsers.toString()
                     umWrite(api, "profile/add", params)
                 }
+                val effectiveTemplate = persistTemplateLink(
+                    profile.name, profile.templateName
+                )
                 val list = _userManagerProfiles.value.toMutableList()
                 list.removeAll { it.name == profile.name }
-                list.add(profile)
+                list.add(profile.copy(templateName = effectiveTemplate))
                 requireCurrent(generation)
                 _userManagerProfiles.value = list
                 insertActivityLog("يوزر مانجر بروفايل", "تم إضافة باقة يوزر مانجر جديدة '${profile.name}' على الراوتر", capturedConnection?.host ?: "")
@@ -4728,9 +4781,19 @@ class MikroTikRepository(
                     if (updatedProfile.sharedUsers > 1) params["override-shared-users"] = updatedProfile.sharedUsers.toString()
                     umWrite(api, "profile/set", params)
                 }
+                val effectiveTemplate = persistTemplateLink(
+                    updatedProfile.name, updatedProfile.templateName,
+                    oldProfileName = oldName,
+                )
                 requireCurrent(generation)
                 _userManagerProfiles.update { list ->
-                    list.map { if (it.name == oldName) updatedProfile else it }
+                    list.map {
+                        if (it.name == oldName) {
+                            updatedProfile.copy(templateName = effectiveTemplate)
+                        } else {
+                            it
+                        }
+                    }
                 }
                 insertActivityLog("يوزر مانجر بروفايل", "تم تحديث باقة يوزر مانجر '${updatedProfile.name}'", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onSuccess() }
@@ -4902,7 +4965,7 @@ class MikroTikRepository(
                                 price = p["price"]?.toDoubleOrNull()?.toInt() ?: 0,
                                 downloadLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited",
                                 uptimeLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited",
-                                templateName = name,
+                                templateName = linkedTemplateName(name),
                                 sharedUsers = p["override-shared-users"]?.toIntOrNull() ?: 1
                             )
                         }
@@ -7318,7 +7381,7 @@ class MikroTikRepository(
                         price = p["price"]?.toDoubleOrNull()?.toInt() ?: 0,
                         downloadLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited",
                         uptimeLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited",
-                        templateName = name,
+                        templateName = linkedTemplateName(name),
                         sharedUsers = p["override-shared-users"]?.toIntOrNull() ?: 1
                     )
                 }

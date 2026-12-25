@@ -126,7 +126,10 @@ import kotlin.math.roundToInt
 private data class PendingDesignSave(
     val design: Design,
     val successMessage: String,
-    val previousBgUrlToDelete: String?
+    val previousBgUrlToDelete: String?,
+    /** Saved name before this save; a rename must retarget profile
+     *  template links and delete the old-name template orphan. */
+    val previousName: String? = null,
 )
 
 private data class PendingDesignDelete(
@@ -199,7 +202,10 @@ fun DesignsScreen(
             AppFeedback.error("يوجد تصميم آخر بنفس الاسم؛ غيّر الاسم قبل الحفظ")
             return false
         }
-        pendingSave = PendingDesignSave(design, successMessage, previousBgUrlToDelete)
+        pendingSave = PendingDesignSave(
+            design, successMessage, previousBgUrlToDelete,
+            previousName = designs.firstOrNull { it.id == design.id }?.name,
+        )
         viewModel.saveDesign(design)
         return true
     }
@@ -240,6 +246,14 @@ fun DesignsScreen(
                 if (pending != null && pending.design.id == feedback.designId) {
                     pendingSave = null
                     CardPrintAndExportHelper.saveDesignAsTemplate(context, pending.design)
+                    val previousName = pending.previousName
+                    if (previousName != null && previousName != pending.design.name) {
+                        // Rename: links follow the design, old template dies.
+                        CardPrintAndExportHelper.retargetTemplateLinks(
+                            context, previousName, pending.design.name
+                        )
+                        CardPrintAndExportHelper.deleteTemplate(context, previousName)
+                    }
                     pending.previousBgUrlToDelete
                         ?.takeIf { it != pending.design.bgUrl }
                         ?.let { deleteStoredBackgroundIfOwned(context, it) }

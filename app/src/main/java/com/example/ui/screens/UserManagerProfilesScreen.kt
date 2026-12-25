@@ -849,7 +849,7 @@ fun ProfileEditDialog(
     var downloadLimit by remember { mutableStateOf(initialProfile.downloadLimit) }
     var uptimeLimit by remember { mutableStateOf(initialProfile.uptimeLimit) }
     var validity by remember { mutableStateOf(initialProfile.validity) }
-    var templateName by remember { mutableStateOf(initialProfile.templateName.ifBlank { initialProfile.name }) }
+    var templateName by remember { mutableStateOf(initialProfile.templateName) }
     var sharedUsers by remember { mutableIntStateOf(initialProfile.sharedUsers) }
 
     AlertDialog(
@@ -960,7 +960,7 @@ fun ProfileEditDialog(
                 OutlinedTextField(
                     value = templateName,
                     onValueChange = { templateName = it },
-                    label = { Text("قالب الطباعة المرتبط", fontFamily = CairoFontFamily) },
+                    label = { Text("قالب الطباعة المرتبط (اسم تصميم محفوظ، فارغ = بلا قالب)", fontFamily = CairoFontFamily) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(Radii.sm),
                     singleLine = true
@@ -1003,7 +1003,7 @@ fun ProfileEditDialog(
                             sharedUsers = sharedUsers,
                             downloadLimit = downloadLimit.trim(),
                             uptimeLimit = uptimeLimit.trim(),
-                            templateName = templateName.ifBlank { name }.trim()
+                            templateName = templateName.trim()
                         )
                         onSave(prof)
                     }

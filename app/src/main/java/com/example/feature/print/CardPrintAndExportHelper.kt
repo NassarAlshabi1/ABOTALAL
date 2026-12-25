@@ -316,6 +316,25 @@ object CardPrintAndExportHelper {
                     .startsWith(TemplatePrefKey.legacyKey(templateName) + "_"))
     }
 
+    /**
+     * Points every profile link (`"<profile>_template"`) that named
+     * [oldName] at [newName], so renaming a design keeps its linked
+     * profiles printing with it instead of the orphaned old template.
+     * Config keys never end in `_template`, so suffix+value match is
+     * exactly the link keys.
+     */
+    fun retargetTemplateLinks(context: Context, oldName: String, newName: String) {
+        if (oldName.isBlank() || oldName == newName) return
+        val prefs = context.getSharedPreferences("card_templates_prefs", Context.MODE_PRIVATE)
+        val linkKeys = prefs.all.entries
+            .filter { (key, value) -> key.endsWith("_template") && value == oldName }
+            .map { it.key }
+        if (linkKeys.isEmpty()) return
+        prefs.edit {
+            linkKeys.forEach { putString(it, newName) }
+        }
+    }
+
     fun deleteTemplate(context: Context, templateName: String) {
         val prefs = context.getSharedPreferences("card_templates_prefs", Context.MODE_PRIVATE)
         val current = getTemplatesList(context).toMutableList()
