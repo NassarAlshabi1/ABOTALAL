@@ -809,7 +809,12 @@ private fun DistributorCard(
     // filtered view: a filter hiding the reversal must not resurrect the
     // cancelled entry's indicator or its correct/reverse actions.
     val reversedIds = reversedEntryIds
-    CardSection(modifier = Modifier.clickable { onToggle() }) {
+    CardSection(
+        modifier = Modifier.clickable(
+            role = androidx.compose.ui.semantics.Role.Button,
+            onClickLabel = if (expanded) "طي التفاصيل" else "توسيع التفاصيل",
+        ) { onToggle() }
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

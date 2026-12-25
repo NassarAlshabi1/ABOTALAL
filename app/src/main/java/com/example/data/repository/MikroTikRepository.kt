@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.core.common.AppDispatchers
+import com.example.core.common.runCatchingCancellable
 
 import android.app.Activity
 import android.app.Application
@@ -416,7 +417,7 @@ class MikroTikRepository(
      *  against the router (reprint confirmation). */
     fun clearStaleBatch(batchId: String) {
         repositoryScope.launch {
-            runCatching { credentialStaleDao?.deleteById(batchId) }
+            runCatchingCancellable { credentialStaleDao?.deleteById(batchId) }
         }
     }
 
@@ -3012,7 +3013,7 @@ class MikroTikRepository(
                     }
                     _hotspotProfiles.value = updated
                     if (connection != null) {
-                        runCatching { cacheHotspotProfiles(connection, updated) }
+                        runCatchingCancellable { cacheHotspotProfiles(connection, updated) }
                     }
                 }
                 deliverIfCurrent(generation) { onSuccess() }
@@ -3084,7 +3085,7 @@ class MikroTikRepository(
                         .filter { it.name != name }
                     _hotspotProfiles.value = updated
                     if (connection != null) {
-                        runCatching { cacheHotspotProfiles(connection, updated) }
+                        runCatchingCancellable { cacheHotspotProfiles(connection, updated) }
                     }
                 }
                 deliverIfCurrent(generation) { onSuccess() }
@@ -3144,7 +3145,7 @@ class MikroTikRepository(
                 requireCurrent(generation)
                 _hotspotProfiles.value = profiles
                 if (connection != null) {
-                    runCatching { cacheHotspotProfiles(connection, profiles) }
+                    runCatchingCancellable { cacheHotspotProfiles(connection, profiles) }
                 }
                 insertActivityLog(
                     "استيراد باقات هوتسبوت",
@@ -3730,7 +3731,7 @@ class MikroTikRepository(
         var resolvedKind: CredentialChangeKind
         var items: MutableList<com.example.domain.cards.BatchCredentialChange.ItemOutcome>
         if (resumeOperationId != null) {
-            val loaded = runCatching { dao.byId(resumeOperationId) }.getOrNull()
+            val loaded = runCatchingCancellable { dao.byId(resumeOperationId) }.getOrNull()
             if (loaded == null) {
                 deliverError("لم يُعثر على سجل عملية تغيير الاعتماد $resumeOperationId")
                 return
@@ -3841,7 +3842,7 @@ class MikroTikRepository(
                     )
                 }),
             )
-            return runCatching { dao.upsert(journal) }.isSuccess
+            return runCatchingCancellable { dao.upsert(journal) }.isSuccess
         }
 
         // 1) Fresh router read before any write. Names, ids and the rename
@@ -3865,7 +3866,7 @@ class MikroTikRepository(
         }
         val freshUsers = mapUserManagerRows(freshRows)
         _userManagerUsers.value = freshUsers
-        runCatching { cacheUserManagerSnapshot(connection, freshUsers) }
+        runCatchingCancellable { cacheUserManagerSnapshot(connection, freshUsers) }
         val freshNames = freshRows.mapNotNull {
             (it["username"] ?: it["name"])?.takeIf { name -> name.isNotBlank() }
         }.toSet()
@@ -4235,7 +4236,7 @@ class MikroTikRepository(
                     )
                 }),
             )
-            return runCatching { dao.upsert(journal) }.isSuccess
+            return runCatchingCancellable { dao.upsert(journal) }.isSuccess
         }
         fun publishProgress() {
             _credentialChangeProgress.value = CredentialChangeProgress(
@@ -4417,7 +4418,7 @@ class MikroTikRepository(
             if (sessionGuard.isActive(generation)) {
                 _userManagerUsers.value = reconciledUsers
             }
-            runCatching { cacheUserManagerSnapshot(connection, reconciledUsers) }
+            runCatchingCancellable { cacheUserManagerSnapshot(connection, reconciledUsers) }
             val recordNote = runCatching {
                 reconcileBulkBatchRecords(
                     routerKey = routerKey,

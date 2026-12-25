@@ -24,4 +24,12 @@ data class RouterConnection(
      */
     @Ignore
     var passwordDecryptFailed: Boolean = false
+
+    /** Never render the password (plaintext before save, ciphertext
+     *  after) into a log line or crash report via the data-class
+     *  default toString. */
+    override fun toString(): String =
+        "RouterConnection(id=$id, name=$name, host=$host, port=$port, " +
+            "username=$username, password=***, useSsl=$useSsl, " +
+            "lastConnected=$lastConnected)"
 }

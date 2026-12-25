@@ -1716,7 +1716,10 @@ fun UserManagerCard(
         modifier = modifier
             .heightIn(min = 118.dp)
             .clip(RoundedCornerShape(16.dp))
-            .clickable { onClick() }
+            .clickable(
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = item.title,
+            ) { onClick() }
     ) {
         Box(
             modifier = Modifier

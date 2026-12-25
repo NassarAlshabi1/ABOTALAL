@@ -1,6 +1,7 @@
 package com.example.core.common
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 
 /**
@@ -35,4 +36,21 @@ object AppDispatchers {
     fun reset() {
         current = Real
     }
+}
+
+/**
+ * runCatching for suspending work: CancellationException is rethrown,
+ * never converted into a failure value. Plain runCatching around a
+ * DAO call turns "the operator cancelled/disconnected" into "not
+ * found / write failed", delivering errors for operations the user
+ * themselves cancelled and swallowing bookkeeping writes.
+ */
+suspend inline fun <T> runCatchingCancellable(
+    block: suspend () -> T,
+): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(e)
 }

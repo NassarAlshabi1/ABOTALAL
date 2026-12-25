@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import com.example.core.common.AppDispatchers
+import com.example.core.common.runCatchingCancellable
 
 import android.app.Application
 import android.content.Context
@@ -473,8 +474,12 @@ class MikroTikViewModel(
 
     fun dismissBatchJournal(batchId: String) {
         viewModelScope.launch {
-            database.batchJournalDao().deleteById(batchId)
-            database.cardOutboxDao().deleteByBatchId(batchId)
+            // One transaction: process death between the two deletes
+            // must not leave an outbox row pointing at a gone journal.
+            androidx.room.withTransaction(database) {
+                database.batchJournalDao().deleteById(batchId)
+                database.cardOutboxDao().deleteByBatchId(batchId)
+            }
         }
     }
 
@@ -496,7 +501,7 @@ class MikroTikViewModel(
             return
         }
         viewModelScope.launch {
-            val changed = runCatching {
+            val changed = runCatchingCancellable {
                 database.cardOutboxDao().cancelIfWaiting(
                     operationId,
                     "ألغيت يدوياً من طابور العمليات؛ سجل الدفعة محفوظ للاستئناف اليدوي",
