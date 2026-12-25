@@ -28,6 +28,7 @@ import com.example.domain.cards.CardOutboxState
 import com.example.domain.cards.SequentialExtensionSpec
 import com.example.data.local.GeneratedBatchEntity
 import com.example.data.local.fromCards
+import com.example.data.local.toCards
 import com.example.data.local.MaintenanceStateEntity
 import com.example.data.local.RouterConnection
 import com.example.data.local.RouterIdentity
@@ -45,11 +46,14 @@ import com.example.core.security.CryptoManager
 import com.example.core.telemetry.OperationTelemetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -421,14 +425,24 @@ class MikroTikViewModel(
     // list via flatMapLatest (the previous router's collector is cancelled),
     // and no connection means no batches — never another router's history.
     @OptIn(ExperimentalCoroutinesApi::class)
-    val batchHistory: StateFlow<List<GeneratedBatchEntity>> =
+    val batchHistory:
+        StateFlow<List<com.example.data.local.GeneratedBatchSummary>> =
         repository.currentConnection
             .flatMapLatest { connection ->
                 val routerKey = connection?.let {
                     runCatching { RouterIdentity.of(it) }.getOrNull()
                 }
                 if (routerKey == null) flowOf(emptyList())
-                else database.generatedBatchDao().getForRouter(routerKey)
+                else flow {
+                    // Never emit history before the legacy-plaintext
+                    // sweep: a pre-v9 row must be re-encrypted before
+                    // anything reads or displays it.
+                    repository.ensureLegacySecretsReencrypted()
+                    emitAll(
+                        database.generatedBatchDao()
+                            .getForRouterSummaries(routerKey)
+                    )
+                }
                     .catch { e ->
                         if (e is CancellationException) throw e
                         // e.g. undecryptable cardsJson: surface it, never
@@ -447,8 +461,15 @@ class MikroTikViewModel(
 
     // Pre-v9 batches (host-only identity): shown separately for manual
     // reconciliation, never merged into the current router's history.
-    val legacyBatchHistory: StateFlow<List<GeneratedBatchEntity>> =
-        database.generatedBatchDao().getLegacy(RouterIdentity.LEGACY_LIKE_PATTERN)
+    val legacyBatchHistory:
+        StateFlow<List<com.example.data.local.GeneratedBatchSummary>> =
+        flow {
+            repository.ensureLegacySecretsReencrypted()
+            emitAll(
+                database.generatedBatchDao()
+                    .getLegacySummaries(RouterIdentity.LEGACY_LIKE_PATTERN)
+            )
+        }
             .catch { e ->
                 if (e is CancellationException) throw e
                 AppFeedback.error(
@@ -470,6 +491,31 @@ class MikroTikViewModel(
         viewModelScope.launch {
             database.generatedBatchDao().markPrinted(batchId, System.currentTimeMillis())
         }
+    }
+
+    /**
+     * Loads ONE batch's exact cards on demand (print/export/drift/
+     * merge). History flows carry summaries only, so card plaintext
+     * is decrypted for the batch being acted on, never for the whole
+     * history. Failure is explicit: callers must not print/merge on
+     * an empty fallback.
+     */
+    suspend fun loadBatchCards(
+        batchId: String,
+    ): Result<List<UserManagerUser>> = try {
+        val entity = withContext(AppDispatchers.io) {
+            repository.ensureLegacySecretsReencrypted()
+            database.generatedBatchDao().getById(batchId)
+        } ?: return Result.failure(
+            IllegalStateException("لم يُعثر على سجل الدفعة $batchId")
+        )
+        Result.success(
+            withContext(AppDispatchers.default) { entity.toCards() }
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     fun dismissBatchJournal(batchId: String) {
@@ -1118,7 +1164,7 @@ class MikroTikViewModel(
         val umProfiles = v[5] as List<UserManagerProfile>
         val hsProfiles = v[6] as List<HotspotProfile>
         val active = v[7] as List<*>
-        val batches = v[8] as List<GeneratedBatchEntity>
+        val batches = v[8] as List<com.example.data.local.GeneratedBatchSummary>
         val dists = v[9] as List<*>
         val entries = v[10] as List<com.example.data.local.LedgerEntryEntity>
         val journals = v[11] as List<BatchJournalEntity>

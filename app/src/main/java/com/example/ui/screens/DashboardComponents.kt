@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
-import com.example.data.local.GeneratedBatchEntity
+import com.example.data.local.GeneratedBatchSummary
 import com.example.data.model.InterfaceStats
 import com.example.data.model.RouterBackupFile
 import com.example.domain.operations.DashboardActivityFact
@@ -1120,7 +1120,7 @@ internal fun CardCheckPanel(
  */
 @Composable
 internal fun RecentBatchesPanel(
-    batches: List<GeneratedBatchEntity>,
+    batches: List<GeneratedBatchSummary>,
     onOpenBatch: (mode: String, profileName: String) -> Unit,
 ) {
     val colors = netCraftColors()

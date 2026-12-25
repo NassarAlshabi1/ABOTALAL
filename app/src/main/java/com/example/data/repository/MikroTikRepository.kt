@@ -497,7 +497,9 @@ class MikroTikRepository(
      * it, never proceed with an empty/partial cache. No-op when the batch
      * DAOs were not supplied (unit tests constructing a bare repository).
      */
-    private suspend fun ensureLegacySecretsReencrypted() {
+    /** Public for ViewModel history flows: they must not emit (and
+     *  thereby decrypt/display) legacy rows before the sweep ran. */
+    suspend fun ensureLegacySecretsReencrypted() {
         if (legacyReencryptDone) return
         val journalDao = batchJournalDao ?: return
         val batchDao = generatedBatchDao ?: return
@@ -507,8 +509,8 @@ class MikroTikRepository(
                 val legacyCache = cacheDao.countLegacyUserManagerUsers(
                     RouterIdentity.LEGACY_LIKE_PATTERN
                 )
-                val legacyBatches = batchDao.getLegacy(RouterIdentity.LEGACY_LIKE_PATTERN)
-                    .first().size
+                val legacyBatches =
+                    batchDao.countLegacy(RouterIdentity.LEGACY_LIKE_PATTERN)
                 _legacyReconciliationCount.value = legacyCache + legacyBatches
                 legacyReencryptDone = true
             }

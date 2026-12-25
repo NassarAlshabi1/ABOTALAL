@@ -758,23 +758,25 @@ fun VoucherPrinterScreen(
             null
         }
         if (existing != null) {
-            val existingCards = runCatching { existing.toCards() }.getOrNull()
-            if (existingCards == null) {
-                AppFeedback.error(
-                    "تعذر قراءة كروت الدفعة الموجودة ${existing.batchId} من " +
-                        "التخزين المحلي؛ أُنشئت الكروت على الراوتر ولم يُدمج " +
-                        "السجل حتى لا تُفقد كروته القديمة.",
-                    long = true
-                )
-                return
-            }
-            val merged = CardCreationOptions.mergeByKey(existingCards, created) {
-                it.username
-            }
-            viewModel.saveGeneratedBatch(
-                existing.copy(
-                    count = merged.size,
-                    cardsJson = GeneratedBatchEntity.fromCards(
+            // Existing cards load on demand; merging must never
+            // proceed on an empty fallback and drop the old cards.
+            scope.launch {
+                val existingCards = viewModel.loadBatchCards(existing.batchId)
+                    .getOrNull()
+                if (existingCards == null) {
+                    AppFeedback.error(
+                        "تعذر قراءة كروت الدفعة الموجودة ${existing.batchId} من " +
+                            "التخزين المحلي؛ أُنشئت الكروت على الراوتر ولم يُدمج " +
+                            "السجل حتى لا تُفقد كروته القديمة.",
+                        long = true
+                    )
+                    return@launch
+                }
+                val merged = CardCreationOptions.mergeByKey(existingCards, created) {
+                    it.username
+                }
+                viewModel.saveGeneratedBatch(
+                    GeneratedBatchEntity.fromCards(
                         batchId = existing.batchId,
                         routerKey = existing.routerKey,
                         date = existing.date,
@@ -783,10 +785,12 @@ fun VoucherPrinterScreen(
                         prefix = existing.prefix,
                         routerHost = existing.routerHost,
                         cards = merged,
-                        createdAtEpochMs = existing.createdAtEpochMs
-                    ).cardsJson
+                        createdAtEpochMs = existing.createdAtEpochMs,
+                        mode = existing.mode,
+                        printedAtEpochMs = existing.printedAtEpochMs
+                    )
                 )
-            )
+            }
         } else {
             viewModel.saveGeneratedBatch(
                 GeneratedBatchEntity.fromCards(
@@ -3021,10 +3025,15 @@ fun VoucherPrinterScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     if (isSelectedBatch) {
-                                        val batchCards = remember(batch.batchId) {
-                                            runCatching { batch.toCards() }
+                                        val batchCardsState = produceState(
+                                            initialValue = emptyList<UserManagerUser>(),
+                                            batch.batchId,
+                                        ) {
+                                            value = viewModel
+                                                .loadBatchCards(batch.batchId)
                                                 .getOrDefault(emptyList())
                                         }
+                                        val batchCards = batchCardsState.value
                                         val parsedComment = CardCreationOptions
                                             .parseBatchComment(
                                                 batchCards.firstOrNull()?.comment

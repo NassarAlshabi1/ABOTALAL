@@ -117,7 +117,7 @@ private data class BatchSubmissionSnapshot(
 @Composable
 fun UserManagerBatchFullDialog(
     viewModel: MikroTikViewModel,
-    batchRecords: List<GeneratedBatchRecord>,
+    batchSummaries: List<GeneratedBatchRecord>,
     legacyBatchRecords: List<GeneratedBatchRecord> = emptyList(),
     onInsertBatch: (GeneratedBatchRecord) -> Unit,
     onDeleteBatch: (String) -> Unit,
@@ -319,6 +319,39 @@ fun UserManagerBatchFullDialog(
     // Recent-batches table: pagination + row selection.
     var batchTablePage by remember { mutableIntStateOf(1) }
     var selectedBatchId by remember { mutableStateOf<String?>(null) }
+    // History records arrive as summaries (cards not loaded). One
+    // batch's cards are loaded on demand (selected / merge target /
+    // print-export action) and cached singly, so the whole history's
+    // plaintext is never decrypted or retained.
+    var loadedBatchCards by remember {
+        mutableStateOf<Pair<String, List<UserManagerUser>>?>(null)
+    }
+    val batchRecords = batchSummaries.map { record ->
+        val loaded = loadedBatchCards?.takeIf { it.first == record.batchId }
+        if (loaded == null) {
+            record
+        } else {
+            record.copy(cards = loaded.second, cardsLoaded = true)
+        }
+    }
+    fun loadBatchCards(batchId: String) {
+        if (loadedBatchCards?.first == batchId) return
+        dialogScope.launch {
+            viewModel.loadBatchCards(batchId)
+                .onSuccess { cards -> loadedBatchCards = batchId to cards }
+                .onFailure { e ->
+                    AppFeedback.error(
+                        "تعذر قراءة كروت الدفعة $batchId من التخزين المحلي؛ " +
+                            "لن تُطبع أو تُدمج. ${e.message ?: ""}".trim(),
+                        long = true,
+                    )
+                }
+        }
+    }
+    LaunchedEffect(selectedBatchId, existingBatchId) {
+        selectedBatchId?.let { loadBatchCards(it) }
+        existingBatchId?.let { loadBatchCards(it) }
+    }
     var templateSearchQuery by remember { mutableStateOf("") }
 
     // Import Batch State
@@ -398,6 +431,11 @@ fun UserManagerBatchFullDialog(
         }
         val existing = batchRecords.firstOrNull { it.batchId == existingBatchId }
             ?: return "اختر الدفعة الموجودة التي ستُسجَّل فيها الكروت أولاً"
+        if (!existing.cardsLoaded) {
+            // Merging into an unloaded record would drop its old
+            // cards from the saved record; wait for the load.
+            return "جارٍ تحميل كروت الدفعة الموجودة من التخزين المحلي؛ انتظر لحظة ثم أعد المحاولة"
+        }
         if (existing.profileName != selectedProfileName) {
             return "الدفعة الموجودة المختارة لباقة \"${existing.profileName}\" " +
                 "لا لباقة \"$selectedProfileName\"؛ اختر دفعة من الباقة نفسها " +
@@ -1298,6 +1336,16 @@ fun UserManagerBatchFullDialog(
      * the next click proceed with live-reconciled credentials.
      */
     fun credentialGate(batch: GeneratedBatchRecord): Boolean {
+        if (!batch.cardsLoaded) {
+            // Drift cannot be judged without the frozen cards: load
+            // them first, then the next press runs the real gate.
+            loadBatchCards(batch.batchId)
+            AppFeedback.info(
+                "جارٍ تحميل كروت الدفعة ${batch.batchId} لفحص الانحراف؛ اضغط مجدداً بعد لحظة",
+                long = true,
+            )
+            return true
+        }
         val drift = batch.batchDrift(liveCardsByName)
         if (!batch.credentialsStale && !drift.hasDrift) return false
         if (credentialWarningConfirmedId == batch.batchId) return false
@@ -3344,7 +3392,8 @@ fun UserManagerBatchFullDialog(
                                                         }
 
                                                         if (batch.credentialsStale ||
-                                                            batch.batchDrift(liveCardsByName).hasDrift
+                                                            (batch.cardsLoaded &&
+                                                                batch.batchDrift(liveCardsByName).hasDrift)
                                                         ) {
                                                             Text(
                                                                 text = "⚠️ اعتماد هذه الدفعة تغيّر أو غير مؤكد؛ الطباعة/التصدير يحتاج تأكيد تحقق وسيستخدم اعتماد الراوتر الحالي لا السجل القديم",

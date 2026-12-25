@@ -54,7 +54,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.data.local.DistributorProfilePriceEntity
-import com.example.data.local.GeneratedBatchEntity
+import com.example.data.local.GeneratedBatchSummary
 import com.example.feature.print.SpreadsheetExport
 import com.example.data.local.LedgerEntryEntity
 import com.example.domain.distributor.DistributorLedger
@@ -1163,7 +1163,7 @@ private fun AddDistributorDialog(
 private fun AddLedgerEntryDialog(
     distributor: DistributorEntity,
     saving: Boolean,
-    batches: List<GeneratedBatchEntity> = emptyList(),
+    batches: List<GeneratedBatchSummary> = emptyList(),
     prices: List<DistributorProfilePriceEntity> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (

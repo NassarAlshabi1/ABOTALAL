@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -31,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.local.toCards
 import com.example.domain.cards.BatchDrift
 import com.example.feature.print.CardPrintAndExportHelper
 import com.example.ui.components.AppFeedback
@@ -125,11 +125,17 @@ fun HotspotBatchesTab(
             }
         }
         items(batches, key = { it.batchId }) { batch ->
-            val frozen = remember(batch.batchId, batch.cardsJson) {
-                runCatching { batch.toCards() }
+            // Cards load on demand for the visible batch only;
+            // history summaries never decrypt the whole registry.
+            val frozenState = produceState<Result<List<com.example.data.model.UserManagerUser>>?>(
+                initialValue = null,
+                batch.batchId,
+            ) {
+                value = viewModel.loadBatchCards(batch.batchId)
             }
+            val frozen = frozenState.value
             val drift = remember(frozen, live) {
-                frozen.getOrNull()?.let { BatchDrift.compare(it, live) }
+                frozen?.getOrNull()?.let { BatchDrift.compare(it, live) }
             }
             val stale = batch.batchId in staleBatchIds
             // No live list = no comparison happened; reprinting frozen
@@ -166,7 +172,7 @@ fun HotspotBatchesTab(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     when {
-                        frozen.isFailure -> Text(
+                        frozen?.isFailure == true -> Text(
                             "تعذر قراءة كروت هذه الدفعة من التخزين المحلي؛ " +
                                 "لن تُطبع أو تُصدَّر.",
                             fontFamily = CairoFontFamily,
@@ -199,7 +205,7 @@ fun HotspotBatchesTab(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Button(
-                            enabled = frozen.isSuccess,
+                            enabled = frozen?.isSuccess == true,
                             onClick = {
                                 if (needsConfirm &&
                                     confirmedBatchId != batch.batchId
@@ -214,7 +220,7 @@ fun HotspotBatchesTab(
                                     return@Button
                                 }
                                 val cards = BatchDrift.printable(
-                                    frozen.getOrThrow(), live,
+                                    frozen!!.getOrThrow(), live,
                                 )
                                 if (cards.isEmpty()) {
                                     AppFeedback.error(
@@ -291,7 +297,7 @@ fun HotspotBatchesTab(
                             },
                         ) { Text("إعادة طباعة") }
                         OutlinedButton(
-                            enabled = frozen.isSuccess,
+                            enabled = frozen?.isSuccess == true,
                             onClick = {
                                 if (needsConfirm &&
                                     confirmedBatchId != batch.batchId
@@ -306,7 +312,7 @@ fun HotspotBatchesTab(
                                     return@OutlinedButton
                                 }
                                 val cards = BatchDrift.printable(
-                                    frozen.getOrThrow(), live,
+                                    frozen!!.getOrThrow(), live,
                                 )
                                 if (cards.isEmpty()) {
                                     AppFeedback.error(

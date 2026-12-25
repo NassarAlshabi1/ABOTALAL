@@ -86,7 +86,11 @@ data class GeneratedBatchRecord(
      *  confirmation, never silent stale credentials. */
     val credentialsStale: Boolean = false,
     /** CardBatchMode name (USER_MANAGER / HOTSPOT). */
-    val mode: String = "USER_MANAGER"
+    val mode: String = "USER_MANAGER",
+    /** False for history summaries whose cards were not loaded yet:
+     *  print/export/merge must load them on demand first and must
+     *  never treat the empty list as a cardless batch. */
+    val cardsLoaded: Boolean = true
 )
 
 /**
@@ -210,52 +214,51 @@ fun UserManagerScreen(
     var resumingCredentialId by remember { mutableStateOf<String?>(null) }
     var stalePrintConfirmedId by remember { mutableStateOf<String?>(null) }
 
-    // toCards() throws on unreadable stored cards instead of returning an
-    // empty list. A current-router batch that fails to parse is EXCLUDED
-    // (an empty-cards record would fall back to prefix matching and could
-    // print cards that are not part of the batch) and the failure is shown.
-    // A legacy batch is kept with no cards so it can still be deleted from
-    // the reconciliation section, where printing is already impossible.
-    val batchMapping = remember(batchHistory, legacyBatchHistory, staleBatchIds) {
-        var readError: String? = null
-        fun mapRecords(
-            entities: List<GeneratedBatchEntity>,
-            keepUnreadable: Boolean
-        ): List<GeneratedBatchRecord> = entities.mapNotNull { e ->
-            val cards = try {
-                e.toCards()
-            } catch (ex: Exception) {
-                readError = "تعذر قراءة كروت الدفعة ${e.batchId} من التخزين المحلي؛ " +
-                    "لن تُطبع هذه الدفعة. ${ex.message ?: ""}".trim()
-                if (!keepUnreadable) return@mapNotNull null
-                emptyList()
-            }
-            GeneratedBatchRecord(
-                batchId = e.batchId,
-                date = e.date,
-                profileName = e.profileName,
-                count = e.count,
-                pricePerCard = e.pricePerCard,
-                prefix = e.prefix,
-                cards = cards,
-                printedAtEpochMs = e.printedAtEpochMs,
-                credentialsStale = e.batchId in staleBatchIds,
-                mode = e.mode
-            )
-        }
-        Triple(
-            mapRecords(
-                batchHistory.filter { it.mode != "HOTSPOT" },
-                keepUnreadable = false
-            ),
-            mapRecords(legacyBatchHistory, keepUnreadable = true),
-            readError
+    // History carries summaries only: no batch's cards are decrypted
+    // or retained until the operator acts on that batch. One loaded
+    // batch is cached at a time; print loads first, then proceeds on
+    // the next press with drift computed from the real cards.
+    var loadedBatchCards by remember {
+        mutableStateOf<Pair<String, List<UserManagerUser>>?>(null)
+    }
+    val batchScope = rememberCoroutineScope()
+    fun mapRecords(
+        summaries: List<com.example.data.local.GeneratedBatchSummary>,
+    ): List<GeneratedBatchRecord> = summaries.map { e ->
+        val loaded = loadedBatchCards?.takeIf { it.first == e.batchId }
+        GeneratedBatchRecord(
+            batchId = e.batchId,
+            date = e.date,
+            profileName = e.profileName,
+            count = e.count,
+            pricePerCard = e.pricePerCard,
+            prefix = e.prefix,
+            cards = loaded?.second ?: emptyList(),
+            printedAtEpochMs = e.printedAtEpochMs,
+            credentialsStale = e.batchId in staleBatchIds,
+            mode = e.mode,
+            cardsLoaded = loaded != null,
         )
     }
-    val batchRecords = batchMapping.first
-    val legacyBatchRecords = batchMapping.second
-    LaunchedEffect(batchMapping.third) {
-        batchMapping.third?.let { feedbackMessage = it }
+    val batchRecords = mapRecords(batchHistory.filter { it.mode != "HOTSPOT" })
+    val legacyBatchRecords = mapRecords(legacyBatchHistory)
+    fun ensureBatchCardsLoaded(batch: GeneratedBatchRecord): Boolean {
+        if (batch.cardsLoaded) return true
+        feedbackMessage = "جارٍ تحميل كروت الدفعة ${batch.batchId} من التخزين المحلي…"
+        batchScope.launch {
+            viewModel.loadBatchCards(batch.batchId)
+                .onSuccess { cards ->
+                    loadedBatchCards = batch.batchId to cards
+                    feedbackMessage =
+                        "حُمّلت كروت الدفعة ${batch.batchId}؛ اضغط طباعة مجدداً للمتابعة بعد فحص الانحراف"
+                }
+                .onFailure { e ->
+                    feedbackMessage =
+                        "تعذر قراءة كروت الدفعة ${batch.batchId} من التخزين المحلي؛ " +
+                            "لن تُطبع هذه الدفعة. ${e.message ?: ""}".trim()
+                }
+        }
+        return false
     }
 
     // 10 Cards strictly mapped to the screenshot
@@ -854,7 +857,7 @@ fun UserManagerScreen(
     if (showAddCardsDialog) {
         UserManagerBatchFullDialog(
             viewModel = viewModel,
-            batchRecords = batchRecords,
+            batchSummaries = batchRecords,
             legacyBatchRecords = legacyBatchRecords,
             onInsertBatch = { rec ->
                 // A batch record is scoped to the router it was created on:
@@ -874,7 +877,9 @@ fun UserManagerScreen(
                             pricePerCard = rec.pricePerCard,
                             prefix = rec.prefix,
                             routerHost = connection.host,
-                            cards = rec.cards
+                            cards = rec.cards,
+                            mode = rec.mode,
+                            printedAtEpochMs = rec.printedAtEpochMs
                         )
                     )
                 }
@@ -969,7 +974,8 @@ fun UserManagerScreen(
                                         Text(text = "دفعة: ${batch.batchId} (${batch.prefix})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         Text(text = "الباقة: ${batch.profileName} | العدد: ${batch.count} كرت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted)
                                         if (batch.credentialsStale ||
-                                            batch.batchDrift(liveCardsByName).hasDrift
+                                            (batch.cardsLoaded &&
+                                                batch.batchDrift(liveCardsByName).hasDrift)
                                         ) {
                                             Text(
                                                 text = "⚠️ اعتماد هذه الدفعة تغيّر أو غير مؤكد؛ الطباعة تحتاج تأكيد تحقق وستستخدم اعتماد الراوتر الحالي لا السجل القديم",
@@ -984,6 +990,9 @@ fun UserManagerScreen(
                                         color = colors.primary,
                                         modifier = Modifier.clickable(enabled = printingBatchId == null) {
                                             if (printingBatchId != null) return@clickable
+                                            if (!ensureBatchCardsLoaded(batch)) {
+                                                return@clickable
+                                            }
                                             // Stale/drifted credentials never print
                                             // silently: first click warns and names
                                             // the drift, second click (after the

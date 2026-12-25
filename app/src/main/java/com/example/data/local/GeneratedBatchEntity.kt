@@ -54,6 +54,23 @@ data class GeneratedBatchEntity(
     companion object
 }
 
+/** Batch metadata without cardsJson: list/history flows must not
+ *  decrypt every batch's cards or retain their plaintext in memory.
+ *  Cards load on demand for one batch via [GeneratedBatchDao.getById]. */
+data class GeneratedBatchSummary(
+    val batchId: String,
+    val routerKey: String,
+    val date: String,
+    val createdAtEpochMs: Long,
+    val profileName: String,
+    val count: Int,
+    val pricePerCard: Int,
+    val prefix: String,
+    val routerHost: String = "",
+    val printedAtEpochMs: Long = 0L,
+    val mode: String = CardBatchMode.USER_MANAGER.name,
+)
+
 @Dao
 interface GeneratedBatchDao {
     /** Explicit insert/upsert of ONE batch. There is deliberately no
@@ -82,6 +99,32 @@ interface GeneratedBatchDao {
             "ORDER BY createdAtEpochMs DESC, batchId DESC"
     )
     fun getLegacy(legacyPattern: String): Flow<List<GeneratedBatchEntity>>
+
+    @Query(
+        "SELECT batchId, routerKey, date, createdAtEpochMs, profileName, " +
+            "count, pricePerCard, prefix, routerHost, printedAtEpochMs, mode " +
+            "FROM generated_batches WHERE routerKey = :routerKey " +
+            "ORDER BY createdAtEpochMs DESC, batchId DESC"
+    )
+    fun getForRouterSummaries(
+        routerKey: String,
+    ): Flow<List<GeneratedBatchSummary>>
+
+    @Query(
+        "SELECT batchId, routerKey, date, createdAtEpochMs, profileName, " +
+            "count, pricePerCard, prefix, routerHost, printedAtEpochMs, mode " +
+            "FROM generated_batches WHERE routerKey LIKE :legacyPattern " +
+            "ORDER BY createdAtEpochMs DESC, batchId DESC"
+    )
+    fun getLegacySummaries(
+        legacyPattern: String,
+    ): Flow<List<GeneratedBatchSummary>>
+
+    @Query(
+        "SELECT COUNT(*) FROM generated_batches " +
+            "WHERE routerKey LIKE :legacyPattern"
+    )
+    suspend fun countLegacy(legacyPattern: String): Int
 
     @Query("SELECT * FROM generated_batches WHERE batchId = :batchId")
     suspend fun getById(batchId: String): GeneratedBatchEntity?
@@ -118,7 +161,8 @@ fun GeneratedBatchEntity.Companion.fromCards(
     routerHost: String,
     cards: List<com.example.data.model.UserManagerUser>,
     createdAtEpochMs: Long = System.currentTimeMillis(),
-    mode: String = CardBatchMode.USER_MANAGER.name
+    mode: String = CardBatchMode.USER_MANAGER.name,
+    printedAtEpochMs: Long = 0L
 ): GeneratedBatchEntity {
     val arr = JSONArray()
     cards.forEach { u ->
@@ -143,6 +187,7 @@ fun GeneratedBatchEntity.Companion.fromCards(
         prefix = prefix,
         routerHost = routerHost,
         cardsJson = StoredCardsJson(arr.toString()),
+        printedAtEpochMs = printedAtEpochMs,
         mode = mode
     )
 }
