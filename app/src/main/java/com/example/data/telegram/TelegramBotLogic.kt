@@ -84,7 +84,7 @@ object TelegramBotLogic {
             .filter { it.chatId.isNotBlank() && it.chatId != "0" }
             .groupBy { it.chatId }
             .values
-            .map { group -> group.maxByOrNull { it.lastSeenEpochSeconds }!! }
+            .mapNotNull { group -> group.maxByOrNull { it.lastSeenEpochSeconds } }
             .sortedByDescending { it.lastSeenEpochSeconds }
 
     /**

@@ -1739,7 +1739,7 @@ fun VoucherPrinterScreen(
                     )
                     if (routerConnectionError != null) {
                         Text(
-                            routerConnectionError!!,
+                            routerConnectionError.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -3901,7 +3901,7 @@ fun VoucherPrinterScreen(
                     }
                     if (routerConnectionError != null) {
                         Text(
-                            routerConnectionError!!,
+                            routerConnectionError.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )

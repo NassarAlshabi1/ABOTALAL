@@ -917,8 +917,9 @@ fun OperationsCenterScreen(
     }
 
 
-    if (showSyncDialog && syncState.scope != null) {
-        val plannedSections = SyncPlan.sections(syncState.scope!!)
+    val syncScope = syncState.scope
+    if (showSyncDialog && syncScope != null) {
+        val plannedSections = SyncPlan.sections(syncScope)
         AlertDialog(
             // Hiding the dialog never cancels the sync; cancelling is the
             // explicit button below (cooperative, after the current read).
@@ -944,8 +945,8 @@ fun OperationsCenterScreen(
             },
             title = {
                 Text(
-                    if (syncState.running) "تقدم ${syncState.scope!!.labelAr}"
-                    else "نتيجة ${syncState.scope!!.labelAr}: ${syncState.outcome.labelAr}",
+                    if (syncState.running) "تقدم ${syncScope.labelAr}"
+                    else "نتيجة ${syncScope.labelAr}: ${syncState.outcome.labelAr}",
                     fontFamily = CairoFontFamily,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1051,7 +1052,7 @@ fun OperationsCenterScreen(
                                 // the flag is set before starting so a
                                 // second tap or rotation cannot re-arm it.
                                 syncRetryUsed = true
-                                viewModel.syncOperations(syncState.scope!!) { final ->
+                                viewModel.syncOperations(syncScope) { final ->
                                     message = final.messageAr
                                 }
                             },

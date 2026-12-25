@@ -260,11 +260,9 @@ fun SettingsScreen(
                 item {
                     SettingsCard(title = "الاتصال الحالي", icon = Icons.Filled.Router) {
                         Text(
-                            if (isConnected && connection != null) {
-                                "متصل بالراوتر ${connection!!.host}:${connection!!.port} كمستخدم ${connection!!.username}"
-                            } else {
-                                "غير متصل بأي راوتر حالياً"
-                            },
+                            connection?.takeIf { isConnected }?.let {
+                                "متصل بالراوتر ${it.host}:${it.port} كمستخدم ${it.username}"
+                            } ?: "غير متصل بأي راوتر حالياً",
                             fontFamily = CairoFontFamily, fontSize = 13.sp
                         )
                         Text(

@@ -831,7 +831,8 @@ class ParallelVoucherEngine(
                     // Reconcile BEFORE any re-add: unknown execution must
                     // never become a duplicate.
                     val found = try {
-                        worker.session!!.findUser(card.username)
+                        worker.session?.findUser(card.username)
+                            ?: throw IllegalStateException("لا جلسة متاحة للمصالحة")
                     } catch (reconcileError: Exception) {
                         record(
                             failed(
@@ -960,7 +961,8 @@ class ParallelVoucherEngine(
                     // Reconcile: re-activating a profile that already stuck
                     // could double-assign, so check before retrying.
                     val found = try {
-                        worker.session!!.findUser(card.username)
+                        worker.session?.findUser(card.username)
+                            ?: throw IllegalStateException("لا جلسة متاحة للمصالحة")
                     } catch (reconcileError: Exception) {
                         record(
                             ParallelCardOutcome(

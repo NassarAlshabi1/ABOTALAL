@@ -212,7 +212,8 @@ object HomeNavigationPolicy {
     fun destination(tab: Int): ShellDestination? =
         destinations.firstOrNull { it.tab == tab }
 
-    fun destination(tab: ShellTab): ShellDestination = destination(tab.tab)!!
+    fun destination(tab: ShellTab): ShellDestination =
+        checkNotNull(destination(tab.tab)) { "no shell destination for tab $tab" }
 
     fun guard(tab: ShellTab, connected: Boolean): NavigationDecision =
         guard(tab.tab, connected)

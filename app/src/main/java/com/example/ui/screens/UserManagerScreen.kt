@@ -1123,6 +1123,7 @@ fun UserManagerScreen(
                         )
                     }
 
+                    val sessions = liveSessions
                     when {
                         sessionsError != null -> {
                             Text(
@@ -1132,15 +1133,15 @@ fun UserManagerScreen(
                                 color = colors.error
                             )
                         }
-                        liveSessions == null -> {
+                        sessions == null -> {
                             Text("جاري تحميل الجلسات من الراوتر...", fontFamily = CairoFontFamily, fontSize = 12.sp, color = colors.textMuted)
                         }
-                        liveSessions!!.isEmpty() -> {
+                        sessions.isEmpty() -> {
                             Text("لا توجد أجهزة متصلة حالياً.", fontFamily = CairoFontFamily)
                         }
                         else -> {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                items(liveSessions!!) { session ->
+                                items(sessions) { session ->
                                     Surface(
                                         shape = RoundedCornerShape(Radii.sm),
                                         color = colors.surfaceSubtle,

@@ -411,8 +411,9 @@ fun PortsBandwidthScreen(
     }
 
     // Toggle Port Dialog
-    if (showToggleDialog && actionTargetInterface != null) {
-        val target = actionTargetInterface!!
+    val toggleTarget = actionTargetInterface
+    if (showToggleDialog && toggleTarget != null) {
+        val target = toggleTarget
         val actionText = if (!target.disabled) "تعطيل المنفذ" else "تشغيل المنفذ"
         AlertDialog(
             onDismissRequest = { if (!isOperating) showToggleDialog = false },
@@ -472,8 +473,9 @@ fun PortsBandwidthScreen(
     }
 
     // Reset Counters Dialog
-    if (showResetDialog && actionTargetInterface != null) {
-        val target = actionTargetInterface!!
+    val resetTarget = actionTargetInterface
+    if (showResetDialog && resetTarget != null) {
+        val target = resetTarget
         AlertDialog(
             onDismissRequest = { if (!isOperating) showResetDialog = false },
             title = { Text("إعادة ضبط عدادات المنفذ (${target.name})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },

@@ -220,7 +220,7 @@ fun HotspotBatchesTab(
                                     return@Button
                                 }
                                 val cards = BatchDrift.printable(
-                                    frozen!!.getOrThrow(), live,
+                                    frozen?.getOrNull().orEmpty(), live,
                                 )
                                 if (cards.isEmpty()) {
                                     AppFeedback.error(
@@ -312,7 +312,7 @@ fun HotspotBatchesTab(
                                     return@OutlinedButton
                                 }
                                 val cards = BatchDrift.printable(
-                                    frozen!!.getOrThrow(), live,
+                                    frozen?.getOrNull().orEmpty(), live,
                                 )
                                 if (cards.isEmpty()) {
                                     AppFeedback.error(

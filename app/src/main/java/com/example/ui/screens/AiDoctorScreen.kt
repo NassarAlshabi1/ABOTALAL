@@ -660,8 +660,9 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     ) {
                         DoctorSectionCard(title = "اتصال الراوتر", icon = Icons.Filled.Router, card = card, textColor = textColor) {
                             Text(
-                                if (connection != null) "الاتصال الحالي: ${connection!!.host}:${connection!!.port} — المستخدم ${connection!!.username}"
-                                else "لا يوجد راوتر محدد حاليًا. اتصل بالراوتر من شاشة تسجيل الدخول أولًا.",
+                                connection?.let {
+                                    "الاتصال الحالي: ${it.host}:${it.port} — المستخدم ${it.username}"
+                                } ?: "لا يوجد راوتر محدد حاليًا. اتصل بالراوتر من شاشة تسجيل الدخول أولًا.",
                                 fontFamily = CairoFontFamily, fontSize = 12.sp, color = textColor
                             )
                             Text("يعيد AI Doctor استخدام جلسة الراوتر المحفوظة ولا يطلب كلمة مرور مكررة. يدعم API وAPI-SSL؛ لا يعتمد على REST، ويعمل مع RouterOS v6 (6.x) عبر API/API-SSL فقط.", fontFamily = CairoFontFamily, fontSize = 11.sp, color = subdued)

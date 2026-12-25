@@ -4843,8 +4843,8 @@ class MikroTikRepository(
                         val limitationRow = limId?.let { lim ->
                             api.execute("/tool/user-manager/profile/limitation/print").firstOrNull { it["name"] == lim }
                         }
-                        if (limitationRow != null && limitations.isNotEmpty()) {
-                            umWrite(api, "profile/limitation/set", limitations + mapOf("numbers" to (limitationRow[".id"] ?: limId!!)))
+                        if (limitationRow != null && limId != null && limitations.isNotEmpty()) {
+                            umWrite(api, "profile/limitation/set", limitations + mapOf("numbers" to (limitationRow[".id"] ?: limId)))
                         }
                         if (link["profile"] != updatedProfile.name) {
                             umWrite(api, "profile/profile-limitation/set", mapOf("numbers" to (link[".id"] ?: ""), "profile" to updatedProfile.name))
@@ -7440,8 +7440,9 @@ class MikroTikRepository(
                         rebuildFailure = "تعذّرت إعادة بناء قاعدة User Manager على الراوتر: ${e.message}"
                     }
                 }
-                if (rebuildFailure != null) {
-                    val message = rebuildFailure!!
+                val rebuildMessage = rebuildFailure
+                if (rebuildMessage != null) {
+                    val message = rebuildMessage
                     deliverIfCurrent(generation) { onError(message) }
                     return@launchSessionBound
                 }
@@ -7529,8 +7530,9 @@ class MikroTikRepository(
                         rebuildLogFailure = "تعذّرت إعادة بناء سجل User Manager على الراوتر: ${e.message}"
                     }
                 }
-                if (rebuildLogFailure != null) {
-                    val message = rebuildLogFailure!!
+                val rebuildLogMessage = rebuildLogFailure
+                if (rebuildLogMessage != null) {
+                    val message = rebuildLogMessage
                     deliverIfCurrent(generation) { onError(message) }
                     return@launchSessionBound
                 }

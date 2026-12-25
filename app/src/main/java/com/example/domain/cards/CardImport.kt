@@ -365,7 +365,11 @@ object CardImport {
                 rejected += Rejection(line, username.take(MAX_USERNAME_LENGTH), reason)
             } else {
                 seen += username
-                accepted += ImportedCard(username, password!!, profile, comment, line)
+                accepted += ImportedCard(
+                    username,
+                    checkNotNull(password) { "accepted import row without a password cell" },
+                    profile, comment, line,
+                )
             }
         }
         return Result(accepted, rejected, warningsAr = warnings)
@@ -512,7 +516,7 @@ object CardImport {
             if (currentBest == null || score > currentBest.second) best = candidate to score
             if (score >= 3) break
         }
-        val chosen = best!!.first
+        val chosen = checkNotNull(best) { "sheet candidates were non-empty" }.first
         val warnings = mutableListOf<String>()
         if (candidates.size > 1) {
             warnings += "اختيرت ورقة «${chosen.displayName}» من ${candidates.size} أوراق في الملف"

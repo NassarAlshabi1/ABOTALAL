@@ -782,7 +782,7 @@ fun UserManagerBatchFullDialog(
         val len = if (sequentialNaming) {
             // Sequential name length is prefix + number + suffix.
             cardPrefixInput.toAsciiDigits().length +
-                (sequenceEnd ?: (sequenceStart!! + count - 1)).toString().length +
+                (sequenceEnd ?: ((sequenceStart ?: 1) + count - 1)).toString().length +
                 cardSuffixInput.toAsciiDigits().length
         } else {
             CardCreationOptions.parseNonNegativeInt(nameLengthInput)
@@ -1882,7 +1882,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier.size(22.dp)
                                                 )
                                                 Text(
-                                                    text = successNotification!!,
+                                                    text = successNotification.orEmpty(),
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -1949,7 +1949,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier.size(22.dp)
                                                 )
                                                 Text(
-                                                    text = partialNotification!!,
+                                                    text = partialNotification.orEmpty(),
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -2071,7 +2071,7 @@ fun UserManagerBatchFullDialog(
                                         )
                                         if (routerConnectionError != null) {
                                             Text(
-                                                text = routerConnectionError!!,
+                                                text = routerConnectionError.orEmpty(),
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
                                                 color = colors.error
@@ -4508,7 +4508,7 @@ fun UserManagerBatchFullDialog(
                     }
                     if (routerConnectionError != null) {
                         Text(
-                            routerConnectionError!!,
+                            routerConnectionError.orEmpty(),
                             fontFamily = CairoFontFamily,
                             fontSize = 11.sp,
                             color = colors.error
@@ -4577,7 +4577,7 @@ fun UserManagerBatchFullDialog(
     // --- NATIVE PRINT PREVIEW TRIGGER ---
     if (showInAppPrintPreview && previewBatchForPrint != null) {
         LaunchedEffect(previewBatchForPrint, previewBatchTemplateName, showInAppPrintPreview) {
-            val batch = previewBatchForPrint!!
+            val batch = previewBatchForPrint ?: return@LaunchedEffect
             // The newest batch prints with the template frozen at submission
             // (or, if it was created without one, the template linked to the
             // batch's own profile) — never the currently selected profile's

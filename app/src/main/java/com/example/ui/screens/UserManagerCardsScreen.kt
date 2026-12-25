@@ -1717,9 +1717,10 @@ fun UserManagerCardsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (userToDelete != null) {
+                        val usernameToDelete = userToDelete
+                        if (usernameToDelete != null) {
                             viewModel.deleteUserManagerUser(
-                                username = userToDelete!!,
+                                username = usernameToDelete,
                                 onSuccess = {
                                     AppFeedback.success("تم حذف الكرت بنجاح")
                                 },

@@ -188,7 +188,9 @@ object HotspotDisablePlanner {
                 "تعذّرت قراءة واجهة أحد خوادم Hotspot العاملة؛ رُفض التعطيل لغموض الأدلة",
             )
         }
-        val interfaces = enabled.map { it.interfaceName!!.trim() }.distinct()
+        val interfaces = enabled.map {
+            checkNotNull(it.interfaceName) { "enabled Hotspot server without interface" }.trim()
+        }.distinct()
 
         val sources = managementSourceIps.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (sources.size != 1) {
@@ -240,7 +242,9 @@ object HotspotDisablePlanner {
         }
 
         return HotspotDisablePlan.Ready(
-            serverIds = enabled.map { it.id!!.trim() },
+            serverIds = enabled.map {
+                checkNotNull(it.id) { "enabled Hotspot server without id" }.trim()
+            },
             interfaceNames = interfaces,
             managementSourceIp = sourceIp,
         )
