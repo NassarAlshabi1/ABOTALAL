@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.example.data.local.ActivityLog
 import com.example.data.local.AppDatabase
 import com.example.data.local.BatchJournalEntity
@@ -141,7 +142,6 @@ class MikroTikViewModel(
         filter: com.example.domain.distributor.DistributorLedger.LedgerFilter,
     ): Pair<Set<String>?, Set<String>?> = withContext(AppDispatchers.io) {
         val dao = database.distributorDao()
-        val ledger = com.example.domain.distributor.DistributorLedger
         val typeIds = filter.typeName?.let { typeName ->
             dao.matchingDistributorIdsByType(
                 listOf(typeName, "REVERSAL_$typeName"),
@@ -151,7 +151,8 @@ class MikroTikViewModel(
         val queryIds = if (query.isBlank()) {
             null
         } else {
-            val labelTypes = ledger.EntryType.entries
+            val labelTypes =
+                com.example.domain.distributor.DistributorLedger.EntryType.entries
                 .filter { it.labelAr.contains(query) }
                 .flatMap { listOf(it.name, "REVERSAL_${it.name}") }
                 .ifEmpty { listOf("__no_such_type__") }
@@ -601,7 +602,7 @@ class MikroTikViewModel(
         viewModelScope.launch {
             // One transaction: process death between the two deletes
             // must not leave an outbox row pointing at a gone journal.
-            androidx.room.withTransaction(database) {
+            database.withTransaction {
                 database.batchJournalDao().deleteById(batchId)
                 database.cardOutboxDao().deleteByBatchId(batchId)
             }
