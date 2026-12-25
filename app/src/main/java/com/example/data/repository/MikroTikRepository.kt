@@ -61,6 +61,10 @@ import com.example.domain.cards.ParallelBatchProgress
 import com.example.domain.cards.ParallelCard
 import com.example.domain.cards.ParallelCardStatus
 import com.example.domain.cards.ParallelVoucherEngine
+import com.example.domain.cards.CredentialStrength
+import com.example.domain.cards.SequentialExtensionResult
+import com.example.domain.cards.SequentialExtensionSpec
+import com.example.domain.cards.replaceCollidingSequential
 import com.example.domain.cards.CardOutboxState
 import com.example.domain.operations.BackupStoragePolicy
 import com.example.domain.operations.CardRepairCandidate
@@ -4960,14 +4964,16 @@ class MikroTikRepository(
         batchName: String,
         onSuccess: (List<UserManagerUser>) -> Unit,
         onError: (String, List<UserManagerUser>) -> Unit,
-        sessionCount: Int = ParallelBatchConfig.DEFAULT_SESSIONS
+        sessionCount: Int = ParallelBatchConfig.DEFAULT_SESSIONS,
+        extensionSpec: SequentialExtensionSpec? = null
     ) {
         launchParallelCardBatch(
-            cards = users.map { ParallelCard(it.username, it.password, it.profile) },
+            initialCards = users.map { ParallelCard(it.username, it.password, it.profile) },
             mode = CardBatchMode.USER_MANAGER,
             batchName = batchName,
             sessionCount = sessionCount,
             resumeJournal = null,
+            extensionSpec = extensionSpec,
             onSuccess = onSuccess,
             onError = onError
         )
@@ -4987,7 +4993,7 @@ class MikroTikRepository(
     ) {
         val byName = users.associateBy { it.name }
         launchParallelCardBatch(
-            cards = users.map { ParallelCard(it.name, it.password, it.profile) },
+            initialCards = users.map { ParallelCard(it.name, it.password, it.profile) },
             mode = CardBatchMode.HOTSPOT,
             batchName = batchName,
             sessionCount = sessionCount,
@@ -5064,7 +5070,7 @@ class MikroTikRepository(
                 return@launch
             }
             launchParallelCardBatch(
-                cards = cards,
+                initialCards = cards,
                 mode = mode,
                 batchName = journal.batchId,
                 sessionCount = sessionCount,
@@ -5079,7 +5085,8 @@ class MikroTikRepository(
     private data class BatchPrefetch(
         val existing: Map<String, ExistingVoucherUser>,
         val profiles: Set<String>,
-        val customer: String
+        val customer: String,
+        val allExistingNames: Set<String> = emptySet()
     )
 
     /**
@@ -5108,10 +5115,11 @@ class MikroTikRepository(
                         "user-manager وإنشاء باقة أولاً. لم يُنشأ أي كرت"
                 )
             }
-            val existing = printWithProplist(
+            val userRows = printWithProplist(
                 api, "/tool/user-manager/user/print",
                 ".id,username,password,actual-profile",
             )
+            val existing = userRows
                 .mapNotNull { row ->
                     val name = row["name"] ?: row["username"]
                     if (name != null && name in usernames) {
@@ -5120,7 +5128,13 @@ class MikroTikRepository(
                         null
                     }
                 }.toMap()
-            BatchPrefetch(existing, profiles, umResolveCustomer(api, RouterIdentity.of(connection)))
+            BatchPrefetch(
+                existing, profiles,
+                umResolveCustomer(api, RouterIdentity.of(connection)),
+                allExistingNames = userRows
+                    .mapNotNull { it["name"] ?: it["username"] }
+                    .filter { it.isNotBlank() }.toSet()
+            )
         }
         CardBatchMode.HOTSPOT -> {
             val profiles = printWithProplist(
@@ -5133,9 +5147,10 @@ class MikroTikRepository(
                     "الراوتر لم يرجع أي باقات هوتسبوت؛ أنشئ باقة أولاً. لم يُنشأ أي كرت"
                 )
             }
-            val existing = printWithProplist(
+            val userRows = printWithProplist(
                 api, "/ip/hotspot/user/print", ".id,name,password,profile",
             )
+            val existing = userRows
                 .mapNotNull { row ->
                     val name = row["name"]
                     if (name != null && name in usernames) {
@@ -5144,7 +5159,12 @@ class MikroTikRepository(
                         null
                     }
                 }.toMap()
-            BatchPrefetch(existing, profiles, customer = "")
+            BatchPrefetch(
+                existing, profiles, customer = "",
+                allExistingNames = userRows
+                    .mapNotNull { it["name"] }
+                    .filter { it.isNotBlank() }.toSet()
+            )
         }
     }
 
@@ -5162,14 +5182,18 @@ class MikroTikRepository(
      *     be resumed from its journal without duplicates.
      */
     private fun launchParallelCardBatch(
-        cards: List<ParallelCard>,
+        initialCards: List<ParallelCard>,
         mode: CardBatchMode,
         batchName: String,
         sessionCount: Int,
         resumeJournal: BatchJournalEntity?,
         onSuccess: (List<UserManagerUser>) -> Unit,
-        onError: (String, List<UserManagerUser>) -> Unit
+        onError: (String, List<UserManagerUser>) -> Unit,
+        extensionSpec: SequentialExtensionSpec? = null
     ) {
+        // Reassigned only by sequential extension after the prefetch
+        // (same count/order/indices), before the journal is written.
+        var cards = initialCards
         fun deliverError(message: String) {
             repositoryScope.launch(AppDispatchers.main) { onError(message, emptyList()) }
         }
@@ -5454,6 +5478,49 @@ class MikroTikRepository(
                     return@launch
                 }
 
+                // 1b) Sequential extension race closure: a name created
+                // on the router between the UI's fresh sync and this
+                // prefetch (another operator/device) is replaced in
+                // place with the next free sequential name, so the
+                // requested count completes and no unused card is ever
+                // recreated. Only with an explicit spec and never on
+                // resume; failure here is before journal and writes.
+                if (extensionSpec != null && resumeJournal == null) {
+                    when (val extended = replaceCollidingSequential(
+                        cards = cards,
+                        existingNames = prefetch.allExistingNames,
+                        spec = extensionSpec,
+                        maxNameLength = CredentialStrength.UM_MAX_NAME_LENGTH
+                    )) {
+                        is SequentialExtensionResult.Failure -> {
+                            recordTelemetry(OperationTelemetry.Outcome.FAILURE, 0)
+                            deliverIfCurrent(generation) {
+                                onError(extended.reasonAr, emptyList())
+                            }
+                            return@launch
+                        }
+                        is SequentialExtensionResult.Success -> {
+                            if (extended.replacedCount > 0) {
+                                cards = extended.cards
+                                synchronized(journalLock) {
+                                    extended.cards.forEachIndexed { index, card ->
+                                        val prior = journalCards[index]
+                                        if (prior.username != card.username) {
+                                            journalCards[index] = JournalCard(
+                                                username = card.username,
+                                                password = card.password,
+                                                profile = card.profile,
+                                                status = JournalCardStatus.PENDING,
+                                                error = ""
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 2) Write-ahead journal before the first router write.
                 if (!persistJournal("IN_PROGRESS", force = true)) {
                     recordTelemetry(OperationTelemetry.Outcome.FAILURE, 0)
@@ -5489,7 +5556,9 @@ class MikroTikRepository(
                         sessionCount = sessionCount,
                         requiresProfileAssignment = mode == CardBatchMode.USER_MANAGER
                     ),
-                    existingUsers = prefetch.existing,
+                    existingUsers = prefetch.existing.filterKeys { name ->
+                        cards.any { it.username == name }
+                    },
                     knownProfiles = prefetch.profiles,
                     resumeExisting = resumeJournal != null,
                     sessionFactory = {

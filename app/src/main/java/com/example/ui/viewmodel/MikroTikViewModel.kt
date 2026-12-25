@@ -24,6 +24,7 @@ import com.example.domain.operations.RouterHealthSnapshot
 import com.example.domain.operations.SyncScope
 import com.example.domain.cards.CardOutboxPolicy
 import com.example.domain.cards.CardOutboxState
+import com.example.domain.cards.SequentialExtensionSpec
 import com.example.data.local.GeneratedBatchEntity
 import com.example.data.local.fromCards
 import com.example.data.local.MaintenanceStateEntity
@@ -893,11 +894,13 @@ class MikroTikViewModel(
         users: List<UserManagerUser>,
         batchName: String,
         onSuccess: (List<UserManagerUser>) -> Unit,
-        onError: (String, List<UserManagerUser>) -> Unit
+        onError: (String, List<UserManagerUser>) -> Unit,
+        extensionSpec: SequentialExtensionSpec? = null
     ) {
         repository.batchAddUserManagerUsers(
             users, batchName, onSuccess, onError,
-            sessionCount = _parallelVoucherSessions.value
+            sessionCount = _parallelVoucherSessions.value,
+            extensionSpec = extensionSpec
         )
     }
 

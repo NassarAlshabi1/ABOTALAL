@@ -71,6 +71,7 @@ import com.example.domain.cards.CardCreationOptions
 import com.example.domain.cards.CardImport
 import com.example.domain.cards.CredentialStrength
 import com.example.domain.cards.SampleCardPreview
+import com.example.domain.cards.SequentialExtensionSpec
 import com.example.ui.components.LiveCardPreview
 import com.example.ui.components.SecretTextField
 import com.example.ui.viewmodel.DesignsViewModel
@@ -897,6 +898,28 @@ fun UserManagerBatchFullDialog(
                 // the actual end can pass the nominal typed end; nothing
                 // already sold is ever recreated.
                 val uniqueUsernames = usedUsernames
+                // One password builder for the generation loop and for
+                // sequential-extension replacements in the repository,
+                // so a replacement card follows the operator's scheme.
+                fun passwordForName(uname: String): String = when (cardType) {
+                    CredentialStrength.UM_CARD_TYPE_EMPTY -> ""
+                    CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME -> uname
+                    fixedPasswordCardType -> fixedPassword
+                    customPasswordCardType -> generateRandomFromPool(
+                        frozenPasswordPool,
+                        customPasswordLength
+                    )
+                    CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT ->
+                        // SecureRandom digits; leading zeros kept.
+                        generateRandomFromPool(
+                            CredentialStrength.umPasswordPool(cardType, excluded),
+                            CredentialStrength.FOUR_DIGIT_PASSWORD_LENGTH
+                        )
+                    CredentialStrength.UM_CARD_TYPE_COMBINED ->
+                        generateRandomAlphaNumeric(CredentialStrength.COMBINED_PASSWORD_LENGTH, excluded)
+                    else ->
+                        generateRandomAlphaNumeric(CredentialStrength.SEPARATE_PASSWORD_LENGTH, excluded)
+                }
                 val generatedUsers = ArrayList<UserManagerUser>(requestedCount)
                 var attempts = 0
                 val maxAttempts = requestedCount * 100 + usedUsernames.size
@@ -915,25 +938,7 @@ fun UserManagerBatchFullDialog(
                         )
                     }
                     if (!uniqueUsernames.add(uname)) continue
-                    val pwd = when (cardType) {
-                        CredentialStrength.UM_CARD_TYPE_EMPTY -> ""
-                        CredentialStrength.UM_CARD_TYPE_SAME_AS_USERNAME -> uname
-                        fixedPasswordCardType -> fixedPassword
-                        customPasswordCardType -> generateRandomFromPool(
-                            frozenPasswordPool,
-                            customPasswordLength
-                        )
-                        CredentialStrength.UM_CARD_TYPE_FOUR_DIGIT ->
-                            // SecureRandom digits; leading zeros kept.
-                            generateRandomFromPool(
-                                CredentialStrength.umPasswordPool(cardType, excluded),
-                                CredentialStrength.FOUR_DIGIT_PASSWORD_LENGTH
-                            )
-                        CredentialStrength.UM_CARD_TYPE_COMBINED ->
-                            generateRandomAlphaNumeric(CredentialStrength.COMBINED_PASSWORD_LENGTH, excluded)
-                        else ->
-                            generateRandomAlphaNumeric(CredentialStrength.SEPARATE_PASSWORD_LENGTH, excluded)
-                    }
+                    val pwd = passwordForName(uname)
                     generatedUsers.add(
                         UserManagerUser(
                             username = uname,
@@ -950,6 +955,27 @@ fun UserManagerBatchFullDialog(
                     isGenerating = false
                     AppFeedback.error("تعذر إنشاء $requestedCount اسمًا فريدًا؛ زد طول الاسم أو غيّر نمطه.")
                     return@launch
+                }
+                // Sequential extension over numbers already on the
+                // router (unused cards): name how many were skipped
+                // and the actual range delivered, so the operator
+                // knows the end moved past the nominal typed end.
+                fun sequenceNoteFor(created: List<UserManagerUser>): String {
+                    if (!sequential || created.size != requestedCount) return ""
+                    val numbers = created.mapNotNull { user ->
+                        user.username.removePrefix(cleanPrefix)
+                            .removeSuffix(cleanSuffix).toLongOrNull()
+                    }
+                    if (numbers.size != created.size) return ""
+                    val skipped = ((numbers.max() - seqStart + 1) -
+                        created.size).coerceAtLeast(0L)
+                    return if (skipped > 0) {
+                        " تُخطّي $skipped رقم موجود على الراوتر (كروت لم تُستخدم) " +
+                            "ومُدّ التسلسل لتعويضه؛ النطاق الفعلي " +
+                            "${created.first().username} إلى ${created.last().username}."
+                    } else {
+                        ""
+                    }
                 }
 
                 val batchCode = "BATCH-${UUID.randomUUID()}"
@@ -970,6 +996,16 @@ fun UserManagerBatchFullDialog(
                 viewModel.batchAddUserManagerUsers(
                     users = snapshot.users,
                     batchName = batchCode,
+                    extensionSpec = if (sequential) {
+                        SequentialExtensionSpec(
+                            prefix = cleanPrefix,
+                            suffix = cleanSuffix,
+                            nextCandidate = nextSequence,
+                            passwordFor = ::passwordForName
+                        )
+                    } else {
+                        null
+                    },
                     onSuccess = { created ->
                         val newRecord = recordForRegistration(
                             created, snapshot, batchCode,
@@ -981,6 +1017,7 @@ fun UserManagerBatchFullDialog(
                         partialNotification = null
                         successNotification =
                             "تم توليد وإضافة ${created.size} كرت بنجاح في راوتر المايكروتيك!" +
+                                sequenceNoteFor(created) +
                                 if (snapshot.registration ==
                                     CardCreationOptions.BatchRegistration.EXISTING
                                 ) {

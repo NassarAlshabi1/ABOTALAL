@@ -1234,9 +1234,33 @@ fun VoucherPrinterScreen(
                     pushedToRouter = false
                     previewNonce++
                 }
+                val sequenceNote = if (snapshot.sequential && snapshot.vouchers.isNotEmpty()) {
+                    val numbers = snapshot.vouchers.mapNotNull { voucher ->
+                        voucher.username
+                            .removePrefix(snapshot.prefix)
+                            .removeSuffix(snapshot.suffix)
+                            .toLongOrNull()
+                    }
+                    val skipped = if (numbers.isNotEmpty()) {
+                        ((numbers.max() - snapshot.startSeqNum + 1) -
+                            snapshot.vouchers.size).coerceAtLeast(0L)
+                    } else {
+                        0L
+                    }
+                    if (skipped > 0) {
+                        " تُخطّي $skipped رقم موجود على الراوتر (كروت لم تُستخدم) " +
+                            "ومُدّ التسلسل لتعويضه؛ النطاق الفعلي " +
+                            "${snapshot.vouchers.first().username} إلى " +
+                            "${snapshot.vouchers.last().username}."
+                    } else {
+                        ""
+                    }
+                } else {
+                    ""
+                }
                 when {
                     errorMessage == null -> AppFeedback.success(
-                        "تمت إضافة ${succeededVouchers.size} كرت بنجاح."
+                        "تمت إضافة ${succeededVouchers.size} كرت بنجاح." + sequenceNote
                     )
                     succeededVouchers.isNotEmpty() ->
                         AppFeedback.warning(errorMessage, long = true)
