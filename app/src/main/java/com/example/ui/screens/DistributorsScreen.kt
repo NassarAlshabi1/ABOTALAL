@@ -154,7 +154,10 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     val rows = DistributorLedger.exportRows(targets, entries) { ms ->
                         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(ms))
                     }
-                    val dir = File(context.cacheDir, "distributor-exports")
+                    // Must stay under a file_paths.xml root (exports/) or
+                    // FileProvider throws and every export fails; also
+                    // inside the repository cache-cleanup scope.
+                    val dir = File(context.cacheDir, "exports/distributor")
                     dir.mkdirs()
                     val base = SpreadsheetExport.sanitizeFileNamePart(fileLabel, "ledger")
                     val temp = File(dir, "$base-${System.currentTimeMillis()}.tmp.xlsx")

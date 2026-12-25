@@ -276,6 +276,13 @@ class MikroTikRepository(
     // --- Session generation / single-flight connect / ticker lifecycle ---
     private val sessionGuard = SessionGuard()
 
+    // Linearizes session publish/capture/cancel/disconnect: generation,
+    // socket and connected state change as one step, so capture can
+    // never return a new generation paired with the previous socket,
+    // and a cancel either wins before publish (nothing publishes) or
+    // arrives after it (live session, cancel is a no-op for it).
+    private val sessionPublishLock = Any()
+
     @Volatile
     private var connectJob: Job? = null
 
@@ -409,6 +416,8 @@ class MikroTikRepository(
     }
 
     private val isTickerRunning = AtomicBoolean(false)
+    private val tickerLock = Any()
+    private var tickerGeneration: Long = -1L
 
     @Volatile
     private var tickerJob: Job? = null
@@ -511,11 +520,12 @@ class MikroTikRepository(
     /** Captures (generation, socket) of the active session at call time, so an
      *  operation queued before logout/re-login can never run on, or publish
      *  into, a newer session. Null when there is no active session. */
-    private fun captureSession(): Pair<Long, MikroTikNativeApi>? {
-        val generation = sessionGuard.activeGeneration() ?: return null
-        val api = nativeApi ?: return null
-        return if (sessionGuard.isActive(generation)) generation to api else null
-    }
+    private fun captureSession(): Pair<Long, MikroTikNativeApi>? =
+        synchronized(sessionPublishLock) {
+            val generation = sessionGuard.activeGeneration() ?: return null
+            val api = nativeApi ?: return null
+            if (sessionGuard.isActive(generation)) generation to api else null
+        }
 
     /** Delivers a UI callback on Main only if its session is still current
      *  when the callback actually runs. */
@@ -764,13 +774,18 @@ class MikroTikRepository(
      * dialog cannot approve this dead attempt later.
      */
     fun cancelConnectAttempt(): Boolean {
-        val generation = sessionGuard.cancelConnect()
+        val (generation, api) = synchronized(sessionPublishLock) {
+            val gen = sessionGuard.cancelConnect()
+            val pending = pendingApi
+            pendingApi = null
+            gen to pending
+        }
         rejectPendingTlsTrust()
-        val job = connectJob
-        connectJob = null
-        job?.cancel()
-        val api = pendingApi
-        pendingApi = null
+        if (generation != null) {
+            val job = connectJob
+            connectJob = null
+            job?.cancel()
+        }
         abortApi(api)
         val testCancelled = cancelTestAttempt()
         if (generation != null) {
@@ -852,19 +867,22 @@ class MikroTikRepository(
                     return NativeConnectResult.Unsupported(message)
                 }
 
-                if (!sessionGuard.publish(generation)) {
-                    try { created.close() } catch (_: Exception) {}
-                    return NativeConnectResult.Cancelled
+                val previousApi = synchronized(sessionPublishLock) {
+                    if (!sessionGuard.publish(generation)) {
+                        try { created.close() } catch (_: Exception) {}
+                        return NativeConnectResult.Cancelled
+                    }
+                    val previous = nativeApi
+                    nativeApi = created
+                    if (pendingApi === created) pendingApi = null
+                    routerVersion = detectedVersion
+                    _routerVersionSecurityWarning.value =
+                        RouterOsSupport.securityWarning(detectedVersion)
+                    rosMajor = RouterOsSupport.parseVersion(detectedVersion)?.first ?: 0
+                    _currentConnection.value = native
+                    _isConnected.value = true
+                    previous
                 }
-                val previousApi = nativeApi
-                nativeApi = created
-                if (pendingApi === created) pendingApi = null
-                routerVersion = detectedVersion
-                _routerVersionSecurityWarning.value =
-                    RouterOsSupport.securityWarning(detectedVersion)
-                rosMajor = RouterOsSupport.parseVersion(detectedVersion)?.first ?: 0
-                _currentConnection.value = native
-                _isConnected.value = true
                 // Reconnecting over a live session must not leak its socket.
                 if (previousApi != null && previousApi !== created) closeApiAsync(previousApi)
 
@@ -2439,9 +2457,41 @@ class MikroTikRepository(
      * stale logout for an older session and does nothing.
      */
     fun disconnect(expectedGeneration: Long? = null): Boolean {
-        if (sessionGuard.invalidate(expectedGeneration) == null && expectedGeneration != null) {
-            return false
+        // Atomic with publish/capture: invalidate, take exactly this
+        // session's sockets and clear router state in one step, so a
+        // reconnect publishing during the teardown below can never
+        // have its socket taken or its state cleared by this logout.
+        val capturedSockets = synchronized(sessionPublishLock) {
+            if (sessionGuard.invalidate(expectedGeneration) == null &&
+                expectedGeneration != null
+            ) {
+                return false
+            }
+            val api = nativeApi
+            nativeApi = null
+            val pending = pendingApi
+            pendingApi = null
+            cachedCustomer = null
+            rosMajor = 0
+            routerVersion = ""
+            _routerVersionSecurityWarning.value = null
+            _isConnected.value = false
+            lastIfaceCounters.clear()
+            _currentConnection.value = null
+            _routerStats.value = null
+            _hotspotUsers.value = emptyList()
+            _activeHotspot.value = emptyList()
+            _hotspotProfiles.value = emptyList()
+            _userManagerUsers.value = emptyList()
+            _userManagerProfiles.value = emptyList()
+            _interfaces.value = emptyList()
+            _neighbors.value = null
+            _neighborsUpdatedAtEpochMs.value = 0L
+            _cloudInfo.value = MikroTikCloudInfo()
+            _cloudBackups.value = emptyList()
+            api to pending
         }
+        val (api, pending) = capturedSockets
         // A running batch belongs to this session: cancelling it aborts
         // every pool socket; its journal stays IN_PROGRESS for resume and
         // its callback is dropped by the invalidated generation.
@@ -2468,34 +2518,10 @@ class MikroTikRepository(
         cancelCardBatch()
         stopRealtimeTicker()
         rejectPendingTlsTrust()
-        val api = nativeApi
-        nativeApi = null
-        val pending = pendingApi
-        pendingApi = null
         val job = connectJob
         connectJob = null
         job?.cancel()
         cancelTestAttempt()
-        cachedCustomer = null
-        rosMajor = 0
-        routerVersion = ""
-        _routerVersionSecurityWarning.value = null
-        _isConnected.value = false
-        lastIfaceCounters.clear()
-        _currentConnection.value = null
-        _routerStats.value = null
-        // Drop every router-scoped snapshot so the next login can never render
-        // the previous router's users, profiles, interfaces, or cloud data.
-        _hotspotUsers.value = emptyList()
-        _activeHotspot.value = emptyList()
-        _hotspotProfiles.value = emptyList()
-        _userManagerUsers.value = emptyList()
-        _userManagerProfiles.value = emptyList()
-        _interfaces.value = emptyList()
-        _neighbors.value = null
-        _neighborsUpdatedAtEpochMs.value = 0L
-        _cloudInfo.value = MikroTikCloudInfo()
-        _cloudBackups.value = emptyList()
         // Abort (terminal) rather than async close: any operation still
         // holding this instance fails at once and can never reconnect with
         // saved credentials after logout.
@@ -2513,7 +2539,18 @@ class MikroTikRepository(
      *  recreated within the same process (e.g. tests, or a future scoping
      *  change) instead of living exactly as long as the process. */
     fun shutdown() {
-        sessionGuard.invalidate()
+        val capturedSockets = synchronized(sessionPublishLock) {
+            sessionGuard.invalidate()
+            val api = nativeApi
+            nativeApi = null
+            val pending = pendingApi
+            pendingApi = null
+            _isConnected.value = false
+            _currentConnection.value = null
+            _routerVersionSecurityWarning.value = null
+            api to pending
+        }
+        val (api, pending) = capturedSockets
         credentialCancelRequested = true
         credentialJob?.cancel()
         cancelCardBatch()
@@ -2523,13 +2560,6 @@ class MikroTikRepository(
             (context.applicationContext as? Application)
                 ?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
         }
-        val api = nativeApi
-        nativeApi = null
-        val pending = pendingApi
-        pendingApi = null
-        _isConnected.value = false
-        _currentConnection.value = null
-        _routerVersionSecurityWarning.value = null
         repositoryScope.cancel()
         // Close on a daemon thread: close() may wait on the socket lock held
         // by a blocking command, and onCleared() runs on the main thread.
@@ -2561,8 +2591,16 @@ class MikroTikRepository(
         if (session == null || session.first != generation) return
         val capturedApi = session.second
         val capturedConnection = _currentConnection.value ?: return
-        if (!isTickerRunning.compareAndSet(false, true)) return
-        tickerJob = repositoryScope.launch {
+        // Switching routers without disconnect: the old ticker is still
+        // marked running until it notices its generation died, which
+        // used to make this start fail CAS and leave stats frozen.
+        // Restart explicitly when the generation differs.
+        synchronized(tickerLock) {
+            if (isTickerRunning.get() && tickerGeneration == generation) return
+            tickerJob?.cancel()
+            tickerGeneration = generation
+            isTickerRunning.set(true)
+            tickerJob = repositoryScope.launch {
             var counter = 0
             try {
                 while (isActive && appInForeground.get() && sessionGuard.isActive(generation)) {
@@ -2586,18 +2624,26 @@ class MikroTikRepository(
                     delay(5000) // weak-router friendly: stats/heartbeat every 5s, foreground only
                 }
             } finally {
-                if (tickerJob === coroutineContext[Job]) {
-                    tickerJob = null
-                    isTickerRunning.set(false)
+                synchronized(tickerLock) {
+                    if (tickerJob === coroutineContext[Job]) {
+                        tickerJob = null
+                        tickerGeneration = -1L
+                        isTickerRunning.set(false)
+                    }
                 }
+            }
             }
         }
     }
 
     private fun stopRealtimeTicker() {
-        val job = tickerJob
-        tickerJob = null
-        isTickerRunning.set(false)
+        val job = synchronized(tickerLock) {
+            val current = tickerJob
+            tickerJob = null
+            tickerGeneration = -1L
+            isTickerRunning.set(false)
+            current
+        }
         job?.cancel()
     }
 
