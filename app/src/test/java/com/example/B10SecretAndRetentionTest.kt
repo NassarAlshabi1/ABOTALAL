@@ -306,6 +306,25 @@ class B10SecretAndRetentionTest {
                     insertDesign(design)
                     return if (existed) 1 else 0
                 }
+                override suspend fun updateBackground(
+                    id: String,
+                    bgOn: Boolean,
+                    bgUrl: String?,
+                    bgType: com.example.data.BackgroundType,
+                ): Int {
+                    var updated = 0
+                    rows.update { list ->
+                        list.map { design ->
+                            if (design.id == id) {
+                                updated = 1
+                                design.copy(bgOn = bgOn, bgUrl = bgUrl, bgType = bgType)
+                            } else {
+                                design
+                            }
+                        }
+                    }
+                    return updated
+                }
                 override suspend fun deleteDesign(design: Design) = deleteDesignById(design.id)
                 override suspend fun deleteDesignById(id: String) {
                     rows.update { list -> list.filter { it.id != id } }

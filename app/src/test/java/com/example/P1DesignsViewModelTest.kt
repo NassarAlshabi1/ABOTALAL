@@ -58,6 +58,21 @@ class P1DesignsViewModelTest {
             rows.update { list -> list.map { if (it.id == design.id) design else it } }
             return 1
         }
+        override suspend fun updateBackground(
+            id: String,
+            bgOn: Boolean,
+            bgUrl: String?,
+            bgType: com.example.data.BackgroundType,
+        ): Int {
+            if (rows.value.none { it.id == id }) return 0
+            rows.update { list ->
+                list.map {
+                    if (it.id == id) it.copy(bgOn = bgOn, bgUrl = bgUrl, bgType = bgType)
+                    else it
+                }
+            }
+            return 1
+        }
         override suspend fun deleteDesign(design: Design) = deleteDesignById(design.id)
         override suspend fun deleteDesignById(id: String) {
             rows.update { list -> list.filter { it.id != id } }
@@ -90,6 +105,37 @@ class P1DesignsViewModelTest {
         assertEquals("my draft", vm.draftDesign.value?.name)
         assertEquals("changed in db", vm.selectedDesign.value?.name)
         assertEquals("my draft", vm.getActiveDesign()?.name)
+    }
+
+    @Test
+    fun `background save writes only background columns and keeps draft edits unsaved`() = runTest {
+        val dao = FakeDesignDao(listOf(design("d1", "saved name")))
+        val vm = DesignsViewModel(dao)
+        // Unsaved draft edit that must NOT ride along with the background.
+        vm.updateDraft(design("d1", "unsaved draft name"))
+
+        vm.saveBackground(
+            "d1", bgOn = true, bgUrl = "bg.png",
+            bgType = com.example.data.BackgroundType.CUSTOM,
+        )
+
+        val row = dao.rows.value.single()
+        assertEquals("saved name", row.name)
+        assertEquals("bg.png", row.bgUrl)
+        assertTrue(row.bgOn)
+        // Draft keeps its unsaved edit; only its background fields follow.
+        assertEquals("unsaved draft name", vm.draftDesign.value?.name)
+        assertEquals("bg.png", vm.draftDesign.value?.bgUrl)
+        assertEquals(DesignOperationFeedback.Saved("d1"), vm.feedback.value)
+
+        // Deleted meanwhile: failure, no resurrection.
+        vm.deleteDesign("d1")
+        vm.saveBackground(
+            "d1", bgOn = true, bgUrl = "bg2.png",
+            bgType = com.example.data.BackgroundType.CUSTOM,
+        )
+        assertTrue(dao.rows.value.isEmpty())
+        assertTrue(vm.feedback.value is DesignOperationFeedback.Failed)
     }
 
     @Test

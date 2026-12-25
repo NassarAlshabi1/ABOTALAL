@@ -18,6 +18,10 @@ object BatchDrift {
         val password: String,
         val profile: String,
         val disabled: Boolean = false,
+        /** User Manager card whose profile is exhausted/expired. Its
+         *  live profile reads blank, so profile comparison alone
+         *  cannot see it; Hotspot has no such state (always false). */
+        val expired: Boolean = false,
     ) {
         override fun toString(): String =
             "LiveCard(name=$name, password=***, profile=$profile, " +
@@ -33,12 +37,15 @@ object BatchDrift {
         val profileChanged: List<String> = emptyList(),
         /** Frozen cards currently disabled on the router. */
         val disabled: List<String> = emptyList(),
+        /** Frozen cards expired/exhausted on the router (UM). */
+        val expired: List<String> = emptyList(),
         /** False when there was no live list to compare against. */
         val compared: Boolean = false,
     ) {
         val hasDrift: Boolean
             get() = missing.isNotEmpty() || passwordChanged.isNotEmpty() ||
-                profileChanged.isNotEmpty() || disabled.isNotEmpty()
+                profileChanged.isNotEmpty() || disabled.isNotEmpty() ||
+                expired.isNotEmpty()
 
         /** Honest Arabic summary naming every drifted card (capped). */
         fun summaryAr(cap: Int = 20): String {
@@ -69,7 +76,11 @@ object BatchDrift {
                 }
                 if (disabled.isNotEmpty()) {
                     append("معطلة حالياً (${disabled.size}): ")
-                    append(named(disabled)).append(".")
+                    append(named(disabled)).append(". ")
+                }
+                if (expired.isNotEmpty()) {
+                    append("منتهية/مستنفدة (${expired.size}): ")
+                    append(named(expired)).append(".")
                 }
             }.trim()
         }
@@ -82,6 +93,7 @@ object BatchDrift {
         val passwordChanged = mutableListOf<String>()
         val profileChanged = mutableListOf<String>()
         val disabled = mutableListOf<String>()
+        val expired = mutableListOf<String>()
         for (card in frozen) {
             val current = liveByName[card.username]
             if (current == null) {
@@ -97,15 +109,30 @@ object BatchDrift {
                 profileChanged += card.username
             }
             if (current.disabled) disabled += card.username
+            if (current.expired) expired += card.username
         }
         return Drift(
             missing = missing,
             passwordChanged = passwordChanged,
             profileChanged = profileChanged,
             disabled = disabled,
+            expired = expired,
             compared = true,
         )
     }
+
+    /** Live User Manager users as mode-neutral cards: disabled is
+     *  `!active`, expiry rides [UserManagerUser.profileExpired]. */
+    fun fromUserManager(users: List<UserManagerUser>): List<LiveCard> =
+        users.map { user ->
+            LiveCard(
+                name = user.username,
+                password = user.password,
+                profile = user.profile,
+                disabled = !user.active,
+                expired = user.profileExpired,
+            )
+        }
 
     /**
      * Cards safe to reprint: exactly the frozen batch members still on

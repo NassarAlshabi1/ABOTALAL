@@ -24,6 +24,20 @@ interface DesignDao {
     @Update
     suspend fun updateDesign(design: Design): Int
     
+    /** Column-only background update: choosing/deleting a background
+     *  must never persist the whole draft snapshot (unsaved or even
+     *  discarded edits rode along). 0 rows = design deleted meanwhile. */
+    @Query(
+        "UPDATE designs SET bgOn = :bgOn, bgUrl = :bgUrl, " +
+            "bgType = :bgType WHERE id = :id"
+    )
+    suspend fun updateBackground(
+        id: String,
+        bgOn: Boolean,
+        bgUrl: String?,
+        bgType: BackgroundType,
+    ): Int
+
     @Delete
     suspend fun deleteDesign(design: Design)
     

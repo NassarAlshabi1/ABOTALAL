@@ -16,7 +16,7 @@ import com.example.data.repository.MikroTikRepository
 import com.example.domain.cards.BatchCredentialChange
 import com.example.domain.cards.CredentialStrength
 import com.example.ui.screens.GeneratedBatchRecord
-import com.example.ui.screens.credentialDrift
+import com.example.ui.screens.batchDrift
 import com.example.ui.screens.parseImportedBatchUsersDetailed
 import com.example.ui.screens.resolveCards
 import kotlinx.coroutines.runBlocking
@@ -258,10 +258,13 @@ class BatchCredentialChangeTest {
         val resolved = batch.resolveCards(live)
         assertEquals(listOf("c1", "c2"), resolved.map { it.username })
         assertEquals("new1", resolved[0].password)
-        assertEquals(listOf("c1", "gone"), batch.credentialDrift(live))
+        val drift = batch.batchDrift(live)
+        assertEquals(listOf("c1"), drift.passwordChanged)
+        assertEquals(listOf("gone"), drift.missing)
+        assertTrue(drift.hasDrift)
         // No live list: frozen record is all we have, no drift claimed.
         assertEquals(3, batch.resolveCards(emptyList()).size)
-        assertTrue(batch.credentialDrift(emptyList()).isEmpty())
+        assertFalse(batch.batchDrift(emptyList()).compared)
     }
 
     @Test

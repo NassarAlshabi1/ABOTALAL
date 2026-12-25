@@ -131,6 +131,9 @@ private data class PendingDesignSave(
 
 private data class PendingDesignDelete(
     val designId: String,
+    /** Saved design name: key of its print template in
+     *  card_templates_prefs, removed only after DB delete confirms. */
+    val designName: String,
     /** Stored image files (background + logo, saved and draft) to remove
      *  only after the delete is confirmed. */
     val imageUrls: List<String?>
@@ -201,6 +204,34 @@ fun DesignsScreen(
         return true
     }
 
+    /**
+     * Background-only save: writes just the background columns of the
+     * SAVED row, never the whole draft snapshot — unsaved (or discarded)
+     * draft edits must not ride along with a background choice. The
+     * pending record carries the saved row with new background fields
+     * so the print template is rebuilt from actual saved state.
+     */
+    fun requestBackgroundSave(
+        designId: String,
+        bgOn: Boolean,
+        bgUrl: String?,
+        bgType: BackgroundType,
+        successMessage: String,
+        previousBgUrlToDelete: String? = null
+    ): Boolean {
+        if (pendingSave != null || isMutating) return false
+        val saved = designs.firstOrNull { it.id == designId }
+            ?: selectedDesign?.takeIf { it.id == designId }
+            ?: return false
+        pendingSave = PendingDesignSave(
+            saved.copy(bgOn = bgOn, bgUrl = bgUrl, bgType = bgType),
+            successMessage,
+            previousBgUrlToDelete
+        )
+        viewModel.saveBackground(designId, bgOn, bgUrl, bgType)
+        return true
+    }
+
     LaunchedEffect(designFeedback) {
         when (val feedback = designFeedback) {
             null -> Unit
@@ -225,6 +256,10 @@ fun DesignsScreen(
                 if (pending != null && pending.designId == feedback.designId) {
                     pendingDelete = null
                     pending.imageUrls.distinct().forEach { deleteStoredBackgroundIfOwned(context, it) }
+                    // The design's named print template must die with it:
+                    // left behind, the deleted design stayed in template
+                    // pickers and kept printing for its linked profile.
+                    CardPrintAndExportHelper.deleteTemplate(context, pending.designName)
                     showDeleteDesignConfirm = false
                     deleteError = null
                     AppFeedback.success("تم حذف التصميم")
@@ -260,17 +295,20 @@ fun DesignsScreen(
                 val storedImage = withContext(AppDispatchers.io) {
                     copyBackgroundToAppStorage(context, picked, design.id)
                 }
-                if (storedImage != null) {
-                    val updatedDesign = design.copy(
-                        bgOn = true,
-                        bgUrl = storedImage,
-                        bgType = BackgroundType.CUSTOM
-                    )
+                if (storedImage != null && selectedDesign?.id != design.id) {
+                    // Switched/deleted while copying: never write onto a
+                    // design the operator already left (or resurrect it).
+                    deleteStoredBackgroundIfOwned(context, storedImage)
+                    AppFeedback.error("تغيّر التصميم أثناء نسخ الخلفية؛ لم تُطبق")
+                } else if (storedImage != null) {
                     // Old background file is deleted only after the save is
                     // confirmed (see the feedback collector), never before.
-                    if (requestSave(
-                            updatedDesign,
-                            "تم حفظ الخلفية مع التصميم",
+                    if (requestBackgroundSave(
+                            design.id,
+                            bgOn = true,
+                            bgUrl = storedImage,
+                            bgType = BackgroundType.CUSTOM,
+                            successMessage = "تم حفظ الخلفية مع التصميم",
                             previousBgUrlToDelete = design.bgUrl
                         )
                     ) {
@@ -306,8 +344,12 @@ fun DesignsScreen(
                     copyBackgroundToAppStorage(context, picked, design.id + "_logo")
                 }
                 if (storedImage != null) {
-                    if (selectedDesign?.id == design.id) {
-                        viewModel.updateDraft(design.copy(logoOn = true, logoUrl = storedImage))
+                    val current = (draftDesign ?: selectedDesign)
+                        ?.takeIf { it.id == design.id }
+                    if (current != null) {
+                        // Current draft, not the pre-copy snapshot: edits
+                        // made while copying must not be overwritten.
+                        viewModel.updateDraft(current.copy(logoOn = true, logoUrl = storedImage))
                         AppFeedback.info("نُسخ الشعار إلى تخزين التطبيق؛ احفظ التصميم لتثبيته")
                     } else {
                         // Switched/deleted while copying: never resurrect
@@ -1437,16 +1479,18 @@ fun DesignsScreen(
                                     remoteBgProgress = if (total > 0) read.toFloat() / total.toFloat() else null
                                 }
                             }
-                            if (storedImage != null) {
-                                val updatedDesign = design.copy(
-                                    bgOn = true,
-                                    bgType = BackgroundType.BUILT_IN,
-                                    bgUrl = storedImage
-                                )
+                            if (storedImage != null && selectedDesign?.id != design.id) {
+                                deleteStoredBackgroundIfOwned(context, storedImage)
                                 showBuiltInBgDialog = false
-                                if (requestSave(
-                                        updatedDesign,
-                                        "تم تنزيل الخلفية وحفظها مع التصميم",
+                                AppFeedback.error("تغيّر التصميم أثناء تنزيل الخلفية؛ لم تُطبق")
+                            } else if (storedImage != null) {
+                                showBuiltInBgDialog = false
+                                if (requestBackgroundSave(
+                                        design.id,
+                                        bgOn = true,
+                                        bgUrl = storedImage,
+                                        bgType = BackgroundType.BUILT_IN,
+                                        successMessage = "تم تنزيل الخلفية وحفظها مع التصميم",
                                         previousBgUrlToDelete = design.bgUrl
                                     )
                                 ) {
@@ -1482,9 +1526,12 @@ fun DesignsScreen(
                     onClick = {
                         showDeleteBackgroundConfirm = false
                         activeDesign?.let { design ->
-                            if (requestSave(
-                                    design.copy(bgUrl = null, bgOn = false),
-                                    "تم حذف الخلفية وحفظ التصميم",
+                            if (requestBackgroundSave(
+                                    design.id,
+                                    bgOn = false,
+                                    bgUrl = null,
+                                    bgType = BackgroundType.NONE,
+                                    successMessage = "تم حذف الخلفية وحفظ التصميم",
                                     previousBgUrlToDelete = design.bgUrl
                                 )
                             ) {
@@ -1541,6 +1588,7 @@ fun DesignsScreen(
                         deleteError = null
                         pendingDelete = PendingDesignDelete(
                             design.id,
+                            design.name,
                             listOf(
                                 design.bgUrl,
                                 design.logoUrl,

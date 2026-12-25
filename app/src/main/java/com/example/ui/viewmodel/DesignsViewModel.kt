@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.Design
+import com.example.data.BackgroundType
 import com.example.data.DesignDao
 import com.example.data.DesignDatabase
 import com.example.ui.screens.designs.defaultDesign
@@ -227,6 +228,47 @@ class DesignsViewModel(
                 _selectedDesign.update { design }
             }
             DesignOperationFeedback.Saved(design.id)
+        }
+    }
+
+    /**
+     * Background-only save: writes just the background columns of the
+     * saved row. Unsaved draft edits stay unsaved (only the draft's own
+     * background fields follow, so preview matches), selection never
+     * moves, and a design deleted meanwhile reports failure instead of
+     * being resurrected by a whole-snapshot write.
+     */
+    fun saveBackground(
+        designId: String,
+        bgOn: Boolean,
+        bgUrl: String?,
+        bgType: BackgroundType,
+    ) {
+        launchMutation(
+            operation = "save",
+            failureMessage = "تعذر حفظ الخلفية؛ لم تُفقد تعديلاتك",
+            telemetryOperation = OperationTelemetry.Operation.DESIGN_SAVE,
+        ) {
+            val updatedRows = designDao.updateBackground(
+                designId, bgOn, bgUrl, bgType
+            )
+            if (updatedRows == 0) {
+                return@launchMutation DesignOperationFeedback.Failed(
+                    "save",
+                    "حُذف هذا التصميم؛ لم تُحفظ الخلفية ولم يعد إلى القائمة",
+                )
+            }
+            if (_draftDesign.value?.id == designId) {
+                _draftDesign.update { draft ->
+                    draft?.copy(bgOn = bgOn, bgUrl = bgUrl, bgType = bgType)
+                }
+            }
+            if (_selectedDesign.value?.id == designId) {
+                _selectedDesign.update { selected ->
+                    selected?.copy(bgOn = bgOn, bgUrl = bgUrl, bgType = bgType)
+                }
+            }
+            DesignOperationFeedback.Saved(designId)
         }
     }
 

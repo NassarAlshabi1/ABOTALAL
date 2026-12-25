@@ -1294,8 +1294,8 @@ fun UserManagerBatchFullDialog(
      * the next click proceed with live-reconciled credentials.
      */
     fun credentialGate(batch: GeneratedBatchRecord): Boolean {
-        val drift = batch.credentialDrift(userManagerUsers)
-        if (!batch.credentialsStale && drift.isEmpty()) return false
+        val drift = batch.batchDrift(userManagerUsers)
+        if (!batch.credentialsStale && !drift.hasDrift) return false
         if (credentialWarningConfirmedId == batch.batchId) return false
         pendingCredentialWarningBatch = batch
         return true
@@ -3340,7 +3340,7 @@ fun UserManagerBatchFullDialog(
                                                         }
 
                                                         if (batch.credentialsStale ||
-                                                            batch.credentialDrift(userManagerUsers).isNotEmpty()
+                                                            batch.batchDrift(userManagerUsers).hasDrift
                                                         ) {
                                                             Text(
                                                                 text = "⚠️ اعتماد هذه الدفعة تغيّر أو غير مؤكد؛ الطباعة/التصدير يحتاج تأكيد تحقق وسيستخدم اعتماد الراوتر الحالي لا السجل القديم",
@@ -4280,7 +4280,7 @@ fun UserManagerBatchFullDialog(
     }
 
     pendingCredentialWarningBatch?.let { batch ->
-        val drift = batch.credentialDrift(userManagerUsers)
+        val drift = batch.batchDrift(userManagerUsers)
         AlertDialog(
             onDismissRequest = { pendingCredentialWarningBatch = null },
             title = {
@@ -4292,10 +4292,8 @@ fun UserManagerBatchFullDialog(
             text = {
                 Text(
                     "سجل دفعة ${batch.batchId} قد لا يطابق الراوتر: " +
-                        if (drift.isNotEmpty()) {
-                            "كروت مختلفة أو مفقودة من قائمة الراوتر الحالية: " +
-                                drift.take(10).joinToString("، ") +
-                                if (drift.size > 10) "؛ و${drift.size - 10} كرتاً آخر" else ""
+                        if (drift.hasDrift) {
+                            drift.summaryAr(10)
                         } else {
                             "وُسم السجل قديماً بعد عملية اعتماد غير مؤكدة النتيجة"
                         } +

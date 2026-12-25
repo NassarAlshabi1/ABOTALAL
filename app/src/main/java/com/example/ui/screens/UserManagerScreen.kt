@@ -49,6 +49,7 @@ import com.example.data.model.UserManagerProfile
 import com.example.data.model.UserManagerSession
 import com.example.data.model.UserManagerUser
 import com.example.data.repository.RouterInputValidation
+import com.example.domain.cards.BatchDrift
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.viewmodel.MikroTikViewModel
 import com.example.feature.print.CardPrintAndExportHelper
@@ -100,7 +101,7 @@ fun GeneratedBatchRecord.resolveCards(routerUsers: List<UserManagerUser>): List<
         // the CURRENT credential, not the frozen one. A frozen username
         // absent from a non-empty live list was renamed/deleted — printing
         // it would sell a credential that does not log in, so it is
-        // excluded (credentialDrift names it for the warning gate). With
+        // excluded (batchDrift names it for the warning gate). With
         // no live list (not synced yet) the frozen record is all we have.
         if (routerUsers.isEmpty()) return cards
         val liveByName = routerUsers.associateBy { it.username }
@@ -120,20 +121,15 @@ fun GeneratedBatchRecord.resolveCards(routerUsers: List<UserManagerUser>): List<
 }
 
 /**
- * Usernames in this batch whose frozen credential no longer matches the
- * live router list (password changed, or card renamed/deleted). Empty
- * when there is no live list to compare against. Print/export gates on
- * this (plus [GeneratedBatchRecord.credentialsStale]) so stale paper is
- * never produced silently.
+ * Full drift of this batch against the live router list — missing,
+ * password changed, profile changed, disabled, expired — via the same
+ * [BatchDrift] the Hotspot batches use. The previous UM-only check saw
+ * just missing/password, so a disabled or profile-moved card reprinted
+ * silently. No live list means not compared, never claimed clean.
+ * Print/export gates on this (plus [GeneratedBatchRecord.credentialsStale]).
  */
-fun GeneratedBatchRecord.credentialDrift(routerUsers: List<UserManagerUser>): List<String> {
-    if (cards.isEmpty() || routerUsers.isEmpty()) return emptyList()
-    val liveByName = routerUsers.associateBy { it.username }
-    return cards.filter { frozen ->
-        val live = liveByName[frozen.username]
-        live == null || live.password != frozen.password
-    }.map { it.username }
-}
+fun GeneratedBatchRecord.batchDrift(routerUsers: List<UserManagerUser>): BatchDrift.Drift =
+    BatchDrift.compare(cards, BatchDrift.fromUserManager(routerUsers))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -964,7 +960,7 @@ fun UserManagerScreen(
                                         Text(text = "دفعة: ${batch.batchId} (${batch.prefix})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         Text(text = "الباقة: ${batch.profileName} | العدد: ${batch.count} كرت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted)
                                         if (batch.credentialsStale ||
-                                            batch.credentialDrift(userManagerUsers).isNotEmpty()
+                                            batch.batchDrift(userManagerUsers).hasDrift
                                         ) {
                                             Text(
                                                 text = "⚠️ اعتماد هذه الدفعة تغيّر أو غير مؤكد؛ الطباعة تحتاج تأكيد تحقق وستستخدم اعتماد الراوتر الحالي لا السجل القديم",
@@ -984,15 +980,15 @@ fun UserManagerScreen(
                                             // the drift, second click (after the
                                             // user verified on the router) prints
                                             // with live-reconciled credentials.
-                                            val drift = batch.credentialDrift(userManagerUsers)
-                                            if ((batch.credentialsStale || drift.isNotEmpty()) &&
+                                            val drift = batch.batchDrift(userManagerUsers)
+                                            if ((batch.credentialsStale || drift.hasDrift) &&
                                                 stalePrintConfirmedId != batch.batchId
                                             ) {
                                                 stalePrintConfirmedId = batch.batchId
                                                 feedbackMessage =
                                                     "تحذير: اعتماد دفعة ${batch.batchId} تغيّر منذ تسجيلها" +
-                                                        if (drift.isNotEmpty()) {
-                                                            " (كروت مختلفة/مفقودة: ${drift.take(10).joinToString("، ")})"
+                                                        if (drift.hasDrift) {
+                                                            " (${drift.summaryAr(10)})"
                                                         } else {
                                                             " وسجلها موسوم قديماً غير مؤكد"
                                                         } +

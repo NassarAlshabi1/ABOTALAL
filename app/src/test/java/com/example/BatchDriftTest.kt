@@ -67,6 +67,48 @@ class BatchDriftTest {
     }
 
     @Test
+    fun `user manager disabled moved and expired are drift`() {
+        // The UM path previously saw only missing/password: a disabled
+        // card, a profile-moved card and an exhausted card (blank live
+        // profile + profileExpired) all reprinted silently.
+        val umFrozen = listOf(
+            UserManagerUser("off", password = "pw", profile = "p1"),
+            UserManagerUser("moved", password = "pw", profile = "p1"),
+            UserManagerUser("used", password = "pw", profile = "p1"),
+            UserManagerUser("ok", password = "pw", profile = "p1"),
+        )
+        val umLive = listOf(
+            UserManagerUser("off", password = "pw", profile = "p1", active = false),
+            UserManagerUser("moved", password = "pw", profile = "p2"),
+            UserManagerUser(
+                "used", password = "pw", profile = "",
+                profileExpired = true,
+            ),
+            UserManagerUser("ok", password = "pw", profile = "p1"),
+        )
+        val drift = BatchDrift.compare(
+            umFrozen, BatchDrift.fromUserManager(umLive)
+        )
+        assertTrue(drift.hasDrift)
+        assertEquals(listOf("off"), drift.disabled)
+        assertEquals(listOf("moved"), drift.profileChanged)
+        assertEquals(listOf("used"), drift.expired)
+        assertTrue(drift.summaryAr().contains("منتهية"))
+    }
+
+    @Test
+    fun `blank live profile without expiry flag is not false drift`() {
+        val drift = BatchDrift.compare(
+            listOf(UserManagerUser("a", password = "pw", profile = "p1")),
+            BatchDrift.fromUserManager(
+                listOf(UserManagerUser("a", password = "pw", profile = ""))
+            ),
+        )
+        assertTrue(drift.compared)
+        assertFalse(drift.hasDrift)
+    }
+
+    @Test
     fun `identical lists have no drift`() {
         val same = frozen.map {
             BatchDrift.LiveCard(it.username, it.password, it.profile)
