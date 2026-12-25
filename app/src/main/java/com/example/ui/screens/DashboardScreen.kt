@@ -371,7 +371,7 @@ fun DashboardScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable { doRefresh() },
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { doRefresh() },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 RefreshSpinIcon(
@@ -405,7 +405,7 @@ fun DashboardScreen(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(Radii.md))
-                                .clickable { showFinancialReportDialog = true },
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { showFinancialReportDialog = true },
                         ) {
                             Column(
                                 modifier = Modifier.padding(Spacing.md),
@@ -441,7 +441,7 @@ fun DashboardScreen(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(Radii.md))
-                                .clickable { showFinancialReportDialog = true },
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { showFinancialReportDialog = true },
                         ) {
                             Column(
                                 modifier = Modifier.padding(Spacing.md),
@@ -668,7 +668,7 @@ fun DashboardScreen(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(Radii.sm))
-                                .clickable { navigateToTab(ShellTab.OPERATIONS) },
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { navigateToTab(ShellTab.OPERATIONS) },
                         ) {
                             Row(
                                 modifier = Modifier.padding(
@@ -985,7 +985,7 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .shadow(elevation = 3.dp, shape = RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable { navigateToTab(ShellTab.DESIGNS) },
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { navigateToTab(ShellTab.DESIGNS) },
                 shape = RoundedCornerShape(16.dp),
                 color = appColors.warningBanner,
                 border = appColors.warningBannerBorder
@@ -1033,7 +1033,7 @@ fun DashboardScreen(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(Radii.sm))
-                            .clickable { navigateToTab(ShellTab.DESIGNS) }
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { navigateToTab(ShellTab.DESIGNS) }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = Spacing.md, vertical = 6.dp),
@@ -1267,7 +1267,7 @@ fun DashboardScreen(
                 elevation = CardDefaults.cardElevation(3.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { navigateToTab(ShellTab.TOOLS) }
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { navigateToTab(ShellTab.TOOLS) }
             ) {
                 Row(
                     modifier = Modifier

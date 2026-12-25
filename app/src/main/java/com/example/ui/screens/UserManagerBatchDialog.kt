@@ -1450,7 +1450,7 @@ fun UserManagerBatchFullDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .clickable(enabled = !controlsLocked) { expanded = true }
+                            .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { expanded = true }
                     ) {
                         Row(
                             modifier = Modifier
@@ -1514,7 +1514,7 @@ fun UserManagerBatchFullDialog(
                         border = BorderStroke(1.dp, colors.primary),
                         modifier = Modifier
                             .size(48.dp)
-                            .clickable(enabled = !controlsLocked) { onAdd() }
+                            .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { onAdd() }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -1712,7 +1712,7 @@ fun UserManagerBatchFullDialog(
                                             modifier = Modifier
                                                 .size(48.dp)
                                                 .clip(RoundedCornerShape(Radii.sm))
-                                                .clickable(enabled = !controlsLocked) { onDismiss() }
+                                                .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { onDismiss() }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
@@ -1763,7 +1763,7 @@ fun UserManagerBatchFullDialog(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
-                                            .clickable(enabled = !controlsLocked) { selectedTopTab = 0 }
+                                            .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { selectedTopTab = 0 }
                                             .padding(vertical = Spacing.sm)
                                     ) {
                                         Row(
@@ -1802,7 +1802,7 @@ fun UserManagerBatchFullDialog(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
-                                            .clickable(enabled = !controlsLocked) { selectedTopTab = 1 }
+                                            .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { selectedTopTab = 1 }
                                             .padding(vertical = Spacing.sm)
                                     ) {
                                         Row(
@@ -2144,7 +2144,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(48.dp)
-                                                        .clickable(enabled = !controlsLocked) { profileDropdownExpanded = true }
+                                                        .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { profileDropdownExpanded = true }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier
@@ -2214,7 +2214,7 @@ fun UserManagerBatchFullDialog(
                                                 border = BorderStroke(1.dp, colors.primary),
                                                 modifier = Modifier
                                                     .size(48.dp)
-                                                    .clickable(enabled = !controlsLocked) { showAddProfileDialog = true }
+                                                    .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { showAddProfileDialog = true }
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
@@ -2243,7 +2243,7 @@ fun UserManagerBatchFullDialog(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(48.dp)
-                                                .clickable(enabled = !controlsLocked) { showLinkTemplateDialog = true }
+                                                .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { showLinkTemplateDialog = true }
                                         ) {
                                             Row(
                                                 modifier = Modifier
@@ -2329,7 +2329,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(48.dp)
-                                                        .clickable(enabled = !controlsLocked) { posDropdownExpanded = true }
+                                                        .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { posDropdownExpanded = true }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier
@@ -2378,7 +2378,7 @@ fun UserManagerBatchFullDialog(
                                                 border = BorderStroke(1.dp, colors.primary),
                                                 modifier = Modifier
                                                     .size(48.dp)
-                                                    .clickable(enabled = !controlsLocked) { showAddPosDialog = true }
+                                                    .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { showAddPosDialog = true }
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
@@ -2395,7 +2395,7 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable(enabled = !controlsLocked) { showPosOnCard = !showPosOnCard }
+                                                .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { showPosOnCard = !showPosOnCard }
                                                 .padding(vertical = Spacing.xs),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.End
@@ -2473,7 +2473,7 @@ fun UserManagerBatchFullDialog(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(48.dp)
-                                                        .clickable(enabled = !controlsLocked) { cardTypeDropdownExpanded = true }
+                                                        .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { cardTypeDropdownExpanded = true }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier
@@ -2686,7 +2686,7 @@ fun UserManagerBatchFullDialog(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .height(48.dp)
-                                                            .clickable(enabled = !controlsLocked) { namePatternDropdownExpanded = true }
+                                                            .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { namePatternDropdownExpanded = true }
                                                     ) {
                                                         Row(
                                                             modifier = Modifier
@@ -2860,7 +2860,7 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable(enabled = !controlsLocked) { excludeCharEnabled = !excludeCharEnabled }
+                                                .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { excludeCharEnabled = !excludeCharEnabled }
                                                 .padding(vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.End
@@ -3363,7 +3363,7 @@ fun UserManagerBatchFullDialog(
                                                     ),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .clickable(enabled = !controlsLocked) {
+                                                        .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) {
                                                             selectedBatchId =
                                                                 if (isSelectedBatch) {
                                                                     null
@@ -3875,7 +3875,7 @@ fun UserManagerBatchFullDialog(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable(enabled = !controlsLocked) {
+                                                .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) {
                                                     showPosOnCard = !showPosOnCard
                                                 }
                                                 .padding(vertical = Spacing.xs),
@@ -4076,7 +4076,7 @@ fun UserManagerBatchFullDialog(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = !controlsLocked) {
+                                    .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) {
                                         savedDesigns.firstOrNull { it.name == tmpl }?.let { design ->
                                             CardPrintAndExportHelper.saveDesignAsTemplate(context, design)
                                         }

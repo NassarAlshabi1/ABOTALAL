@@ -114,7 +114,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .clickable { onBack() }
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { onBack() }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -397,7 +397,7 @@ private fun SettingsLinkRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radii.sm))
-            .clickable { onClick() }
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onClick() }
             .padding(vertical = Spacing.sm, horizontal = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md)

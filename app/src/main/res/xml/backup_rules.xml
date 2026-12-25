@@ -9,4 +9,7 @@
     <exclude domain="database" path="." />
     <exclude domain="sharedpref" path="." />
     <exclude domain="file" path="voucher_template" />
+    <!-- Sanitized crash log has no restore value; card_backgrounds
+         stays included so restored designs keep their images. -->
+    <exclude domain="file" path="last_crash.txt" />
 </full-backup-content>

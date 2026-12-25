@@ -103,7 +103,7 @@ fun CardImportPreviewDialog(
                 if (result.isLargeImport) {
                     Row(
                         modifier = Modifier.fillMaxWidth()
-                            .clickable {
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                 largeConfirmed = !largeConfirmed
                             },
                         verticalAlignment = Alignment.CenterVertically,
@@ -128,7 +128,7 @@ fun CardImportPreviewDialog(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth()
-                            .clickable {
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                 weakConfirmed = !weakConfirmed
                             },
                         verticalAlignment = Alignment.CenterVertically,

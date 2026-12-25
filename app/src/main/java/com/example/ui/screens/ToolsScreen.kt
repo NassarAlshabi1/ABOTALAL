@@ -174,7 +174,7 @@ fun ToolsScreen(
                                             modifier = Modifier
                                                 .size(48.dp)
                                                 .clip(CircleShape)
-                                                .clickable { onBack() }
+                                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { onBack() }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
@@ -256,7 +256,7 @@ fun ToolsScreen(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = Brand.primary),
                                 elevation = CardDefaults.cardElevation(4.dp),
-                                modifier = Modifier.fillMaxWidth().clickable { activeSubView = ToolsActiveView.AiDoctor }
+                                modifier = Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { activeSubView = ToolsActiveView.AiDoctor }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().background(
@@ -283,7 +283,7 @@ fun ToolsScreen(
                                 elevation = CardDefaults.cardElevation(3.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { activeSubView = ToolsActiveView.PortsBandwidth }
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { activeSubView = ToolsActiveView.PortsBandwidth }
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -433,7 +433,7 @@ fun ToolsScreen(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = netCraftColors().cardBg, contentColor = netCraftColors().textPrimary),
                                 elevation = CardDefaults.cardElevation(3.dp),
-                                modifier = Modifier.fillMaxWidth().clickable { onOpenSettings() }
+                                modifier = Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { onOpenSettings() }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(Spacing.lg),
@@ -723,7 +723,7 @@ private fun ToolsGrid(
                         elevation = CardDefaults.cardElevation(1.5.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onItemClick(item) }
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onItemClick(item) }
                     ) {
                         Row(
                             modifier = Modifier

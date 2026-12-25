@@ -199,7 +199,7 @@ fun UserManagerProfilesDialog(
                                         .fillMaxWidth()
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(Radii.sm))
-                                        .clickable {
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                             isImporting = true
                                             viewModel.importUserManagerProfiles(
                                                 onSuccess = { count ->
@@ -245,7 +245,7 @@ fun UserManagerProfilesDialog(
                                         .fillMaxWidth()
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(Radii.sm))
-                                        .clickable {
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                             refreshProfiles()
                                         }
                                 ) {
@@ -281,7 +281,7 @@ fun UserManagerProfilesDialog(
                                         .fillMaxWidth()
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(Radii.sm))
-                                        .clickable { showAddDialog = true }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showAddDialog = true }
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -390,7 +390,7 @@ fun UserManagerProfilesDialog(
                                             modifier = Modifier
                                                 .heightIn(min = 48.dp)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .clickable(enabled = currentPage > 1) {
+                                                .clickable(enabled = currentPage > 1, role = androidx.compose.ui.semantics.Role.Button) {
                                                     if (currentPage > 1) currentPage--
                                                 }
                                         ) {
@@ -430,7 +430,7 @@ fun UserManagerProfilesDialog(
                                             modifier = Modifier
                                                 .heightIn(min = 48.dp)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .clickable(enabled = currentPage < totalPages) {
+                                                .clickable(enabled = currentPage < totalPages, role = androidx.compose.ui.semantics.Role.Button) {
                                                     if (currentPage < totalPages) currentPage++
                                                 }
                                         ) {
@@ -481,7 +481,7 @@ fun UserManagerProfilesDialog(
                                                     modifier = Modifier
                                                         .size(48.dp)
                                                         .clip(RoundedCornerShape(8.dp))
-                                                        .clickable { currentPage = pageNum }
+                                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { currentPage = pageNum }
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Text(

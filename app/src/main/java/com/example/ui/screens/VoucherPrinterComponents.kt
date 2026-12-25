@@ -155,7 +155,7 @@ fun PresetDesignItem(
                 color = if (isSelected) Color(0xFF60A5FA) else Color.White.copy(alpha = 0.2f),
                 shape = RoundedCornerShape(Radii.sm)
             )
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button) { onClick() }
             .padding(Spacing.sm),
         contentAlignment = Alignment.BottomCenter
     ) {

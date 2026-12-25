@@ -543,6 +543,27 @@ class MikroTikViewModel(
         database.batchJournalDao().incomplete()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Expired-card local archive for the current router: count and
+     *  total value, displayed in Operations instead of write-only. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val expiredArchiveSummary:
+        StateFlow<com.example.data.local.ExpiredArchiveSummary> =
+        repository.currentConnection
+            .flatMapLatest { connection ->
+                val routerKey = connection?.let {
+                    runCatching { RouterIdentity.of(it) }.getOrNull()
+                }
+                if (routerKey == null) {
+                    flowOf(com.example.data.local.ExpiredArchiveSummary(0, 0))
+                } else {
+                    database.expiredCardArchiveDao().observeSummary(routerKey)
+                }
+            }
+            .stateIn(
+                viewModelScope, SharingStarted.WhileSubscribed(5000),
+                com.example.data.local.ExpiredArchiveSummary(0, 0),
+            )
+
     /** Records first print of a batch; later reprints warn (B24). */
     fun markBatchPrinted(batchId: String) {
         if (batchId.isBlank()) return

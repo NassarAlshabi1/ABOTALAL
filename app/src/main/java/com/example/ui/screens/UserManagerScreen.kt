@@ -375,7 +375,7 @@ fun UserManagerScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(9.dp))
-                                        .clickable { onBack() }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onBack() }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -436,7 +436,7 @@ fun UserManagerScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(9.dp))
-                                        .clickable { showPowerDialog = true }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showPowerDialog = true }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -455,7 +455,7 @@ fun UserManagerScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(9.dp))
-                                        .clickable { showExitDialog = true }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showExitDialog = true }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -474,7 +474,7 @@ fun UserManagerScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(9.dp))
-                                        .clickable { viewModel.toggleDarkMode() }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { viewModel.toggleDarkMode() }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -988,7 +988,7 @@ fun UserManagerScreen(
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = colors.primary,
-                                        modifier = Modifier.clickable(enabled = printingBatchId == null) {
+                                        modifier = Modifier.clickable(enabled = printingBatchId == null, role = androidx.compose.ui.semantics.Role.Button) {
                                             if (printingBatchId != null) return@clickable
                                             if (!ensureBatchCardsLoaded(batch)) {
                                                 return@clickable

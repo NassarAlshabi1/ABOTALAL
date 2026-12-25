@@ -509,7 +509,7 @@ fun DesignsScreen(
                                     Card(
                                         modifier = Modifier
                                             .widthIn(min = 120.dp, max = 180.dp)
-                                            .clickable { if (!isSel) guardDiscard { viewModel.selectDesign(design.id) } },
+                                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { if (!isSel) guardDiscard { viewModel.selectDesign(design.id) } },
                                         shape = RoundedCornerShape(Radii.sm),
                                         colors = CardDefaults.cardColors(
                                             containerColor = if (isSel) netCraftColors().primarySolid else MaterialTheme.colorScheme.surfaceVariant
@@ -769,7 +769,7 @@ fun DesignsScreen(
                                 ) {
                                     AsyncImage(
                                         model = ImageRequest.Builder(LocalContext.current)
-                                            .data(activeDesign.bgUrl)
+                                            .data(safeDesignImageModel(activeDesign.bgUrl))
                                             .crossfade(true)
                                             .build(),
                                         contentDescription = "خلفية الكرت",
@@ -1239,7 +1239,7 @@ fun DesignsScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     AsyncImage(
                                         model = ImageRequest.Builder(LocalContext.current)
-                                            .data(design.logoUrl)
+                                            .data(safeDesignImageModel(design.logoUrl))
                                             .crossfade(true)
                                             .build(),
                                         contentDescription = "الشعار",

@@ -476,7 +476,7 @@ fun LoginScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { selectedTab = 0 },
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { selectedTab = 0 },
                             shape = RoundedCornerShape(12.dp),
                             color = if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.Transparent,
                             shadowElevation = if (selectedTab == 0) 3.dp else 0.dp
@@ -506,7 +506,7 @@ fun LoginScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { selectedTab = 1 },
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { selectedTab = 1 },
                             shape = RoundedCornerShape(12.dp),
                             color = if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.Transparent,
                             shadowElevation = if (selectedTab == 1) 3.dp else 0.dp
@@ -680,7 +680,7 @@ fun LoginScreen(
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
                                                     color = if (detectedGateway.isNotBlank()) netCraftColors().successContainer else netCraftColors().warningContainer,
-                                                    modifier = Modifier.clickable(enabled = detectedGateway.isNotBlank()) { routerHost = detectedGateway }
+                                                    modifier = Modifier.clickable(enabled = detectedGateway.isNotBlank(), role = androidx.compose.ui.semantics.Role.Button) { routerHost = detectedGateway }
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp),
@@ -788,7 +788,7 @@ fun LoginScreen(
                                                     Surface(
                                                         shape = RoundedCornerShape(Radii.xs),
                                                         color = Brand.successContainer,
-                                                        modifier = Modifier.clickable {
+                                                        modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                                             routerCloudDns = "${routerCloudDns.trim()}.sn.mynetname.net"
                                                         }
                                                     ) {
@@ -1100,7 +1100,7 @@ fun LoginScreen(
                                                         shape = RoundedCornerShape(8.dp),
                                                         color = if (vpnPort == chipPort) MaterialTheme.colorScheme.primary
                                                         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                                        modifier = Modifier.clickable {
+                                                        modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                                             vpnPort = chipPort
                                                             useSsl = chipPort == "8729"
                                                         }
@@ -1378,7 +1378,7 @@ fun LoginScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { rememberPassword = !rememberPassword }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { rememberPassword = !rememberPassword }
                                         .padding(vertical = Spacing.xs),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -1447,7 +1447,7 @@ fun LoginScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { applyUseSsl(!useSsl) }
+                                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { applyUseSsl(!useSsl) }
                                         ) {
                                             Checkbox(
                                                 checked = useSsl,
@@ -1518,7 +1518,7 @@ fun LoginScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clickable { showAddRouterDialog = true }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showAddRouterDialog = true }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -1582,7 +1582,7 @@ fun LoginScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 5.dp)
-                                    .clickable {
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                         selectedSavedRouterId = conn.id
                                         syncFormFromSavedRouter = true
                                     },
@@ -2095,7 +2095,7 @@ fun LoginScreen(
                     SecretTextField(value = newPass, onValueChange = { newPass = it }, label = "كلمة المرور", modifier = Modifier.fillMaxWidth())
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().clickable { applyNewUseSsl(!newUseSsl) }
+                        modifier = Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { applyNewUseSsl(!newUseSsl) }
                     ) {
                         Checkbox(
                             checked = newUseSsl,
@@ -2105,7 +2105,7 @@ fun LoginScreen(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().clickable { newRememberPassword = !newRememberPassword }
+                        modifier = Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { newRememberPassword = !newRememberPassword }
                     ) {
                         Checkbox(
                             checked = newRememberPassword,

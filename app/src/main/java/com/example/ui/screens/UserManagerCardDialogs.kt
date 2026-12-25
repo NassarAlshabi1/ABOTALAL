@@ -557,7 +557,7 @@ fun RenewCardDialog(
                                 color = if (isSelected) colors.cardBgAlt else netCraftColors().cardBg,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { selectedProfileName = profile.name }
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { selectedProfileName = profile.name }
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -608,7 +608,7 @@ fun RenewCardDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { resetUptime = !resetUptime },
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { resetUptime = !resetUptime },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {

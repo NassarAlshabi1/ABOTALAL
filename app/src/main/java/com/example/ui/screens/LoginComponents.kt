@@ -77,7 +77,7 @@ internal fun RowScope.AccessModeOption(
     Surface(
         modifier = Modifier
             .weight(1f)
-            .clickable(onClick = onClick),
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         shape = RoundedCornerShape(Radii.md),
         color = if (selected) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -125,7 +125,7 @@ internal fun RowScope.LocalModeChip(
     Surface(
         modifier = Modifier
             .weight(1f)
-            .clickable(onClick = onClick),
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         shape = RoundedCornerShape(Radii.sm),
         color = if (selected) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),

@@ -152,7 +152,7 @@ fun StatCardItem(
             .heightIn(min = 48.dp)
             .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radii.md))
             .clip(RoundedCornerShape(Radii.md))
-            .clickable { onClick() },
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onClick() },
         shape = RoundedCornerShape(Radii.md),
         color = colors.cardBg,
         border = colors.cardBorderStroke
@@ -236,7 +236,7 @@ fun ServiceCard(
             .heightIn(min = 92.dp)
             .shadow(elevation = if (hasBorder) 1.dp else 2.dp, shape = RoundedCornerShape(Radii.lg))
             .clip(RoundedCornerShape(Radii.lg))
-            .clickable { onClick() },
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onClick() },
         shape = RoundedCornerShape(Radii.lg),
         color = colors.cardBg,
         border = BorderStroke(1.dp, colors.cardBorder)
@@ -295,7 +295,7 @@ fun WideServiceCard(
             .heightIn(min = 68.dp)
             .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radii.lg))
             .clip(RoundedCornerShape(Radii.lg))
-            .clickable { onClick() },
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onClick() },
         shape = RoundedCornerShape(Radii.lg),
         color = colors.cardBg,
         border = BorderStroke(1.dp, colors.cardBorder)
@@ -1166,7 +1166,7 @@ internal fun RecentBatchesPanel(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .background(colors.surfaceSubtle, RoundedCornerShape(Radii.sm))
-                            .clickable { onOpenBatch(batch.mode, batch.profileName) }
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onOpenBatch(batch.mode, batch.profileName) }
                             .padding(horizontal = 10.dp, vertical = Spacing.sm),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {

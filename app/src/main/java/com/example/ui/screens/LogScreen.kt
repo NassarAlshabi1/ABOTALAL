@@ -274,7 +274,7 @@ fun LogScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
-                                        .clickable { onBack() }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onBack() }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(

@@ -65,7 +65,7 @@ fun SplashScreen(
                 )
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .clickable { onFinished() } // Allow fast bypass if tapped
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) { onFinished() } // Allow fast bypass if tapped
                 .padding(20.dp),
             contentAlignment = Alignment.Center
         ) {

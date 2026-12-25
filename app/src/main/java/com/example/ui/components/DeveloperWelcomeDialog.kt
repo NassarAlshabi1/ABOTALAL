@@ -286,7 +286,7 @@ fun DeveloperWelcomeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(Radii.sm))
-                            .clickable { dontShowAgain = !dontShowAgain }
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { dontShowAgain = !dontShowAgain }
                             .padding(vertical = Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -379,7 +379,7 @@ private fun ContactRow(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { onCall() }
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onCall() }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp),
@@ -409,7 +409,7 @@ private fun ContactRow(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { onWhatsApp() }
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onWhatsApp() }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp),

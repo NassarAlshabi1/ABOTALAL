@@ -122,6 +122,7 @@ fun OperationsCenterScreen(
     val batches by viewModel.batchHistory.collectAsStateWithLifecycle()
     val distributors by viewModel.distributors.collectAsStateWithLifecycle()
     val distributorEntryCount by viewModel.distributorEntryCount.collectAsStateWithLifecycle()
+    val expiredArchive by viewModel.expiredArchiveSummary.collectAsStateWithLifecycle()
     val incompleteJournals by viewModel.incompleteBatchJournals.collectAsStateWithLifecycle()
     val outbox by viewModel.cardOutbox.collectAsStateWithLifecycle()
     val syncState by viewModel.operationsSyncState.collectAsStateWithLifecycle()
@@ -263,6 +264,15 @@ fun OperationsCenterScreen(
                             SummaryMetric("الدفعات", batches.size, Modifier.weight(1f))
                             SummaryMetric("الموزعون", distributors.size, Modifier.weight(1f))
                             SummaryMetric("جلسات نشطة", activeHotspot.size, Modifier.weight(1f))
+                        }
+                        if (expiredArchive.count > 0) {
+                            Text(
+                                "أرشيف الكروت المنتهية المحلي: ${expiredArchive.count} كرت • " +
+                                    "قيمتها المسجلة ${expiredArchive.totalValue} (محلي فقط، قبل حذفها من الراوتر)",
+                                fontFamily = CairoFontFamily,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary,
+                            )
                         }
                         Text(
                             "المعالج ${stats?.cpuUsage?.let { "$it٪" } ?: "غير مقروء"} • " +

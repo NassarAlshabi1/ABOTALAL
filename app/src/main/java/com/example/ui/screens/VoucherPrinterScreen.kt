@@ -1425,7 +1425,7 @@ fun VoucherPrinterScreen(
                                 if (isSelected) Brand.accent
                                 else MaterialTheme.colorScheme.surfaceVariant
                             )
-                            .clickable(enabled = !controlsLocked) { onSelect(kind) }
+                            .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { onSelect(kind) }
                             .padding(horizontal = Spacing.md, vertical = 6.dp)
                     ) {
                         Text(
@@ -1823,7 +1823,7 @@ fun VoucherPrinterScreen(
                                                 if (isSelected) netCraftColors().info else netCraftColors().cardBorder,
                                                 RoundedCornerShape(12.dp)
                                             )
-                                            .clickable(enabled = !controlsLocked) { selectedProfile = profileName }
+                                            .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { selectedProfile = profileName }
                                             .padding(horizontal = Spacing.md, vertical = 6.dp)
                                     ) {
                                         Text(
@@ -1849,7 +1849,7 @@ fun VoucherPrinterScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = !controlsLocked) {
+                            .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) {
                                 showPosOnCard = !showPosOnCard
                             }
                             .padding(vertical = Spacing.xs),
@@ -2637,7 +2637,7 @@ fun VoucherPrinterScreen(
                                             if (textDesignColor == c) Brand.accent else Color.Transparent,
                                             CircleShape
                                         )
-                                        .clickable(enabled = !controlsLocked) { textDesignColorArgb = c.toArgb() }
+                                        .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) { textDesignColorArgb = c.toArgb() }
                                 )
                             }
                         }
@@ -3008,7 +3008,7 @@ fun VoucherPrinterScreen(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = !controlsLocked) {
+                                    .clickable(enabled = !controlsLocked, role = androidx.compose.ui.semantics.Role.Button) {
                                         selectedBatchId =
                                             if (isSelectedBatch) null else batch.batchId
                                     }

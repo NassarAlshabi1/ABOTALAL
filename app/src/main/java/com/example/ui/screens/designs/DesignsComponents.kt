@@ -117,6 +117,23 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Coil model allowlist for stored design images: local files and
+ *  the one consented remote host only. A legacy/foreign remote URL
+ *  in bgUrl/logoUrl must not load (IP/timing leak, redirect and
+ *  size limits bypassed) merely by opening the designs screen. */
+internal fun safeDesignImageModel(url: String?): String? {
+    val value = url?.trim().orEmpty()
+    if (value.isEmpty()) return null
+    val lower = value.lowercase(java.util.Locale.ROOT)
+    return when {
+        lower.startsWith("file:") ||
+            lower.startsWith("content:") ||
+            lower.startsWith("android.resource:") -> value
+        lower.startsWith("https://images.unsplash.com/") -> value
+        else -> null
+    }
+}
+
 internal suspend fun copyBackgroundToAppStorage(
     context: Context,
     source: Uri,
@@ -317,7 +334,7 @@ fun SwitchRow(
         modifier = modifier
             .fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(Radii.sm))
-            .clickable { onCheckedChange(!checked) }
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onCheckedChange(!checked) }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -465,7 +482,7 @@ fun ColorField(
     Row(
         modifier = modifier
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(Radii.sm))
-            .clickable { onSelectClick() }
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onSelectClick() }
             .padding(horizontal = Spacing.sm, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -898,7 +915,7 @@ fun ColorPickerDialog(
                                     color = if (customHex.equals(hex, ignoreCase = true)) Color.Blue else Color.Gray,
                                     shape = CircleShape
                                 )
-                                .clickable { customHex = hex },
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { customHex = hex },
                             contentAlignment = Alignment.Center
                         ) {
                             if (customHex.equals(hex, ignoreCase = true)) {
@@ -991,7 +1008,7 @@ fun BuiltInBackgroundsDialog(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = !downloading) { onSelect(url, name) },
+                                    .clickable(enabled = !downloading, role = androidx.compose.ui.semantics.Role.Button) { onSelect(url, name) },
                                 shape = RoundedCornerShape(Radii.sm)
                             ) {
                                 Row(
@@ -1000,7 +1017,7 @@ fun BuiltInBackgroundsDialog(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     AsyncImage(
-                                        model = url,
+                                        model = safeDesignImageModel(url),
                                         contentDescription = name,
                                         modifier = Modifier
                                             .size(60.dp, 40.dp)

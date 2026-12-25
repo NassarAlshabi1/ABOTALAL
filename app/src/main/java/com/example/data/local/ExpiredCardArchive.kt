@@ -37,8 +37,21 @@ data class ExpiredCardArchiveEntry(
     val archivedAt: Long
 )
 
+data class ExpiredArchiveSummary(
+    val count: Int,
+    val totalValue: Int,
+)
+
 @Dao
 interface ExpiredCardArchiveDao {
+    @Query(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(price), 0) AS totalValue " +
+            "FROM expired_card_archive WHERE routerKey = :routerKey"
+    )
+    fun observeSummary(
+        routerKey: String,
+    ): kotlinx.coroutines.flow.Flow<ExpiredArchiveSummary>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<ExpiredCardArchiveEntry>)
 

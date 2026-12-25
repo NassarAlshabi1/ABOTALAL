@@ -396,7 +396,7 @@ fun UserManagerCardsScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onBack() }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onBack() }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -525,7 +525,7 @@ fun UserManagerCardsScreen(
                     color = netCraftColors().cardBg,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showScopeSheet = true }
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showScopeSheet = true }
                 ) {
                     Row(
                         modifier = Modifier
@@ -597,7 +597,7 @@ fun UserManagerCardsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = Spacing.md, vertical = 2.dp)
-                                    .clickable {
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                         selectedScope = scopeOption
                                         currentPage = 1
                                         showScopeSheet = false
@@ -670,7 +670,7 @@ fun UserManagerCardsScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(Radii.sm))
-                            .clickable {
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                 // Same password-export warning as the menu path.
                                 showExportCredentialsConfirmDialog = true
                             }
@@ -743,7 +743,7 @@ fun UserManagerCardsScreen(
                             color = netCraftColors().cardBg,
                             modifier = Modifier
                                 .height(48.dp)
-                                .clickable { searchMenuExpanded = true }
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { searchMenuExpanded = true }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp),
@@ -872,7 +872,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable {
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                     val selected = selectedUsernames.value
                                     if (selected.isEmpty()) {
                                         AppFeedback.info("يرجى تحديد كرت واحد على الأقل للتفعيل")
@@ -910,7 +910,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable {
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                     val selected = selectedUsernames.value
                                     if (selected.isEmpty()) {
                                         AppFeedback.info("يرجى تحديد كرت واحد على الأقل للتعطيل")
@@ -948,7 +948,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable {
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                     val selected = selectedUsernames.value
                                     if (selected.isEmpty()) {
                                         AppFeedback.info("يرجى تحديد الكروت المراد حذفها")
@@ -994,7 +994,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { isFullView = !isFullView }
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { isFullView = !isFullView }
                                 .testTag("cards_toggle_view_button")
                         ) {
                             Row(
@@ -1025,7 +1025,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable {
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                     scope.launch {
                                         rotationAnim.animateTo(
                                             targetValue = rotationAnim.value + 360f,
@@ -1061,7 +1061,7 @@ fun UserManagerCardsScreen(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable { overflowMenuExpanded = true }
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { overflowMenuExpanded = true }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -1234,7 +1234,7 @@ fun UserManagerCardsScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .background(rowBg)
-                                            .clickable {
+                                            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                                 selectedCardForDetails = user
                                             }
                                     ) {
@@ -1454,7 +1454,7 @@ fun UserManagerCardsScreen(
                                 color = netCraftColors().cardBg,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
-                                    .clickable { pageSizeMenuExpanded = true }
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { pageSizeMenuExpanded = true }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp),
@@ -1520,7 +1520,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = safeCurrentPage > 1) { currentPage = 1 }
+                                .clickable(enabled = safeCurrentPage > 1, role = androidx.compose.ui.semantics.Role.Button) { currentPage = 1 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1540,7 +1540,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = safeCurrentPage < totalPages) { currentPage++ }
+                                .clickable(enabled = safeCurrentPage < totalPages, role = androidx.compose.ui.semantics.Role.Button) { currentPage++ }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1581,7 +1581,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = safeCurrentPage > 1) { currentPage-- }
+                                .clickable(enabled = safeCurrentPage > 1, role = androidx.compose.ui.semantics.Role.Button) { currentPage-- }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1601,7 +1601,7 @@ fun UserManagerCardsScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = safeCurrentPage < totalPages) { currentPage = totalPages }
+                                .clickable(enabled = safeCurrentPage < totalPages, role = androidx.compose.ui.semantics.Role.Button) { currentPage = totalPages }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1984,7 +1984,7 @@ fun UserManagerCardsScreen(
                     }
                     profiles.forEach { profile ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
+                            modifier = Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                 chosenDefaultProfile = profile.name
                             },
                             verticalAlignment = Alignment.CenterVertically,
@@ -1997,7 +1997,7 @@ fun UserManagerCardsScreen(
                         }
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable {
+                        modifier = Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) {
                             chosenDefaultProfile = ""
                         },
                         verticalAlignment = Alignment.CenterVertically,
