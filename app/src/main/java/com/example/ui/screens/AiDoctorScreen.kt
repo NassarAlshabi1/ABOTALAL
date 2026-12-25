@@ -191,6 +191,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         mutableStateOf(AiDoctorHistory.decode(historyPrefs.getString(AiDoctorHistory.PREFS_KEY, null)))
     }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteEntry by remember { mutableStateOf<AiDoctorHistory.Entry?>(null) }
     fun persistHistory(entries: List<AiDoctorHistory.Entry>) {
         history = entries
         historyPrefs.edit { putString(AiDoctorHistory.PREFS_KEY, AiDoctorHistory.encode(entries)) }
@@ -893,7 +894,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                                                     AppFeedback.success("نُسخ التشخيص المنقّح")
                                                 }) { Text("نسخ", fontFamily = CairoFontFamily, fontSize = 12.sp) }
                                                 TextButton(
-                                                    onClick = { persistHistory(history.filter { it.id != entry.id }) },
+                                                    onClick = { pendingDeleteEntry = entry },
                                                     colors = ButtonDefaults.textButtonColors(contentColor = errorColor)
                                                 ) { Text("حذف", fontFamily = CairoFontFamily, fontSize = 12.sp) }
                                             }
@@ -1219,6 +1220,35 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryConfirm = false }) {
+                    Text("إلغاء", fontFamily = CairoFontFamily)
+                }
+            }
+        )
+    }
+
+    pendingDeleteEntry?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteEntry = null },
+            title = { Text("حذف هذا التشخيص؟", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "${historyDateText(entry)} — ${entry.providerLabel} / ${entry.modelName}" +
+                        "\nسيُحذف نهائياً من هذا الجهاز ولا يمكن استرجاعه.",
+                    fontFamily = CairoFontFamily, fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        persistHistory(history.filter { it.id != entry.id })
+                        pendingDeleteEntry = null
+                        AppFeedback.success("حُذف التشخيص")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = errorColor)
+                ) { Text("حذف نهائي", fontFamily = CairoFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteEntry = null }) {
                     Text("إلغاء", fontFamily = CairoFontFamily)
                 }
             }

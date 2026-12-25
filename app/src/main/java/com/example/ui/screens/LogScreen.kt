@@ -394,6 +394,18 @@ fun LogScreen(
                         )
                     },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    supportingText = if (searchQuery.isNotBlank()) {
+                        {
+                            Text(
+                                "بحث واحد يفلتر التبويبين: العمليات " +
+                                    "${filteredLogs.size} من ${logs.size}، " +
+                                    "الراوتر ${filteredRouterLogs.size} من " +
+                                    "${routerLogs?.size?.toString() ?: "—"}"
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -411,7 +423,16 @@ fun LogScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (routerLogs != null) "${filteredRouterLogs.size} سجل من الراوتر" else "سجلات الراوتر (/log)",
+                            text = if (routerLogs != null) {
+                                "${filteredRouterLogs.size} من ${routerLogs?.size ?: 0} سجل من الراوتر" +
+                                    if (searchQuery.isNotBlank() || routerTopicFilter != "الكل") {
+                                        " بعد الفلترة"
+                                    } else {
+                                        ""
+                                    }
+                            } else {
+                                "سجلات الراوتر (/log)"
+                            },
                             fontFamily = CairoFontFamily,
                             fontSize = 12.sp,
                             color = netCraftColors().textMuted

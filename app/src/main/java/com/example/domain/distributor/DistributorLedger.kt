@@ -566,6 +566,74 @@ object DistributorLedger {
      * 5 -> "0.05", -5000 -> "-50". Western digits with '.' so amounts read
      * the same in RTL text and match what [parseAmountMinor] accepts back.
      */
+    /**
+     * Phone comparison form: Arabic-Indic digits to ASCII, separators
+     * dropped, Yemen country prefix (+967 / 00967) dropped when what
+     * remains is a 9-digit mobile starting with 7. Comparison only —
+     * the stored phone is never rewritten.
+     */
+    fun normalizePhone(raw: String): String {
+        var digits = buildString(raw.length) {
+            for (ch in raw) {
+                append(
+                    when (ch) {
+                        in '٠'..'٩' -> '0' + (ch - '٠')
+                        in '۰'..'۹' -> '0' + (ch - '۰')
+                        else -> ch
+                    }
+                )
+            }
+        }.filter { it.isDigit() || it == '+' }
+        if (digits.startsWith("+967")) digits = digits.removePrefix("+967")
+        else if (digits.startsWith("00967")) digits = digits.removePrefix("00967")
+        else digits = digits.removePrefix("+")
+        return digits.filter { it.isDigit() }
+    }
+
+    /** Name comparison form: trimmed, whitespace folded, lowercased.
+     *  Arabic letter variants (ة/ه, ى/ي) are NOT folded: they can be
+     *  genuinely different names, and a missed warning is safer than
+     *  a false duplicate claim. */
+    fun normalizeName(raw: String): String =
+        raw.trim().replace(Regex("\\s+"), " ").lowercase()
+
+    enum class DuplicateMatch { PHONE, NAME }
+
+    /**
+     * Duplicate warning for adding a distributor/shop: same kind and
+     * same normalized phone (strong), else same kind and same
+     * normalized name. Warning, never a block — branches and shared
+     * phones are legitimate; the operator confirms explicitly.
+     * [existing] entries are (kind, name, phone, archived).
+     */
+    fun findDuplicate(
+        existing: List<ExistingParty>,
+        kind: String,
+        name: String,
+        phone: String,
+    ): Pair<ExistingParty, DuplicateMatch>? {
+        val normalizedPhone = normalizePhone(phone)
+        val normalizedName = normalizeName(name)
+        if (normalizedPhone.isNotEmpty()) {
+            existing.firstOrNull {
+                it.kind == kind && normalizePhone(it.phone) == normalizedPhone
+            }?.let { return it to DuplicateMatch.PHONE }
+        }
+        if (normalizedName.isNotEmpty()) {
+            existing.firstOrNull {
+                it.kind == kind && normalizeName(it.name) == normalizedName
+            }?.let { return it to DuplicateMatch.NAME }
+        }
+        return null
+    }
+
+    data class ExistingParty(
+        val kind: String,
+        val name: String,
+        val phone: String,
+        val archived: Boolean,
+    )
+
     fun formatMinor(minor: Long): String {
         val sign = if (minor < 0) "-" else ""
         val abs = kotlin.math.abs(minor)

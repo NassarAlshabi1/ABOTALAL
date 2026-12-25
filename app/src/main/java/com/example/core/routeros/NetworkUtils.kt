@@ -92,7 +92,9 @@ object NetworkUtils {
      * Cleans domain/host input (strips http://, https://, paths, extracts port if present).
      */
     fun cleanHost(raw: String): Pair<String, Int?> {
-        var h = raw.trim()
+        // Arabic-Indic digits in an IP/host are a typing variant, not a
+        // different host: normalize before any parsing or IDN step.
+        var h = toAsciiDigits(raw.trim())
         var port: Int? = null
         h = h.removePrefix("http://").removePrefix("https://")
             .removePrefix("HTTP://").removePrefix("HTTPS://")
@@ -119,6 +121,51 @@ object NetworkUtils {
             h = runCatching { java.net.IDN.toASCII(h) }.getOrDefault(h)
         }
         return Pair(h, port?.takeIf { it in 1..65535 })
+    }
+
+    /**
+     * Shape validation for a [cleanHost] result; null when acceptable,
+     * Arabic explanation otherwise. Without it a typo like 192.168..
+     * or 192.168.1.999 went to DNS and surfaced as a raw English
+     * resolver error hinting at the api service. Rules: digits-and-
+     * dots input must be strict IPv4 (four 0-255 parts, no leading
+     * zeros); otherwise a hostname of [a-z0-9-] labels (single LAN
+     * label allowed, numeric TLD rejected); IPv6 kept permissive.
+     */
+    fun validateHost(host: String): String? {
+        val h = host.trim()
+        if (h.isEmpty()) return "أدخل عنوان الراوتر أولاً."
+        if (h.contains(':')) {
+            val validChars = h.all {
+                it.isDigit() || it in 'a'..'f' || it in 'A'..'F' ||
+                    it == ':' || it == '.'
+            }
+            val doubleColons = h.split("::").size - 1
+            val valid = validChars && doubleColons <= 1 &&
+                !h.contains(":::") &&
+                (!h.startsWith(":") || h.startsWith("::")) &&
+                (!h.endsWith(":") || h.endsWith("::"))
+            return if (valid) null else "صيغة عنوان IPv6 غير صحيحة: $h"
+        }
+        if (h.all { it.isDigit() || it == '.' }) {
+            val parts = h.split(".")
+            val valid = parts.size == 4 && parts.all { part ->
+                part.isNotEmpty() && part.length <= 3 &&
+                    (part.length == 1 || !part.startsWith("0")) &&
+                    (part.toIntOrNull() ?: -1) in 0..255
+            }
+            return if (valid) null
+            else "صيغة عنوان IP غير صحيحة: $h — اكتبه أربعة أجزاء مثل 192.168.88.1، أو اسم مضيف كاملاً."
+        }
+        if (h.length > 253) return "اسم المضيف طويل جداً."
+        val labels = h.split(".")
+        val valid = labels.all { label ->
+            label.length in 1..63 &&
+                label.all { it in 'a'..'z' || it.isDigit() || it == '-' } &&
+                !label.startsWith("-") && !label.endsWith("-")
+        } && labels.last().any { it in 'a'..'z' || it == '-' }
+        return if (valid) null
+        else "صيغة اسم المضيف غير صحيحة: $h — حروف وأرقام وشرطات ونقاط فقط، بلا مسافات أو أجزاء فارغة."
     }
 
     /**

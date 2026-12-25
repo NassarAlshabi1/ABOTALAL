@@ -375,4 +375,51 @@ class DistributorLedgerTest {
             )
         )
     }
+
+    @Test
+    fun `duplicate detection normalizes phone variants and name`() {
+        val existing = listOf(
+            DistributorLedger.ExistingParty(
+                kind = "GROCERY", name = "بقالة النور",
+                phone = "+967 777 123 456", archived = false,
+            ),
+            DistributorLedger.ExistingParty(
+                kind = "DISTRIBUTOR", name = "أحمد",
+                phone = "777123456", archived = true,
+            ),
+        )
+        // Same grocery, Arabic digits + separators -> phone match.
+        val byPhone = DistributorLedger.findDuplicate(
+            existing, "GROCERY", "اسم آخر", "٧٧٧-١٢٣-٤٥٦",
+        )
+        assertEquals(
+            DistributorLedger.DuplicateMatch.PHONE, byPhone?.second,
+        )
+        // 00967 prefix form matches too.
+        assertEquals(
+            DistributorLedger.DuplicateMatch.PHONE,
+            DistributorLedger.findDuplicate(
+                existing, "GROCERY", "x", "00967777123456",
+            )?.second,
+        )
+        // Same name, different phone -> name match.
+        assertEquals(
+            DistributorLedger.DuplicateMatch.NAME,
+            DistributorLedger.findDuplicate(
+                existing, "GROCERY", "  بقالة   النور ", "711000000",
+            )?.second,
+        )
+        // Other kind never matches: distributor أحمد shares the phone
+        // digits but a new grocery with a new name is not its duplicate
+        // beyond the grocery phone match above.
+        assertNull(
+            DistributorLedger.findDuplicate(
+                existing, "GROCERY", "بقالة جديدة", "733000000",
+            )
+        )
+        // Empty phone/name never match.
+        assertNull(
+            DistributorLedger.findDuplicate(existing, "GROCERY", "", "")
+        )
+    }
 }

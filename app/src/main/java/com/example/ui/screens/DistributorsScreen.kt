@@ -549,6 +549,12 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         AddDistributorDialog(
             saving = saving,
             isGrocery = isGrocery,
+            existing = (kindDistributors + kindArchived).map {
+                DistributorLedger.ExistingParty(
+                    kind = it.kind, name = it.name, phone = it.phone,
+                    archived = it.archived,
+                )
+            },
             onDismiss = { showAddDistributor = false },
             onConfirm = { name, phone, location, openingMinor, openingIsCredit, key ->
                 viewModel.addDistributor(
@@ -1021,6 +1027,7 @@ private fun DistributorCard(
 private fun AddDistributorDialog(
     saving: Boolean,
     isGrocery: Boolean = false,
+    existing: List<DistributorLedger.ExistingParty> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (String, String, String, Long, Boolean, String) -> Unit,
 ) {
@@ -1037,6 +1044,17 @@ private fun AddDistributorDialog(
     } else {
         DistributorLedger.parseAmountMinor(opening)
     }
+    // Duplicate warning (same kind, same normalized phone or name):
+    // adding anyway splits one party's balance across two accounts,
+    // so it takes an explicit second tap. Branches/shared phones
+    // stay possible — warning, never a block.
+    var duplicateConfirmed by rememberSaveable { mutableStateOf(false) }
+    val duplicate = DistributorLedger.findDuplicate(
+        existing,
+        kind = if (isGrocery) DistributorKind.GROCERY else DistributorKind.DISTRIBUTOR,
+        name = name,
+        phone = phone,
+    )
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(if (isGrocery) "إضافة بقالة (نقطة بيع)" else "إضافة موزع", fontWeight = FontWeight.Bold) },
@@ -1053,12 +1071,13 @@ private fun AddDistributorDialog(
                     },
                 )
                 OutlinedTextField(
-                    name, { name = it },
+                    name, { name = it; duplicateConfirmed = false },
                     label = { Text(if (isGrocery) "اسم البقالة" else "الاسم") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    phone, { phone = it }, label = { Text("الهاتف (اختياري)") },
+                    phone, { phone = it; duplicateConfirmed = false },
+                    label = { Text("الهاتف (اختياري)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 )
@@ -1089,18 +1108,42 @@ private fun AddDistributorDialog(
                     supportingText = parsed.errorAr?.let { error -> { Text(error) } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
+                duplicate?.let { (party, match) ->
+                    CardWarningBanner(
+                        (if (match == DistributorLedger.DuplicateMatch.PHONE) {
+                            "يوجد ${if (isGrocery) "بقالة" else "موزع"} بنفس رقم الهاتف: "
+                        } else {
+                            "يوجد ${if (isGrocery) "بقالة" else "موزع"} بنفس الاسم: "
+                        }) + party.name +
+                            (if (party.archived) " (مؤرشف)" else "") +
+                            ". الإضافة رغم ذلك تقسم الرصيد والعهد على حسابين؛ " +
+                            "إن كان فرعاً أو هاتفاً مشتركاً اضغط حفظ مرة أخرى للتأكيد."
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = name.isNotBlank() && parsed.minorUnits != null && !saving,
                 onClick = {
-                    onConfirm(
-                        name, phone, location, parsed.minorUnits ?: 0L,
-                        openingIsCredit, idempotencyKey,
-                    )
+                    if (duplicate != null && !duplicateConfirmed) {
+                        duplicateConfirmed = true
+                    } else {
+                        onConfirm(
+                            name, phone, location, parsed.minorUnits ?: 0L,
+                            openingIsCredit, idempotencyKey,
+                        )
+                    }
                 },
-            ) { Text(if (saving) "جارٍ الحفظ…" else "حفظ") }
+            ) {
+                Text(
+                    when {
+                        saving -> "جارٍ الحفظ…"
+                        duplicate != null && !duplicateConfirmed -> "حفظ رغم التكرار؟"
+                        else -> "حفظ"
+                    }
+                )
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !saving) { Text("إلغاء") }

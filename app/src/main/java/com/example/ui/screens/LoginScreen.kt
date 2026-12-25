@@ -1246,6 +1246,10 @@ fun LoginScreen(
                                                 loginErrorDialog = "المنفذ غير صالح؛ أدخل رقماً بين 1 و65535 (API-SSL عادة 8729)."
                                                 return@OutlinedButton
                                             }
+                                            NetworkUtils.validateHost(cleanHostStr)?.let { hostError ->
+                                                loginErrorDialog = hostError
+                                                return@OutlinedButton
+                                            }
                                             if (routerUser.isBlank()) {
                                                 loginErrorDialog = "أدخل اسم مستخدم RouterOS أولاً."
                                                 return@OutlinedButton
@@ -1292,6 +1296,10 @@ fun LoginScreen(
                                             }
                                             if (p !in 1..65535) {
                                                 loginErrorDialog = "المنفذ غير صالح؛ أدخل رقماً بين 1 و65535 (API-SSL عادة 8729)."
+                                                return@Button
+                                            }
+                                            NetworkUtils.validateHost(cleanHostStr)?.let { hostError ->
+                                                loginErrorDialog = hostError
                                                 return@Button
                                             }
                                             if (routerUser.isBlank()) {
@@ -1785,6 +1793,10 @@ fun LoginScreen(
                                             loginErrorDialog = "المنفذ غير صالح؛ أدخل رقماً بين 1 و65535 (API-SSL عادة 8729)."
                                             return@Button
                                         }
+                                        NetworkUtils.validateHost(cleanHostStr)?.let { hostError ->
+                                            loginErrorDialog = hostError
+                                            return@Button
+                                        }
                                         if (routerUser.isBlank()) {
                                             loginErrorDialog = "أدخل اسم مستخدم RouterOS أولاً."
                                             return@Button
@@ -2033,9 +2045,12 @@ fun LoginScreen(
         var overwriteConfirmed by remember { mutableStateOf(false) }
         // Identity match against an already-saved router: saving would
         // update that row, so it must be named before it happens.
+        // Same canonical form as login: a saved router must not keep a
+        // raw typo host that login would clean differently later.
+        val (cleanedNewHost, embeddedNewPort) = NetworkUtils.cleanHost(newHost)
         val matchingSaved = savedConnections.firstOrNull {
-            it.host.trim() == newHost.trim() &&
-                it.port == newPort.trim().toIntOrNull() &&
+            it.host.trim() == cleanedNewHost &&
+                it.port == (embeddedNewPort ?: newPort.trim().toIntOrNull()) &&
                 it.username.trim() == newUser.trim()
         }
         fun applyNewUseSsl(enabled: Boolean) {
@@ -2125,9 +2140,13 @@ fun LoginScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val p = newPort.trim().toIntOrNull()
+                        val p = embeddedNewPort ?: newPort.trim().toIntOrNull()
                         if (newHost.isBlank() || newUser.isBlank() || p == null || p !in 1..65535) {
                             addRouterError = "أدخل عنوان الراوتر واسم المستخدم ومنفذاً صحيحاً (1-65535) قبل الحفظ"
+                            return@Button
+                        }
+                        NetworkUtils.validateHost(cleanedNewHost)?.let { hostError ->
+                            addRouterError = hostError
                             return@Button
                         }
                         if (matchingSaved != null && !overwriteConfirmed) {
@@ -2137,8 +2156,8 @@ fun LoginScreen(
                         }
                         viewModel.saveRouterConnection(
                             RouterConnection(
-                                name = newName.ifBlank { "راوتر $newHost" },
-                                host = newHost.trim(),
+                                name = newName.ifBlank { "راوتر $cleanedNewHost" },
+                                host = cleanedNewHost,
                                 port = p,
                                 username = newUser.trim(),
                                 password = newPass,

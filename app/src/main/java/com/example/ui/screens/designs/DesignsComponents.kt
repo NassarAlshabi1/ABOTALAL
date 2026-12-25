@@ -321,6 +321,44 @@ fun SwitchRow(
     }
 }
 
+/**
+ * Honest notice for a NumField text, or null when the text is a
+ * partial value ("", "-", "1.") or exactly what will be stored.
+ * Clamping, invalid text and excess precision used to be silent:
+ * the field showed 999 while the draft used 12, invalid text kept
+ * the old value invisibly, and 1.234 stored while displaying 1.2.
+ */
+internal fun numFieldNotice(
+    text: String,
+    value: Float,
+    min: Float,
+    max: Float,
+    decimals: Int,
+): String? {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty() || trimmed == "-") return null
+    if (trimmed.endsWith(".") && trimmed.count { it == '.' } == 1) return null
+    fun fmt(v: Float): String =
+        String.format(Locale.US, "%.${decimals}f", v)
+    val parsed = trimmed.toFloatOrNull()
+        ?: return "رقم غير صالح؛ القيمة الحالية ${fmt(value)} لم تتغير"
+    if (parsed < min || parsed > max) {
+        val clamped = minOf(max, maxOf(min, parsed))
+        return "المسموح من ${fmt(min)} إلى ${fmt(max)}؛ " +
+            "القيمة المستخدمة الآن ${fmt(clamped)}"
+    }
+    val fractionDigits = trimmed.substringAfter('.', "")
+        .trimEnd('0').length
+    if (fractionDigits > decimals) {
+        return if (decimals == 0) {
+            "عدد صحيح فقط؛ سيُستخدم ${parsed.toInt()} من $trimmed"
+        } else {
+            "سيُحفظ $trimmed ويُعرض مقرّباً إلى ${fmt(parsed)}"
+        }
+    }
+    return null
+}
+
 @Composable
 fun NumField(
     label: String,
@@ -337,6 +375,7 @@ fun NumField(
     // ("1.", "-") and Arabic-Indic digits; parent updates on parse.
     var text by remember(label) { mutableStateOf(String.format(Locale.US, "%.${decimals}f", value)) }
     var focused by remember { mutableStateOf(false) }
+    val notice = if (focused) numFieldNotice(text, value, min, max, decimals) else null
     LaunchedEffect(value, focused) {
         if (!focused) text = String.format(Locale.US, "%.${decimals}f", value)
     }
@@ -356,6 +395,7 @@ fun NumField(
         ) {
             IconButton(
                 onClick = { onValueChange(clamp(value - step)) },
+                enabled = value > min + 0.0001f,
                 modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Text("-", fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -381,11 +421,14 @@ fun NumField(
                     fontWeight = FontWeight.Bold
                 ),
                 singleLine = true,
+                isError = notice != null,
+                supportingText = notice?.let { n -> { Text(n) } },
                 shape = RoundedCornerShape(8.dp)
             )
             
             IconButton(
                 onClick = { onValueChange(clamp(value + step)) },
+                enabled = value < max - 0.0001f,
                 modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Text("+", fontSize = 16.sp, fontWeight = FontWeight.Bold)
