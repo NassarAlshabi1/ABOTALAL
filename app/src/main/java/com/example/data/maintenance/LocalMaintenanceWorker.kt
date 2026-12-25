@@ -49,22 +49,30 @@ class LocalMaintenanceWorker(
         ) {
             return Result.success()
         }
+        val database = AppDatabase.getDatabase(applicationContext)
+        val repository = MikroTikRepository(
+            applicationContext,
+            database.activityLogDao(),
+            database.cacheDao(),
+            database.batchJournalDao(),
+            database.generatedBatchDao(),
+            database.cardOutboxDao(),
+            database.credentialChangeJournalDao(),
+        )
         return try {
-            val database = AppDatabase.getDatabase(applicationContext)
-            val repository = MikroTikRepository(
-                applicationContext,
-                database.activityLogDao(),
-                database.cacheDao(),
-                database.batchJournalDao(),
-                database.generatedBatchDao(),
-                database.cardOutboxDao(),
-                database.credentialChangeJournalDao(),
-            )
             repository.runLocalMaintenance()
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // WorkManager cancelled us: propagate, never retry-as-failure.
+            throw e
         } catch (_: Exception) {
             // Local cleanup is idempotent; a later periodic run retries it.
             Result.retry()
+        } finally {
+            // Repository construction registers a lifecycle callback
+            // and launches a scope; without shutdown every periodic
+            // run leaked one for the process lifetime.
+            repository.shutdown()
         }
     }
 }

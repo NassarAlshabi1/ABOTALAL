@@ -2499,15 +2499,20 @@ class MikroTikRepository(
         activeOutboxOperationId?.let { operationId ->
             runCatching { CardOutboxScheduler.cancel(context, operationId) }
             repositoryScope.launch {
-                runCatching {
-                    val op = cardOutboxDao?.byOperationId(operationId)
-                    if (op != null && op.state != CardOutboxState.DONE.name) {
-                        cardOutboxDao?.updateState(
-                            operationId, CardOutboxState.CANCELLED.name, op.attempts,
-                            "ألغيتَ الاتصال؛ تبقى الدفعة قابلة للاستئناف اليدوي دون تكرار",
-                            System.currentTimeMillis()
-                        )
-                    }
+                // CAS on waiting states: a completion landing first
+                // must not be overwritten back to CANCELLED, and a
+                // cancellation must not be overwritten back to waiting
+                // by a stale worker write (all writers are CAS now).
+                try {
+                    cardOutboxDao?.cancelIfWaiting(
+                        operationId,
+                        "ألغيتَ الاتصال؛ تبقى الدفعة قابلة للاستئناف اليدوي دون تكرار",
+                        System.currentTimeMillis()
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort bookkeeping; journal stays resumable.
                 }
             }
         }

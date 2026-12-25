@@ -86,9 +86,18 @@ object BatchDrift {
         }
     }
 
-    fun compare(frozen: List<UserManagerUser>, live: List<LiveCard>): Drift {
-        if (frozen.isEmpty() || live.isEmpty()) return Drift(compared = false)
-        val liveByName = live.associateBy { it.name }
+    fun compare(frozen: List<UserManagerUser>, live: List<LiveCard>): Drift =
+        compare(frozen, live.associateBy { it.name })
+
+    /** Map form for list UIs: build the live index once per router
+     *  list, not once per batch per recomposition. */
+    fun compare(
+        frozen: List<UserManagerUser>,
+        liveByName: Map<String, LiveCard>,
+    ): Drift {
+        if (frozen.isEmpty() || liveByName.isEmpty()) {
+            return Drift(compared = false)
+        }
         val missing = mutableListOf<String>()
         val passwordChanged = mutableListOf<String>()
         val profileChanged = mutableListOf<String>()

@@ -553,11 +553,19 @@ class MikroTikViewModel(
                     // so a card whose reply was lost is adopted, not doubled.
                     outboxResumeAttempted += op.operationId
                     val attempts = op.attempts + 1
-                    database.cardOutboxDao().updateState(
-                        op.operationId, CardOutboxState.PENDING.name, attempts,
+                    val claimed = database.cardOutboxDao().updateStateIfIn(
+                        op.operationId,
+                        listOf(
+                            CardOutboxState.PENDING.name,
+                            CardOutboxState.WAITING_SESSION.name,
+                        ),
+                        CardOutboxState.PENDING.name, attempts,
                         "جارٍ استئناف الدفعة تلقائياً بعد الاتصال بالراوتر نفسه",
                         System.currentTimeMillis()
                     )
+                    // Cancelled/completed between read and claim:
+                    // never resume an operation the operator cancelled.
+                    if (claimed == 0) return@collect
                     repository.resumeBatchJournal(
                         batchId = op.batchId,
                         onSuccess = { printable ->
@@ -592,8 +600,12 @@ class MikroTikViewModel(
                             viewModelScope.launch {
                                 val exhausted =
                                     !CardOutboxPolicy.shouldRetry(attempts)
-                                database.cardOutboxDao().updateState(
+                                database.cardOutboxDao().updateStateIfIn(
                                     op.operationId,
+                                    listOf(
+                                        CardOutboxState.PENDING.name,
+                                        CardOutboxState.WAITING_SESSION.name,
+                                    ),
                                     if (exhausted) {
                                         CardOutboxState.FAILED_NEEDS_USER.name
                                     } else {

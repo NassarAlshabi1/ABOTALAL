@@ -132,6 +132,10 @@ fun UserManagerBatchFullDialog(
     val sharedPrefs = remember { context.getSharedPreferences("card_templates_prefs", Context.MODE_PRIVATE) }
     val userManagerProfiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
     val userManagerUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
+    val liveCardsByName = remember(userManagerUsers) {
+        com.example.domain.cards.BatchDrift.fromUserManager(userManagerUsers)
+            .associateBy { it.name }
+    }
     val parallelSessions by viewModel.parallelVoucherSessions.collectAsStateWithLifecycle()
     val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
     val savedConnections by viewModel.savedConnections.collectAsStateWithLifecycle()
@@ -1294,7 +1298,7 @@ fun UserManagerBatchFullDialog(
      * the next click proceed with live-reconciled credentials.
      */
     fun credentialGate(batch: GeneratedBatchRecord): Boolean {
-        val drift = batch.batchDrift(userManagerUsers)
+        val drift = batch.batchDrift(liveCardsByName)
         if (!batch.credentialsStale && !drift.hasDrift) return false
         if (credentialWarningConfirmedId == batch.batchId) return false
         pendingCredentialWarningBatch = batch
@@ -3340,7 +3344,7 @@ fun UserManagerBatchFullDialog(
                                                         }
 
                                                         if (batch.credentialsStale ||
-                                                            batch.batchDrift(userManagerUsers).hasDrift
+                                                            batch.batchDrift(liveCardsByName).hasDrift
                                                         ) {
                                                             Text(
                                                                 text = "⚠️ اعتماد هذه الدفعة تغيّر أو غير مؤكد؛ الطباعة/التصدير يحتاج تأكيد تحقق وسيستخدم اعتماد الراوتر الحالي لا السجل القديم",
@@ -4280,7 +4284,7 @@ fun UserManagerBatchFullDialog(
     }
 
     pendingCredentialWarningBatch?.let { batch ->
-        val drift = batch.batchDrift(userManagerUsers)
+        val drift = batch.batchDrift(liveCardsByName)
         AlertDialog(
             onDismissRequest = { pendingCredentialWarningBatch = null },
             title = {

@@ -178,4 +178,56 @@ class CardOutboxTest {
         assertEquals("DONE", db.cardOutboxDao().byOperationId("op-done")?.state)
         db.close()
     }
+
+    @Test
+    fun `updateStateIfIn never resurrects cancelled or done rows`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val waiting = listOf("PENDING", "WAITING_SESSION")
+        db.cardOutboxDao().upsertOutbox(
+            CardOutboxEntity(
+                operationId = "op-cas", batchId = "BATCH-CAS",
+                routerKey = "rk1:test", state = "PENDING",
+            ),
+        )
+        // Claim from a waiting state works.
+        assertEquals(
+            1,
+            db.cardOutboxDao().updateStateIfIn(
+                "op-cas", waiting, "WAITING_SESSION", 1, "waiting", 10L,
+            ),
+        )
+        // Operator cancels; a stale worker write must not resurrect it.
+        assertEquals(
+            1, db.cardOutboxDao().cancelIfWaiting("op-cas", "cancel", 11L),
+        )
+        assertEquals(
+            0,
+            db.cardOutboxDao().updateStateIfIn(
+                "op-cas", waiting, "WAITING_SESSION", 1, "stale", 12L,
+            ),
+        )
+        assertEquals(
+            "CANCELLED", db.cardOutboxDao().byOperationId("op-cas")?.state,
+        )
+        // Done rows are equally immune to a late error write.
+        db.cardOutboxDao().upsertOutbox(
+            CardOutboxEntity(
+                operationId = "op-done2", batchId = "BATCH-DONE2",
+                routerKey = "rk1:test", state = "DONE",
+            ),
+        )
+        assertEquals(
+            0,
+            db.cardOutboxDao().updateStateIfIn(
+                "op-done2", waiting, "WAITING_SESSION", 2, "late", 13L,
+            ),
+        )
+        assertEquals(
+            "DONE", db.cardOutboxDao().byOperationId("op-done2")?.state,
+        )
+        db.close()
+    }
 }

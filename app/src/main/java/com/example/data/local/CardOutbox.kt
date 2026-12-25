@@ -93,6 +93,26 @@ abstract class CardOutboxDao {
     )
 
     /**
+     * State transition compare-and-swap: writes only while the row is
+     * still in one of [fromStates]; 0 rows means another writer moved
+     * it first (cancelled/completed) and this stale write must not
+     * resurrect it. All lifecycle writers use this, never updateState.
+     */
+    @Query(
+        "UPDATE card_outbox SET state = :state, attempts = :attempts, " +
+            "lastError = :lastError, updatedAt = :updatedAt " +
+            "WHERE operationId = :operationId AND state IN (:fromStates)"
+    )
+    abstract suspend fun updateStateIfIn(
+        operationId: String,
+        fromStates: List<String>,
+        state: String,
+        attempts: Int,
+        lastError: String,
+        updatedAt: Long
+    ): Int
+
+    /**
      * Operator cancel of a not-yet-confirmed operation, compare-and-swap
      * on the waiting states only: 0 rows means the row already moved on
      * (completed, failed, or cancelled elsewhere) and must not be

@@ -49,16 +49,26 @@ class CardOutboxWorker(
             CardOutboxState.FAILED_NEEDS_USER.name -> return Result.success()
         }
         if (!CardOutboxPolicy.shouldRetry(op.attempts)) {
-            dao.updateState(
-                operationId, CardOutboxState.FAILED_NEEDS_USER.name, op.attempts,
+            dao.updateStateIfIn(
+                operationId,
+                listOf(
+                    CardOutboxState.PENDING.name,
+                    CardOutboxState.WAITING_SESSION.name,
+                ),
+                CardOutboxState.FAILED_NEEDS_USER.name, op.attempts,
                 "استُنفدت محاولات الاستئناف التلقائي؛ افتح التطبيق واتصل بالراوتر " +
                     "لاستئناف الدفعة يدوياً دون تكرار",
                 System.currentTimeMillis()
             )
             return Result.success()
         }
-        dao.updateState(
-            operationId, CardOutboxState.WAITING_SESSION.name, op.attempts,
+        dao.updateStateIfIn(
+            operationId,
+            listOf(
+                CardOutboxState.PENDING.name,
+                CardOutboxState.WAITING_SESSION.name,
+            ),
+            CardOutboxState.WAITING_SESSION.name, op.attempts,
             "بانتظار اتصالك بالراوتر نفسه لإكمال الدفعة دون تكرار",
             System.currentTimeMillis()
         )

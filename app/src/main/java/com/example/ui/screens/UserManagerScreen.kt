@@ -131,6 +131,10 @@ fun GeneratedBatchRecord.resolveCards(routerUsers: List<UserManagerUser>): List<
 fun GeneratedBatchRecord.batchDrift(routerUsers: List<UserManagerUser>): BatchDrift.Drift =
     BatchDrift.compare(cards, BatchDrift.fromUserManager(routerUsers))
 
+fun GeneratedBatchRecord.batchDrift(
+    liveByName: Map<String, BatchDrift.LiveCard>,
+): BatchDrift.Drift = BatchDrift.compare(cards, liveByName)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserManagerScreen(
@@ -146,6 +150,11 @@ fun UserManagerScreen(
     val conn by viewModel.currentConnection.collectAsStateWithLifecycle()
     val isConnected by viewModel.isConnected.collectAsStateWithLifecycle()
     val userManagerUsers by viewModel.userManagerUsers.collectAsStateWithLifecycle()
+    // Live index built once per router list; per-batch drift in the
+    // list must not rebuild a map of every router user per item.
+    val liveCardsByName = remember(userManagerUsers) {
+        BatchDrift.fromUserManager(userManagerUsers).associateBy { it.name }
+    }
     val userManagerProfiles by viewModel.userManagerProfiles.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -960,7 +969,7 @@ fun UserManagerScreen(
                                         Text(text = "دفعة: ${batch.batchId} (${batch.prefix})", fontFamily = CairoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         Text(text = "الباقة: ${batch.profileName} | العدد: ${batch.count} كرت", fontFamily = CairoFontFamily, fontSize = 11.sp, color = colors.textMuted)
                                         if (batch.credentialsStale ||
-                                            batch.batchDrift(userManagerUsers).hasDrift
+                                            batch.batchDrift(liveCardsByName).hasDrift
                                         ) {
                                             Text(
                                                 text = "⚠️ اعتماد هذه الدفعة تغيّر أو غير مؤكد؛ الطباعة تحتاج تأكيد تحقق وستستخدم اعتماد الراوتر الحالي لا السجل القديم",
@@ -980,7 +989,7 @@ fun UserManagerScreen(
                                             // the drift, second click (after the
                                             // user verified on the router) prints
                                             // with live-reconciled credentials.
-                                            val drift = batch.batchDrift(userManagerUsers)
+                                            val drift = batch.batchDrift(liveCardsByName)
                                             if ((batch.credentialsStale || drift.hasDrift) &&
                                                 stalePrintConfirmedId != batch.batchId
                                             ) {
