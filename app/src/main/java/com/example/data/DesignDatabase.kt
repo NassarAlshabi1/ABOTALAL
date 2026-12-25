@@ -65,12 +65,17 @@ class Converters {
      * (text was Base64, so commas only appear in the raw-fallback case,
      * where rejoining the tail restores the original text).
      */
+    private fun finiteOr(value: Float, fallback: Float): Float =
+        if (value.isFinite()) value else fallback
+
     @TypeConverter
     fun fromElementStyle(style: ElementStyle): String = JSONObject()
         .put("show", style.show)
-        .put("x", style.x.toDouble())
-        .put("y", style.y.toDouble())
-        .put("fontSize", style.fontSize.toDouble())
+        // NaN/Infinity would make JSONObject.put throw and fail the
+        // whole save with a raw error; sanitize at the boundary.
+        .put("x", finiteOr(style.x, 4f).toDouble())
+        .put("y", finiteOr(style.y, 6f).toDouble())
+        .put("fontSize", finiteOr(style.fontSize, 10f).toDouble())
         .put("color", style.color)
         .put("bold", style.bold)
         .put("italic", style.italic)
@@ -85,16 +90,22 @@ class Converters {
                 val o = JSONObject(trimmed)
                 ElementStyle(
                     show = o.optBoolean("show", false),
-                    x = o.optDouble("x", 4.0).toFloat(),
-                    y = o.optDouble("y", 6.0).toFloat(),
-                    fontSize = o.optDouble("fontSize", 10.0).toFloat(),
+                    x = finiteOr(o.optDouble("x", 4.0).toFloat(), 4f),
+                    y = finiteOr(o.optDouble("y", 6.0).toFloat(), 6f),
+                    fontSize = finiteOr(o.optDouble("fontSize", 10.0).toFloat(), 10f),
                     color = o.optString("color", "#000000"),
                     bold = o.optBoolean("bold", true),
                     italic = o.optBoolean("italic", false),
                     text = o.optString("text", ""),
                 )
             } catch (_: Exception) {
-                ElementStyle()
+                // Corrupt stored JSON must not silently become a clean
+                // default that the next save writes over the original:
+                // surface it as a visible broken element to re-set.
+                ElementStyle(
+                    show = true,
+                    text = "⚠ بيانات عنصر تالفة — أعد ضبط هذا العنصر",
+                )
             }
         }
         return try {
@@ -112,9 +123,9 @@ class Converters {
             } else ""
             ElementStyle(
                 show = parts.getOrNull(0)?.toBoolean() ?: false,
-                x = parts.getOrNull(1)?.toFloatOrNull() ?: 4f,
-                y = parts.getOrNull(2)?.toFloatOrNull() ?: 6f,
-                fontSize = parts.getOrNull(3)?.toFloatOrNull() ?: 10f,
+                x = finiteOr(parts.getOrNull(1)?.toFloatOrNull() ?: 4f, 4f),
+                y = finiteOr(parts.getOrNull(2)?.toFloatOrNull() ?: 6f, 6f),
+                fontSize = finiteOr(parts.getOrNull(3)?.toFloatOrNull() ?: 10f, 10f),
                 color = parts.getOrNull(4) ?: "#000000",
                 bold = parts.getOrNull(5)?.toBoolean() ?: true,
                 italic = parts.getOrNull(6)?.toBoolean() ?: false,

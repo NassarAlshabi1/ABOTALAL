@@ -200,6 +200,10 @@ class MikroTikRepository(
     fun respondTlsTrust(promptId: Long, accept: Boolean) {
         synchronized(tlsPromptLock) {
             if (_tlsTrustRequest.value?.id != promptId) return
+            // First answer wins: clear the request atomically so a
+            // second tap (reject then accept, or reverse) before the
+            // handshake thread wakes cannot flip a trust decision.
+            _tlsTrustRequest.value = null
             tlsPromptDecision = accept
             tlsPromptLatch?.countDown()
         }
@@ -209,6 +213,7 @@ class MikroTikRepository(
     private fun rejectPendingTlsTrust() {
         synchronized(tlsPromptLock) {
             if (_tlsTrustRequest.value == null) return
+            _tlsTrustRequest.value = null
             tlsPromptDecision = false
             tlsPromptLatch?.countDown()
         }

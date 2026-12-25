@@ -570,6 +570,13 @@ private fun ConsoleTool(
                     color = Color(0xFFC7DADB),
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
+                    // Ping/traceroute lines are LTR protocol text;
+                    // inside the RTL screen their punctuation and
+                    // addresses must not visually reorder.
+                    style = androidx.compose.ui.text.TextStyle(
+                        textDirection =
+                            androidx.compose.ui.text.style.TextDirection.Ltr,
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
             }

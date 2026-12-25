@@ -215,13 +215,24 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     ) { uri ->
         if (uri != null) {
             val text = AiDoctorHistory.exportAllText(history) { historyDateText(it) }
-            val written = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(text.toByteArray(Charsets.UTF_8))
-                } ?: error("no stream")
-            }.isSuccess
-            if (written) AppFeedback.success("صُدّر سجل التشخيص المنقّح إلى الملف المختار")
-            else AppFeedback.error("تعذر كتابة ملف التصدير")
+            // SAF provider may be cloud-backed and slow: never write
+            // on the main thread (activity-result callback).
+            scope.launch {
+                val written = try {
+                    withContext(com.example.core.common.AppDispatchers.io) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(text.toByteArray(Charsets.UTF_8))
+                        } ?: error("no stream")
+                    }
+                    true
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (written) AppFeedback.success("صُدّر سجل التشخيص المنقّح إلى الملف المختار")
+                else AppFeedback.error("تعذر كتابة ملف التصدير")
+            }
         }
     }
 

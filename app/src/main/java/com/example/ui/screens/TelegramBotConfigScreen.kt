@@ -761,11 +761,11 @@ fun TelegramBotConfigScreen(
                 Button(
                     onClick = {
                         showCopyScriptConfirm = false
-                        clipboardManager.setText(
-                            AnnotatedString(
-                                TelegramHelper.generateInstallPlan(botToken, chatId, botName, notifSettings)
-                                    .combinedSource()
-                            )
+                        com.example.ui.components.copySensitiveText(
+                            context,
+                            "telegram-script",
+                            TelegramHelper.generateInstallPlan(botToken, chatId, botName, notifSettings)
+                                .combinedSource(),
                         )
                         AppFeedback.success("تم نسخ كود السكربتات للحافظة — امسحها بعد الاستخدام")
                     },

@@ -256,7 +256,9 @@ fun CardDetailsDialog(
                                     )
                                     IconButton(
                                         onClick = {
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("password", user.password))
+                                            com.example.ui.components.copySensitiveText(
+                                                context, "password", user.password,
+                                            )
                                             AppFeedback.success("تم نسخ كلمة المرور")
                                         },
                                         enabled = user.password.isNotBlank(),

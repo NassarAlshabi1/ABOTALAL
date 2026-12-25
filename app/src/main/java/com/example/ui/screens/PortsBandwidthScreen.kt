@@ -290,7 +290,7 @@ fun PortsBandwidthScreen(
                                     // Total Upload Box
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xFFF3E8FF),
+                                        color = netCraftColors().infoContainer,
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(modifier = Modifier.padding(Spacing.md)) {
@@ -301,14 +301,14 @@ fun PortsBandwidthScreen(
                                                 Icon(
                                                     Icons.AutoMirrored.Filled.TrendingUp,
                                                     contentDescription = null,
-                                                    tint = Color(0xFF9333EA),
+                                                    tint = netCraftColors().onInfoContainer,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
                                                     text = "مجموع الإرسال Tx على المنافذ",
                                                     fontFamily = CairoFontFamily,
                                                     fontSize = 11.sp,
-                                                    color = Color(0xFF7E22CE)
+                                                    color = netCraftColors().onInfoContainer
                                                 )
                                             }
                                             Text(
@@ -316,13 +316,13 @@ fun PortsBandwidthScreen(
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 18.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF7E22CE)
+                                                color = netCraftColors().onInfoContainer
                                             )
                                             Text(
                                                 text = "الحجم: ${formatBytes(totalTxBytes)}",
                                                 fontFamily = CairoFontFamily,
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF9333EA)
+                                                color = netCraftColors().onInfoContainer
                                             )
                                         }
                                     }
@@ -647,7 +647,7 @@ private fun PortCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = Color(0xFF9333EA), modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = netCraftColors().onInfoContainer, modifier = Modifier.size(16.dp))
                             Text("رفع (Tx)", fontFamily = CairoFontFamily, fontSize = 11.sp, color = netCraftColors().textSecondary)
                         }
                         Text(

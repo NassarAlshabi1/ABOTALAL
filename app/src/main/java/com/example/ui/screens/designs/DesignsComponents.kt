@@ -117,7 +117,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal fun copyBackgroundToAppStorage(
+internal suspend fun copyBackgroundToAppStorage(
     context: Context,
     source: Uri,
     designId: String,
@@ -164,6 +164,18 @@ internal fun copyBackgroundToAppStorage(
                 val buffer = ByteArray(16 * 1024)
                 var copied = 0L
                 while (true) {
+                    // Blocking copy must honour coroutine cancellation
+                    // between chunks; the catch below deletes the
+                    // partial target so no orphan file remains.
+                    kotlinx.coroutines.currentCoroutineContext()
+                        .let { ctx ->
+                            val job = ctx[kotlinx.coroutines.Job]
+                            if (job != null && !job.isActive) {
+                                throw kotlinx.coroutines.CancellationException(
+                                    "background copy cancelled"
+                                )
+                            }
+                        }
                     val read = input.read(buffer)
                     if (read < 0) break
                     copied += read
