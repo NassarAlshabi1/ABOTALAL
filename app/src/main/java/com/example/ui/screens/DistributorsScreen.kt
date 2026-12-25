@@ -32,6 +32,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,7 +94,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     val colors = netCraftColors()
     val distributors by viewModel.distributors.collectAsStateWithLifecycle()
     val archived by viewModel.archivedDistributors.collectAsStateWithLifecycle()
-    val allEntries by viewModel.distributorEntries.collectAsStateWithLifecycle()
+    val summaryRows by viewModel.distributorSummaries.collectAsStateWithLifecycle()
     val profilePrices by viewModel.distributorProfilePrices
         .collectAsStateWithLifecycle()
     val batchHistory by viewModel.batchHistory.collectAsStateWithLifecycle()
@@ -134,18 +136,20 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     var exporting by remember { mutableStateOf(false) }
     fun exportStatement(
         targets: List<DistributorEntity>,
-        entries: List<LedgerEntryEntity>,
         fileLabel: String,
     ) {
         if (exporting) return
-        if (entries.isEmpty()) {
-            // A header-only XLSX looks like a real empty statement.
-            AppFeedback.error("لا قيود للتصدير في هذا النطاق؛ لم يُنشأ ملف", long = true)
-            return
-        }
         exporting = true
         exportScope.launch {
             try {
+                // Entries load on demand for the export scope only;
+                // list state carries SQL summaries, not the ledger.
+                val entries = viewModel.loadLedgerEntries(targets.map { it.id })
+                if (entries.isEmpty()) {
+                    // A header-only XLSX looks like a real empty statement.
+                    AppFeedback.error("لا قيود للتصدير في هذا النطاق؛ لم يُنشأ ملف", long = true)
+                    return@launch
+                }
                 // Rows + zip + write off the main thread; write to a
                 // unique temp name and only then clear older exports,
                 // so a failure keeps the previous file instead of
@@ -200,20 +204,58 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
         }
     }
 
-    // Group once per data change instead of filtering all entries for
-    // every distributor on every recomposition (O(distributors x entries)).
-    val entriesByDistributor = remember(allEntries) {
-        allEntries.groupBy { it.distributorId }
-    }
+    // Balances/totals come from SQL aggregation; entries load only
+    // for the expanded distributor, a statement, or an export.
     val pricesByDistributor = remember(profilePrices) {
         profilePrices.groupBy { it.distributorId }
     }
-    val summariesByDistributor = remember(entriesByDistributor) {
-        entriesByDistributor.mapValues { (_, entries) -> DistributorLedger.summarize(entries) }
+    val summariesByDistributor = remember(summaryRows) {
+        summaryRows.associate { row ->
+            row.distributorId to DistributorLedger.summarizeRow(row)
+        }
+    }
+    val entryCountsByDistributor = remember(summaryRows) {
+        summaryRows.associate { it.distributorId to it.entryCount }
     }
 
     fun summaryOf(distributor: DistributorEntity) =
         summariesByDistributor[distributor.id] ?: DistributorLedger.summarize(emptyList())
+
+    // Entry-level filter matching resolved in SQL (type / free text),
+    // refreshed when the filter or the ledger changes.
+    var typeMatchIds by remember { mutableStateOf<Set<String>?>(null) }
+    var queryMatchIds by remember { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(ledgerFilter, summaryRows) {
+        val (typeIds, queryIds) =
+            viewModel.matchingLedgerDistributorIds(ledgerFilter)
+        typeMatchIds = typeIds
+        queryMatchIds = queryIds
+    }
+    fun matchesLedgerFilter(distributor: DistributorEntity): Boolean =
+        DistributorLedger.matchesFilter(
+            distributor.name,
+            distributor.phone,
+            summaryOf(distributor).owed,
+            typeMatch = typeMatchIds?.contains(distributor.id) ?: true,
+            queryMatch = queryMatchIds?.contains(distributor.id) ?: true,
+            filter = ledgerFilter,
+        )
+
+    // Entries for the one expanded distributor only.
+    val expandedEntriesState = produceState(
+        initialValue = emptyList<LedgerEntryEntity>(),
+        selectedId,
+        summaryRows,
+    ) {
+        value = selectedId?.let { viewModel.loadDistributorEntries(it) }
+            ?: emptyList()
+    }
+    fun entriesOf(distributor: DistributorEntity): List<LedgerEntryEntity> =
+        if (selectedId == distributor.id) {
+            expandedEntriesState.value
+        } else {
+            emptyList()
+        }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Scaffold(containerColor = colors.screenBg) { padding ->
@@ -353,26 +395,12 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         OutlinedButton(
                             enabled = !exporting &&
                                 (kindDistributors + kindArchived).any {
-                                    entriesByDistributor[it.id].orEmpty().isNotEmpty()
+                                    (entryCountsByDistributor[it.id] ?: 0) > 0
                                 },
                             onClick = {
                                 val visible = (kindDistributors + kindArchived)
-                                    .filter { distributor ->
-                                        DistributorLedger.matchesFilter(
-                                            distributor.name,
-                                            distributor.phone,
-                                            summaryOf(distributor).owed,
-                                            entriesByDistributor[distributor.id].orEmpty(),
-                                            ledgerFilter,
-                                        )
-                                    }
-                                exportStatement(
-                                    visible,
-                                    allEntries.filter { entry ->
-                                        visible.any { it.id == entry.distributorId }
-                                    },
-                                    "distributor-ledger",
-                                )
+                                    .filter { matchesLedgerFilter(it) }
+                                exportStatement(visible, "distributor-ledger")
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(if (isGrocery) "تصدير كشف البقالات المفلترة Excel (يشمل المؤرشفة المطابقة)" else "تصدير كشف المفلترين Excel (يشمل المؤرشفين المطابقين)") }
@@ -396,12 +424,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     }
                 }
                 val visibleDistributors = kindDistributors.filter { distributor ->
-                    DistributorLedger.matchesFilter(
-                        distributor.name, distributor.phone,
-                        summaryOf(distributor).owed,
-                        entriesByDistributor[distributor.id].orEmpty(),
-                        ledgerFilter,
-                    )
+                    matchesLedgerFilter(distributor)
                 }
                 if (kindDistributors.isNotEmpty() && visibleDistributors.isEmpty()) {
                     item {
@@ -428,14 +451,14 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                         distributor = distributor,
                         entries = DistributorLedger.filterEntries(
                             distributor.name, distributor.phone,
-                            entriesByDistributor[distributor.id].orEmpty(),
+                            entriesOf(distributor),
                             ledgerFilter,
                         ),
                         prices = pricesByDistributor[distributor.id].orEmpty(),
                         summary = summaryOf(distributor),
                         batchOutboxStates = batchOutboxStates,
                         reversedEntryIds = DistributorLedger.reversedEntryIds(
-                            entriesByDistributor[distributor.id].orEmpty(),
+                            entriesOf(distributor),
                         ),
                         expanded = selectedId == distributor.id,
                         saving = saving,
@@ -494,12 +517,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     }
                     items(
                         kindArchived.filter { distributor ->
-                            DistributorLedger.matchesFilter(
-                                distributor.name, distributor.phone,
-                                summaryOf(distributor).owed,
-                                entriesByDistributor[distributor.id].orEmpty(),
-                                ledgerFilter,
-                            )
+                            matchesLedgerFilter(distributor)
                         },
                         key = { "archived-${it.id}" },
                     ) { distributor ->
@@ -507,14 +525,14 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                             distributor = distributor,
                             entries = DistributorLedger.filterEntries(
                                 distributor.name, distributor.phone,
-                                entriesByDistributor[distributor.id].orEmpty(),
+                                entriesOf(distributor),
                                 ledgerFilter,
                             ),
                             prices = pricesByDistributor[distributor.id].orEmpty(),
                             summary = summaryOf(distributor),
                             batchOutboxStates = batchOutboxStates,
                             reversedEntryIds = DistributorLedger.reversedEntryIds(
-                                entriesByDistributor[distributor.id].orEmpty(),
+                                entriesOf(distributor),
                             ),
                             expanded = selectedId == distributor.id,
                             saving = saving,
@@ -596,7 +614,14 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
     }
 
     statementFor?.let { distributor ->
-        val entries = allEntries.filter { it.distributorId == distributor.id }
+        val entriesState = produceState(
+            initialValue = emptyList<LedgerEntryEntity>(),
+            distributor.id,
+            summaryRows,
+        ) {
+            value = viewModel.loadDistributorEntries(distributor.id)
+        }
+        val entries = entriesState.value
         val lines = DistributorLedger.statement(entries)
         AlertDialog(
             onDismissRequest = { statementFor = null },
@@ -661,7 +686,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     enabled = !exporting && entries.isNotEmpty(),
                     onClick = {
                         exportStatement(
-                            listOf(distributor), entries,
+                            listOf(distributor),
                             "statement-${distributor.name}",
                         )
                     },

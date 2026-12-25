@@ -121,7 +121,7 @@ fun OperationsCenterScreen(
     val activeHotspot by viewModel.activeHotspot.collectAsStateWithLifecycle()
     val batches by viewModel.batchHistory.collectAsStateWithLifecycle()
     val distributors by viewModel.distributors.collectAsStateWithLifecycle()
-    val distributorEntries by viewModel.distributorEntries.collectAsStateWithLifecycle()
+    val distributorEntryCount by viewModel.distributorEntryCount.collectAsStateWithLifecycle()
     val incompleteJournals by viewModel.incompleteBatchJournals.collectAsStateWithLifecycle()
     val outbox by viewModel.cardOutbox.collectAsStateWithLifecycle()
     val syncState by viewModel.operationsSyncState.collectAsStateWithLifecycle()
@@ -165,7 +165,7 @@ fun OperationsCenterScreen(
         },
     )
     val operationSummary = OperationStates.summarize(operationRecords)
-    val syncOverview = LocalSyncOverview.of(operationRecords, distributorEntries.size)
+    val syncOverview = LocalSyncOverview.of(operationRecords, distributorEntryCount)
     val queue = OperationQueue.page(operationRecords, queuePage)
     val pendingCount = operationSummary.needsAttention
     val expiredCount = umUsers.count { it.isConfirmedExpired }

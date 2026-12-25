@@ -104,9 +104,67 @@ class MikroTikViewModel(
     val archivedDistributors: StateFlow<List<com.example.data.local.DistributorEntity>> =
         database.distributorDao().observeArchivedDistributors()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val distributorEntries: StateFlow<List<com.example.data.local.LedgerEntryEntity>> =
-        database.distributorDao().observeAllEntries()
+    /** SQL-aggregated per-distributor buckets: the ledger is never
+     *  pruned, so balances/totals must not load every entry. Entries
+     *  load on demand for one distributor / one export. */
+    val distributorSummaries:
+        StateFlow<List<com.example.data.local.LedgerSummaryRow>> =
+        database.distributorDao().observeSummaries()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val distributorEntryCount: StateFlow<Int> =
+        database.distributorDao().observeEntryCount()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    suspend fun loadDistributorEntries(
+        distributorId: String,
+    ): List<com.example.data.local.LedgerEntryEntity> =
+        withContext(AppDispatchers.io) {
+            database.distributorDao().entriesOf(distributorId)
+                .sortedByDescending { it.createdAtEpochMs }
+        }
+
+    suspend fun loadLedgerEntries(
+        distributorIds: List<String>,
+    ): List<com.example.data.local.LedgerEntryEntity> =
+        if (distributorIds.isEmpty()) {
+            emptyList()
+        } else {
+            withContext(AppDispatchers.io) {
+                database.distributorDao()
+                    .entriesForDistributors(distributorIds)
+            }
+        }
+
+    /** (typeMatchIds, queryMatchIds) for list filtering, resolved in
+     *  SQL instead of loading the whole ledger. Null part = inactive. */
+    suspend fun matchingLedgerDistributorIds(
+        filter: com.example.domain.distributor.DistributorLedger.LedgerFilter,
+    ): Pair<Set<String>?, Set<String>?> = withContext(AppDispatchers.io) {
+        val dao = database.distributorDao()
+        val ledger = com.example.domain.distributor.DistributorLedger
+        val typeIds = filter.typeName?.let { typeName ->
+            dao.matchingDistributorIdsByType(
+                listOf(typeName, "REVERSAL_$typeName"),
+            ).toSet()
+        }
+        val query = filter.query.trim()
+        val queryIds = if (query.isBlank()) {
+            null
+        } else {
+            val labelTypes = ledger.EntryType.entries
+                .filter { it.labelAr.contains(query) }
+                .flatMap { listOf(it.name, "REVERSAL_${it.name}") }
+                .ifEmpty { listOf("__no_such_type__") }
+            dao.matchingDistributorIds(
+                types = labelTypes,
+                pattern = "%" + query
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_") + "%",
+            ).toSet()
+        }
+        typeIds to queryIds
+    }
     val distributorProfilePrices:
         StateFlow<List<com.example.data.local.DistributorProfilePriceEntity>> =
         database.distributorDao().observeProfilePrices()
@@ -1152,7 +1210,7 @@ class MikroTikViewModel(
     val dashboardSnapshot: StateFlow<com.example.domain.operations.DashboardSnapshot> = combine(
         isConnected, currentConnection, routerStats, userManagerUsers,
         hotspotUsers, userManagerProfiles, hotspotProfiles, activeHotspot,
-        batchHistory, distributors, distributorEntries,
+        batchHistory, distributors, distributorSummaries,
         incompleteBatchJournals, cardOutbox, operationsSyncState,
         activityLogs, _dashboardLastRefreshAt,
     ) { v ->
@@ -1166,7 +1224,7 @@ class MikroTikViewModel(
         val active = v[7] as List<*>
         val batches = v[8] as List<com.example.data.local.GeneratedBatchSummary>
         val dists = v[9] as List<*>
-        val entries = v[10] as List<com.example.data.local.LedgerEntryEntity>
+        val entries = v[10] as List<com.example.data.local.LedgerSummaryRow>
         val journals = v[11] as List<BatchJournalEntity>
         val outbox = v[12] as List<CardOutboxEntity>
         val syncState = v[13] as OperationsSyncState
@@ -1191,9 +1249,16 @@ class MikroTikViewModel(
                     )
                 },
                 distributors = dists.size,
-                ledger = entries.map {
-                    com.example.domain.operations.DashboardLedgerFact(it.type, it.amount)
-                },
+                // One synthetic COLLECTION fact per distributor with
+                // collections: builder sums net collected exactly as
+                // per-entry facts did, without loading every entry.
+                ledger = entries
+                    .filter { it.collectionCount > 0 }
+                    .map {
+                        com.example.domain.operations.DashboardLedgerFact(
+                            "COLLECTION", it.collected,
+                        )
+                    },
                 pendingOperations = journals.size +
                     outbox.count { it.state != "DONE" && it.state != "CANCELLED" },
                 conflicts = syncState.conflicts.size,

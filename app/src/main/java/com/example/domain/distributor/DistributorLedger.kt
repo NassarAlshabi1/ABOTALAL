@@ -403,6 +403,56 @@ object DistributorLedger {
             labelAr(entry.type).contains(q)
     }
 
+    /** Summary from SQL-aggregated buckets; owed uses the same
+     *  formula as [summarize] so both paths agree exactly. */
+    fun summarizeRow(
+        row: com.example.data.local.LedgerSummaryRow,
+    ): Summary {
+        val owed = Math.subtractExact(
+            Math.addExact(row.opening, row.custodyAmount),
+            Math.addExact(
+                Math.addExact(row.openingCredit, row.collected),
+                Math.addExact(row.expenses, row.incentives),
+            ),
+        )
+        return Summary(
+            opening = row.opening,
+            openingCredit = row.openingCredit,
+            custodyAmount = row.custodyAmount,
+            custodyCards = row.custodyCards,
+            collected = row.collected,
+            expenses = row.expenses,
+            incentives = row.incentives,
+            owed = owed,
+            unknownEntries = row.unknownEntries,
+        )
+    }
+
+    /** Filter match when entry-level matching was resolved in SQL:
+     *  [typeMatch]/[queryMatch] say an entry of this distributor
+     *  matches that part; name/phone/balance are judged here. Same
+     *  semantics as the entries-list overload. */
+    fun matchesFilter(
+        distributorName: String,
+        phone: String,
+        owedMinor: Long,
+        typeMatch: Boolean,
+        queryMatch: Boolean,
+        filter: LedgerFilter,
+    ): Boolean {
+        when (filter.balance) {
+            "OWED" -> if (owedMinor <= 0) return false
+            "CREDIT" -> if (owedMinor >= 0) return false
+            "ZERO" -> if (owedMinor != 0L) return false
+        }
+        if (filter.typeName != null && !typeMatch) return false
+        if (filter.query.isBlank()) return true
+        if (matchesQuery(distributorName, phone, null, filter.query)) {
+            return true
+        }
+        return queryMatch
+    }
+
     fun matchesFilter(
         distributorName: String,
         phone: String,

@@ -118,6 +118,23 @@ enum class LedgerWriteResult {
     NOT_REVERSIBLE,
 }
 
+/** SQL-aggregated ledger buckets for one distributor: balances and
+ *  totals without loading every entry. Buckets are net of reversals,
+ *  exactly as DistributorLedger.summarize computes them in memory. */
+data class LedgerSummaryRow(
+    val distributorId: String,
+    val opening: Long,
+    val openingCredit: Long,
+    val custodyAmount: Long,
+    val custodyCards: Long,
+    val collected: Long,
+    val collectionCount: Int,
+    val expenses: Long,
+    val incentives: Long,
+    val unknownEntries: Int,
+    val entryCount: Int,
+)
+
 @Dao
 abstract class DistributorDao {
     @Query("SELECT * FROM distributors WHERE archived = 0 ORDER BY name")
@@ -132,8 +149,69 @@ abstract class DistributorDao {
     )
     abstract fun observeEntries(distributorId: String): Flow<List<LedgerEntryEntity>>
 
-    @Query("SELECT * FROM distributor_ledger_entries ORDER BY createdAtEpochMs DESC")
-    abstract fun observeAllEntries(): Flow<List<LedgerEntryEntity>>
+    /** Aggregated summaries: the ledger is never pruned, so list and
+     *  dashboard state must not load/sort every entry on each write. */
+    @Query(
+        "SELECT distributorId, " +
+            "COALESCE(SUM(CASE type WHEN 'OPENING' THEN amount " +
+            "WHEN 'REVERSAL_OPENING' THEN -amount ELSE 0 END), 0) AS opening, " +
+            "COALESCE(SUM(CASE type WHEN 'OPENING_CREDIT' THEN amount " +
+            "WHEN 'REVERSAL_OPENING_CREDIT' THEN -amount ELSE 0 END), 0) AS openingCredit, " +
+            "COALESCE(SUM(CASE type WHEN 'CUSTODY' THEN amount " +
+            "WHEN 'REVERSAL_CUSTODY' THEN -amount ELSE 0 END), 0) AS custodyAmount, " +
+            "COALESCE(SUM(CASE type WHEN 'CUSTODY' THEN cardCount " +
+            "WHEN 'REVERSAL_CUSTODY' THEN -cardCount ELSE 0 END), 0) AS custodyCards, " +
+            "COALESCE(SUM(CASE type WHEN 'COLLECTION' THEN amount " +
+            "WHEN 'REVERSAL_COLLECTION' THEN -amount ELSE 0 END), 0) AS collected, " +
+            "COALESCE(SUM(CASE WHEN type IN ('COLLECTION', 'REVERSAL_COLLECTION') " +
+            "THEN 1 ELSE 0 END), 0) AS collectionCount, " +
+            "COALESCE(SUM(CASE type WHEN 'EXPENSE' THEN amount " +
+            "WHEN 'REVERSAL_EXPENSE' THEN -amount ELSE 0 END), 0) AS expenses, " +
+            "COALESCE(SUM(CASE type WHEN 'INCENTIVE' THEN amount " +
+            "WHEN 'REVERSAL_INCENTIVE' THEN -amount ELSE 0 END), 0) AS incentives, " +
+            "COALESCE(SUM(CASE WHEN type IN ('OPENING', 'OPENING_CREDIT', 'CUSTODY', " +
+            "'COLLECTION', 'EXPENSE', 'INCENTIVE', 'REVERSAL_OPENING', " +
+            "'REVERSAL_OPENING_CREDIT', 'REVERSAL_CUSTODY', 'REVERSAL_COLLECTION', " +
+            "'REVERSAL_EXPENSE', 'REVERSAL_INCENTIVE') THEN 0 ELSE 1 END), 0) " +
+            "AS unknownEntries, " +
+            "COUNT(*) AS entryCount " +
+            "FROM distributor_ledger_entries GROUP BY distributorId"
+    )
+    abstract fun observeSummaries(): Flow<List<LedgerSummaryRow>>
+
+    @Query("SELECT COUNT(*) FROM distributor_ledger_entries")
+    abstract fun observeEntryCount(): Flow<Int>
+
+    @Query(
+        "SELECT * FROM distributor_ledger_entries " +
+            "WHERE distributorId IN (:distributorIds) " +
+            "ORDER BY createdAtEpochMs DESC"
+    )
+    abstract suspend fun entriesForDistributors(
+        distributorIds: List<String>,
+    ): List<LedgerEntryEntity>
+
+    /** Distributors with at least one entry matching the type set or
+     *  the free-text pattern (note/batch/profile), for list filtering
+     *  without loading the whole ledger. */
+    @Query(
+        "SELECT DISTINCT distributorId FROM distributor_ledger_entries " +
+            "WHERE type IN (:types) OR note LIKE :pattern ESCAPE '\\' " +
+            "OR batchId LIKE :pattern ESCAPE '\\' " +
+            "OR profileName LIKE :pattern ESCAPE '\\'"
+    )
+    abstract suspend fun matchingDistributorIds(
+        types: List<String>,
+        pattern: String,
+    ): List<String>
+
+    @Query(
+        "SELECT DISTINCT distributorId FROM distributor_ledger_entries " +
+            "WHERE type IN (:types)"
+    )
+    abstract suspend fun matchingDistributorIdsByType(
+        types: List<String>,
+    ): List<String>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertDistributor(distributor: DistributorEntity)
