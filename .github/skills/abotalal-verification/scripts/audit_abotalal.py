@@ -72,7 +72,13 @@ def check_red_flags() -> list[dict[str, str]]:
                 "detail": "Admin-token OkHttp client does not explicitly disable HTTP/SSL redirects.",
             })
         nsc = ROOT / "app" / "src" / "main" / "res" / "xml" / "network_security_config.xml"
-        if "::1" in text and nsc.exists() and "::1" not in nsc.read_text(encoding="utf-8", errors="replace"):
+        # Only code counts: a comment explaining why ::1 is rejected
+        # must not read as allowing it.
+        code = "\n".join(
+            line for line in text.splitlines()
+            if not line.strip().startswith("//")
+        )
+        if '"::1"' in code and nsc.exists() and "::1" not in nsc.read_text(encoding="utf-8", errors="replace"):
             flags.append({
                 "severity": "P2",
                 "id": "radius-ipv6-loopback-mismatch",
