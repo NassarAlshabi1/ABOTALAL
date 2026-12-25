@@ -1239,8 +1239,21 @@ class MikroTikViewModel(
         preserveExistingPasswordOnBlank: Boolean = false
     ) {
         viewModelScope.launch {
-            val encryptedPassword =
-                CryptoManager.encrypt(passwordToPersist(rememberPassword, connection.password))
+            // Saved-router reconnect passes the stored ciphertext back
+            // through here: preserve a verifiably-valid ciphertext
+            // verbatim instead of double-encrypting it. A typed
+            // password that only looks like ciphertext (decrypt
+            // fails) is encrypted as the plaintext it is.
+            val incoming = passwordToPersist(rememberPassword, connection.password)
+            val encryptedPassword = if (
+                incoming.isNotBlank() &&
+                com.example.core.security.CryptoManager.isEncrypted(incoming) &&
+                com.example.core.security.CryptoManager.decryptStrict(incoming).isSuccess
+            ) {
+                incoming
+            } else {
+                CryptoManager.encrypt(incoming)
+            }
             if (encryptedPassword == null) {
                 OperationTelemetry.record(
                     event = OperationTelemetry.Event.CRYPTO_RESULT,

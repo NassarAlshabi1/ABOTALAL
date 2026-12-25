@@ -27,6 +27,15 @@ class MikroTikNativeApi(
     private val useSsl: Boolean = false,
     private val sslSocketFactory: SSLSocketFactory? = null,
 ) {
+    init {
+        // No default-factory fallback: a raw SSLSocket without our
+        // TOFU-pinning factory does no hostname verification and
+        // would silently bypass pinning for a future caller.
+        require(!useSsl || sslSocketFactory != null) {
+            "useSsl requires the RouterOsTls socket factory"
+        }
+    }
+
     // @Volatile: abort() reads/clears these from another thread without
     // taking socketLock, while a blocking login/command holds that lock.
     @Volatile private var socket: Socket? = null
@@ -179,7 +188,9 @@ class MikroTikNativeApi(
                     // Explicit SSL: connect the unconnected socket with our own timeout,
                     // then force the handshake immediately so certificate problems surface
                     // here (with a clear log) instead of corrupting the first command read.
-                    val ssl = (sslSocketFactory ?: SSLSocketFactory.getDefault()).createSocket() as SSLSocket
+                    val ssl = requireNotNull(sslSocketFactory) {
+                        "useSsl requires the RouterOsTls socket factory"
+                    }.createSocket() as SSLSocket
                     // Publish before the blocking connect/handshake so abort()
                     // can close this exact socket immediately, mid-handshake.
                     socket = ssl

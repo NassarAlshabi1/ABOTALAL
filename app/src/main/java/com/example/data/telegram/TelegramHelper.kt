@@ -27,9 +27,14 @@ object TelegramHelper {
     private const val KEY_BOTS_JSON = "saved_bots_json"
     private const val KEY_SETTINGS_JSON = "notification_settings_json"
 
+    // The bot token travels in the URL path, which OkHttp does not
+    // know is a secret: never follow a redirect with it (same policy
+    // as the AI and RADIUS clients).
     private val httpClient = HttpClients.base.newBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     /** Telegram replies are small JSON; cap them like AI replies. */
@@ -40,6 +45,30 @@ object TelegramHelper {
             response, MAX_RESPONSE_BYTES,
             "رد تيليجرام تجاوز حد الحجم الآمن (1MB)؛ لم تُعرض بيانات جزئية",
         )
+
+    /** Parses a Telegram JSON reply, classifying redirects and
+     *  non-JSON bodies (proxy HTML etc.) by status instead of letting
+     *  a JSONException quote the body back to the user. */
+    private fun readJson(response: okhttp3.Response): JSONObject {
+        if (response.code in 300..399) {
+            throw java.io.IOException(
+                "خوادم تيليجرام ردت بإعادة توجيه (${response.code}) ولم تُتبع حمايةً للتوكن"
+            )
+        }
+        val body = readBodyCapped(response)
+        return try {
+            JSONObject(body)
+        } catch (e: org.json.JSONException) {
+            throw java.io.IOException(
+                when (response.code) {
+                    401, 404 -> "رفض تيليجرام الطلب (${response.code})؛ تحقق من التوكن"
+                    429 -> "تيليجرام يحدّ الطلبات مؤقتاً (429)؛ انتظر ثم أعد المحاولة"
+                    in 500..599 -> "خطأ داخل خوادم تيليجرام (${response.code})؛ أعد المحاولة لاحقاً"
+                    else -> "رد غير مفهوم من تيليجرام (${response.code})"
+                }
+            )
+        }
+    }
 
     /** Result of a getMe probe; [botUsername] is set only on success. */
     data class BotProbeResult(
@@ -80,8 +109,7 @@ object TelegramHelper {
             val url = "https://api.telegram.org/bot$cleanToken/getMe"
             val request = Request.Builder().url(url).get().build()
             val result = httpClient.newCall(request).execute().use { response ->
-                val bodyStr = readBodyCapped(response)
-                val json = JSONObject(bodyStr)
+                val json = readJson(response)
                 if (json.optBoolean("ok")) {
                     val bot = json.getJSONObject("result")
                     val username = bot.optString("username", "bot")
@@ -122,7 +150,7 @@ object TelegramHelper {
             val url = "https://api.telegram.org/bot$cleanToken/getUpdates?limit=50"
             val request = Request.Builder().url(url).get().build()
             val result = httpClient.newCall(request).execute().use { response ->
-                val json = JSONObject(readBodyCapped(response))
+                val json = readJson(response)
                 if (!json.optBoolean("ok")) {
                     ChatCandidatesResult(false, emptyList(), json.optString("description", "خطأ في التوكن"))
                 } else {
@@ -199,7 +227,7 @@ object TelegramHelper {
             val body = jsonPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
             val request = Request.Builder().url(url).post(body).build()
             val result = httpClient.newCall(request).execute().use { response ->
-                val json = JSONObject(readBodyCapped(response))
+                val json = readJson(response)
                 if (json.optBoolean("ok")) Pair(true, "تم إرسال الرسالة إلى تليجرام بنجاح! 🚀")
                 else Pair(false, "فشل الإرسال: ${json.optString("description", "فشل الإرسال")}")
             }

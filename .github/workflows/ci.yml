@@ -6,9 +6,18 @@ on:
   pull_request:
   workflow_dispatch:
 
+# CI only reads code and runs tests; never inherit a write token.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout project
@@ -47,6 +56,7 @@ jobs:
   generate-baselines:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout project
         uses: actions/checkout@v4

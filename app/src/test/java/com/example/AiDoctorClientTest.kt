@@ -38,10 +38,17 @@ class AiDoctorClientTest {
     }
 
     @Test
-    fun `allows unauthenticated local HTTP endpoint but rejects credentials over HTTP`() {
-        assertTrue(AiDoctorClient.validateApiEndpoint("http://192.168.1.10:8080/v1/chat/completions", "", "").startsWith("http://"))
+    fun `allows unauthenticated loopback HTTP only matching network security config`() {
+        // network_security_config permits cleartext only to
+        // localhost/127.0.0.1; LAN HTTP must be refused at validation
+        // with an explanation, not promised then failed by OkHttp.
+        assertTrue(AiDoctorClient.validateApiEndpoint("http://127.0.0.1:8080/v1/chat/completions", "", "").startsWith("http://"))
+        assertTrue(AiDoctorClient.validateApiEndpoint("http://localhost:8080/v1/chat/completions", "", "").startsWith("http://"))
         assertThrows(IllegalArgumentException::class.java) {
-            AiDoctorClient.validateApiEndpoint("http://192.168.1.10:8080/v1/chat/completions", "secret", "")
+            AiDoctorClient.validateApiEndpoint("http://192.168.1.10:8080/v1/chat/completions", "", "")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AiDoctorClient.validateApiEndpoint("http://127.0.0.1:8080/v1/chat/completions", "secret", "")
         }
         assertThrows(IllegalArgumentException::class.java) {
             AiDoctorClient.validateApiEndpoint("http://api.example.com/v1/chat/completions", "", "")
@@ -163,12 +170,11 @@ class AiDoctorClientTest {
         )) {
             assertFalse("$host must not be private", AiDoctorEndpointPolicy.isLoopbackOrPrivateHost(host))
         }
-        // Unauthenticated plain HTTP to a ULA literal stays allowed; a key
-        // over HTTP is still refused.
-        assertTrue(
+        // Plain HTTP to a ULA literal is refused at validation:
+        // cleartext config cannot express private-LAN-only.
+        assertThrows(IllegalArgumentException::class.java) {
             AiDoctorClient.validateApiEndpoint("http://[fd00::1]:8080/v1/chat/completions", "", "")
-                .startsWith("http://")
-        )
+        }
         assertThrows(IllegalArgumentException::class.java) {
             AiDoctorClient.validateApiEndpoint("http://[fd00::1]:8080/v1/chat/completions", "secret", "")
         }

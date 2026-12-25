@@ -341,6 +341,14 @@ internal object AiDoctorClient {
         require((uri.scheme == "https" || uri.scheme == "http") && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null) {
             "استخدم رابط HTTP أو HTTPS صالحًا من دون بيانات دخول مضمّنة في الرابط."
         }
+        // Cleartext config permits HTTP only to localhost/127.0.0.1;
+        // refuse other HTTP here instead of failing raw in OkHttp.
+        require(
+            uri.scheme == "https" ||
+                uri.host?.lowercase() in setOf("localhost", "127.0.0.1")
+        ) {
+            "HTTP مسموح فقط لخدمة على نفس الجهاز (localhost أو 127.0.0.1)؛ استخدم HTTPS لغيرها."
+        }
         require(!Regex("(?i)(^|&)(api[-_]?key|access[-_]?token|refresh[-_]?token|token|secret|authorization|password|passwd|key|signature)=").containsMatchIn(uri.rawQuery.orEmpty())) {
             "لا تضع API Key أو token أو كلمة مرور في query URL؛ خزّن الاعتماد في الحقل المخصص أو Additional Headers."
         }
@@ -366,10 +374,14 @@ internal object AiDoctorClient {
         val uri = URI(endpoint)
         if (uri.scheme == "http") {
             val host = uri.host.orEmpty().lowercase().removePrefix("[").removeSuffix("]")
-            // IP-literal analysis only: a public DNS name such as
-            // fc.example.com is not IPv6 ULA and must not get plain HTTP.
-            require(AiDoctorEndpointPolicy.isLoopbackOrPrivateHost(host)) {
-                "HTTP مسموح فقط لخدمة محلية/خاصة؛ استخدم HTTPS لواجهة عامة."
+            // network_security_config permits cleartext only to
+            // localhost/127.0.0.1 and cannot express "private LAN
+            // only", so promising HTTP to a LAN address (Ollama on
+            // 192.168.x) would pass validation then fail in OkHttp
+            // with a raw cleartext error. Promise only what works.
+            require(host == "localhost" || host == "127.0.0.1") {
+                "HTTP مسموح فقط لخدمة على نفس الجهاز (localhost أو 127.0.0.1)؛ " +
+                    "لخدمة على الشبكة المحلية أو العامة استخدم HTTPS."
             }
             require(apiKey.isBlank() && additionalHeaders.isBlank()) {
                 "لا يمكن إرسال API Key أو Additional Headers عبر HTTP غير مشفّر؛ استخدم HTTPS."

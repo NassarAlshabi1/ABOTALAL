@@ -218,10 +218,12 @@ object CryptoManager {
     // --- Legacy API (router passwords / tokens; unchanged contract) ----------
 
     /** Encrypts [plain] as enc:v1; returns blank unchanged and null when
-     *  secure encryption is unavailable. Never falls back to plaintext. */
+     *  secure encryption is unavailable. Never falls back to plaintext.
+     *  Always encrypts: a user-chosen secret that merely starts with
+     *  "enc:v1:" is plaintext and must not be stored as-is. Callers
+     *  preserving an existing ciphertext do so explicitly. */
     fun encrypt(plain: String): String? {
         if (plain.isBlank()) return plain
-        if (codec.isEncrypted(plain)) return plain // already encrypted
         val key = getOrCreateKey() ?: return null
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")

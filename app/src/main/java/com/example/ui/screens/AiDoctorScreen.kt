@@ -370,7 +370,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
             settingsMessageIsError = true
             return false
         }
-        if (currentProvider == AiProvider.KIYARA && additionalHeaders.isNotBlank() && !encryptedHeaders.startsWith("enc:v1:")) {
+        if (additionalHeaders.isNotBlank() && !encryptedHeaders.startsWith("enc:v1:")) {
             settingsMessage = "تعذر تشفير Additional Headers؛ لم يتم حفظ الإعدادات الحساسة."
             settingsMessageIsError = true
             return false
