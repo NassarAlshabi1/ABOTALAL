@@ -501,8 +501,8 @@ class MikroTikRepository(
             } catch (e: CardSecretCryptoException) {
                 _operationStatus.value =
                     "تعذر فك تشفير بيانات الكروت المحفوظة؛ لم تُعرض بيانات ناقصة. ${e.message ?: ""}".trim()
-            } catch (_: Exception) {
-                if (_ is kotlinx.coroutines.CancellationException) throw _
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 // Non-crypto sweep failures are retried before hydrate,
                 // where they surface through the fetch error path.
             }
@@ -1088,8 +1088,8 @@ class MikroTikRepository(
                 }
                 val version = try {
                     created.execute("/system/resource/print").firstOrNull()?.get("version").orEmpty()
-                } catch (_: Exception) {
-                    if (_ is kotlinx.coroutines.CancellationException) throw _
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     ""
                 }
                 if (!RouterOsSupport.isSupported(version)) {
@@ -7185,8 +7185,8 @@ class MikroTikRepository(
                 attemptedIds.asReversed().forEach { id ->
                     try {
                         api.executeStrict("/ip/hotspot/set", mapOf("numbers" to id, "disabled" to "no"))
-                    } catch (_: Exception) {
-                        if (_ is kotlinx.coroutines.CancellationException) throw _
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         stillDisabled.add(id)
                     }
                 }
@@ -8561,8 +8561,8 @@ class MikroTikRepository(
                                 encrypted = com.example.core.routeros.RouterOsValues.parseBoolean(b["encrypted"])
                             )
                         }
-                    } catch (_: Exception) {
-                        if (_ is kotlinx.coroutines.CancellationException) throw _
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         // The backup list is best-effort beside the cloud info
                         // above, but a failed fetch must not leave a previous
                         // fetch's (or previous router's) list on screen as if
