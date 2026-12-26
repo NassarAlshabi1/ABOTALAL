@@ -1086,10 +1086,10 @@ object CardPrintAndExportHelper {
         } catch (e: Exception) {
             OperationTelemetry.record(event = OperationTelemetry.Event.EXPORT_RESULT, operation = OperationTelemetry.Operation.EXPORT, outcome = OperationTelemetry.Outcome.FAILURE, errorClass = OperationTelemetry.classify(e))
         } finally {
-            try {
-                renderer?.close()
-                pfd?.close()
-            } catch (ignored: Exception) {}
+            // Separate closes: a renderer close failure must not skip
+            // closing the file descriptor underneath it.
+            try { renderer?.close() } catch (ignored: Exception) {}
+            try { pfd?.close() } catch (ignored: Exception) {}
         }
         return list
     }

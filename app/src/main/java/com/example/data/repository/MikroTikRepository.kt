@@ -8416,7 +8416,14 @@ class MikroTikRepository(
                                 encrypted = com.example.core.routeros.RouterOsValues.parseBoolean(b["encrypted"])
                             )
                         }
-                    } catch (_: Exception) {}
+                    } catch (_: Exception) {
+                        // The backup list is best-effort beside the cloud info
+                        // above, but a failed fetch must not leave a previous
+                        // fetch's (or previous router's) list on screen as if
+                        // it were current. deliverIfCurrent also keeps a stale
+                        // generation's failure from clearing the new session.
+                        deliverIfCurrent(generation) { _cloudBackups.value = emptyList() }
+                    }
 
                     deliverIfCurrent(generation) { onSuccess(parsed) }
                 } catch (e: Exception) {
