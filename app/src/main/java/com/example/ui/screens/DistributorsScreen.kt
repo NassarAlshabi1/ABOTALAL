@@ -194,6 +194,7 @@ fun DistributorsScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     Intent.createChooser(intent, "مشاركة كشف دفتر الموزعين")
                 )
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 AppFeedback.error(
                     "تعذر تصدير الكشف: ${e.message ?: "خطأ غير معروف"}",
                     long = true,

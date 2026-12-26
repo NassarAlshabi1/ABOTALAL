@@ -502,6 +502,7 @@ class MikroTikRepository(
                 _operationStatus.value =
                     "تعذر فك تشفير بيانات الكروت المحفوظة؛ لم تُعرض بيانات ناقصة. ${e.message ?: ""}".trim()
             } catch (_: Exception) {
+                if (_ is kotlinx.coroutines.CancellationException) throw _
                 // Non-crypto sweep failures are retried before hydrate,
                 // where they surface through the fetch error path.
             }
@@ -680,6 +681,7 @@ class MikroTikRepository(
             }
             return ver
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             OperationTelemetry.record(
                 event = OperationTelemetry.Event.VERSION_RESULT,
                 operation = OperationTelemetry.Operation.ROUTER_VERSION_DETECT,
@@ -976,6 +978,7 @@ class MikroTikRepository(
             try { api?.close() } catch (_: Exception) {}
             throw e
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             if (!sessionGuard.isConnecting(generation)) {
                 try { api?.close() } catch (_: Exception) {}
                 return NativeConnectResult.Cancelled
@@ -1086,6 +1089,7 @@ class MikroTikRepository(
                 val version = try {
                     created.execute("/system/resource/print").firstOrNull()?.get("version").orEmpty()
                 } catch (_: Exception) {
+                    if (_ is kotlinx.coroutines.CancellationException) throw _
                     ""
                 }
                 if (!RouterOsSupport.isSupported(version)) {
@@ -1610,6 +1614,7 @@ class MikroTikRepository(
                 }
                 deliverIfCurrent(generation) { onComplete() }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "تعذرت مزامنة كروت الراوتر") }
             }
         }
@@ -2473,6 +2478,7 @@ class MikroTikRepository(
                     onComplete()
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError("خطأ أثناء المزامنة: ${e.localizedMessage}") }
             }
         }
@@ -2787,6 +2793,7 @@ class MikroTikRepository(
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             OperationTelemetry.record(
                 event = OperationTelemetry.Event.SYNC_RESULT,
                 operation = OperationTelemetry.Operation.INTERFACES_SYNC,
@@ -3449,6 +3456,7 @@ class MikroTikRepository(
                         try {
                             umAssignProfile(api, flavor, user.username, null, user.profile) { customer }
                         } catch (first: Exception) {
+                            if (first is kotlinx.coroutines.CancellationException) throw first
                             val uid = umResolveUserId(api, user.username)
                                 ?: throw first
                             umAssignProfile(api, flavor, user.username, uid, user.profile) { customer }
@@ -3469,6 +3477,7 @@ class MikroTikRepository(
                 insertActivityLog("يوزر مانجر", "تم إضافة مستخدم يوزر مانجر جديد '${user.username}' بالبروفايل '${user.profile}'", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onSuccess() }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل إضافة المستخدم على الراوتر") }
             }
         }
@@ -3507,6 +3516,7 @@ class MikroTikRepository(
                 insertActivityLog("تجديد كرت", "تم تجديد الكرت '$username' بالباقة '$newProfile'", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onSuccess() }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل تجديد الكرت على الراوتر") }
             }
         }
@@ -4698,6 +4708,7 @@ class MikroTikRepository(
                 insertActivityLog("يوزر مانجر", "تم حذف مستخدم '${username}' من نظام اليوزر مانجر", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onSuccess() }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل حذف المستخدم على الراوتر") }
             }
         }
@@ -4780,6 +4791,7 @@ class MikroTikRepository(
                 insertActivityLog("يوزر مانجر بروفايل", "تم إضافة باقة يوزر مانجر جديدة '${profile.name}' على الراوتر", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onSuccess() }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل إضافة الباقة على الراوتر") }
             }
         }
@@ -4883,6 +4895,7 @@ class MikroTikRepository(
                 insertActivityLog("يوزر مانجر بروفايل", "تم تحديث باقة يوزر مانجر '${updatedProfile.name}'", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onSuccess() }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل تحديث الباقة على الراوتر") }
             }
         }
@@ -4932,6 +4945,7 @@ class MikroTikRepository(
                             ".id,profile,limitation",
                         ).firstOrNull { it["profile"] == profileName }
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         throw IOException(
                             "فشل تنظيف باقة «$profileName»: تعذر قراءة رابط " +
                                 "القيود (${e.message})؛ لم تُحذف الباقة",
@@ -4945,6 +4959,7 @@ class MikroTikRepository(
                                 mapOf("numbers" to (link[".id"] ?: "")),
                             )
                         } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
                             throw IOException(
                                 "فشل تنظيف باقة «$profileName»: تعذر حذف " +
                                     "رابط القيود (${e.message})؛ لم تُحذف الباقة",
@@ -4960,6 +4975,7 @@ class MikroTikRepository(
                                     ".id,name",
                                 ).firstOrNull { it["name"] == lim }?.get(".id")
                             } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
                                 throw IOException(
                                     "فشل تنظيف باقة «$profileName»: حُذف رابط " +
                                         "القيود لكن تعذر قراءة قيد «$lim» " +
@@ -4976,6 +4992,7 @@ class MikroTikRepository(
                                     mapOf("numbers" to limId),
                                 )
                             } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
                                 throw IOException(
                                     "فشل تنظيف باقة «$profileName»: حُذف رابط " +
                                         "القيود لكن تعذر حذف القيد «$limName» " +
@@ -4991,6 +5008,7 @@ class MikroTikRepository(
                 try {
                     umWrite(api, "profile/remove", mapOf("numbers" to pid))
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     throw IOException(
                         if (cleanupDone) {
                             "نُظّفت قيود باقة «$profileName» لكن فشل حذف " +
@@ -5077,6 +5095,7 @@ class MikroTikRepository(
                         return@launchSessionBound
                     }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     OperationTelemetry.record(
                         event = OperationTelemetry.Event.SYNC_RESULT,
                         operation = OperationTelemetry.Operation.USER_MANAGER_PROFILES_SYNC,
@@ -5951,6 +5970,7 @@ class MikroTikRepository(
                     removed++
                     succeeded.add(u)
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     if (firstErr == null) firstErr = e.message
                 }
             }
@@ -5996,6 +6016,7 @@ class MikroTikRepository(
                 }
                 deliverIfCurrent(generation) { onSuccess() }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل تغيير حالة المستخدم على الراوتر") }
             }
         }
@@ -6064,6 +6085,7 @@ class MikroTikRepository(
                 insertActivityLog("نسخ احتياطي", "تم إنشاء نسخة احتياطية لقاعدة بيانات اليوزر مانجر باسم $filename", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onSuccess(filename) }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 insertActivityLog("نسخ احتياطي", "فشل النسخ الاحتياطي: ${e.message}", capturedConnection?.host ?: "")
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل النسخ الاحتياطي على الراوتر") }
             }
@@ -6091,6 +6113,7 @@ class MikroTikRepository(
                         sessions = api.executeStrict("$base/session/print")
                         break
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         lastErr = e
                     }
                 }
@@ -6217,6 +6240,7 @@ class MikroTikRepository(
                 val antiShare = rules.any { it["comment"]?.contains("ABO_TALAL_ANTI_SHARE") == true }
                 deliverIfCurrent(generation) { onResult(freeEnabled, antiShare) }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "تعذر قراءة حالة الخدمات من الراوتر") }
             }
         }
@@ -6258,6 +6282,7 @@ class MikroTikRepository(
                 }
                 deliverIfCurrent(generation) { onSuccess(logs) }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل جلب سجلات الراوتر") }
             }
         }
@@ -6526,6 +6551,7 @@ class MikroTikRepository(
                 val users = mapUserManagerRows(rows)
                 deliverIfCurrent(generation) { onSuccess(users) }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل البحث على الراوتر") }
             }
         }
@@ -6628,6 +6654,7 @@ class MikroTikRepository(
                     onSuccess("${connection.host}:${connection.port} — RouterOS ${resource["version"] ?: "غير معروف"}")
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل اختبار الاتصال بالراوتر") }
             }
         }
@@ -6663,6 +6690,7 @@ class MikroTikRepository(
             try {
                 api.executeStrict("/system/backup/save", mapOf("name" to backupName))
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 insertActivityLog("إصلاح AI", "أُوقف الإصلاح: تعذر إنشاء نسخة احتياطية (${e.message})", host)
                 deliverIfCurrent(generation) {
                     onError("تعذر إنشاء نسخة احتياطية قبل الإصلاح؛ لم يُنفذ أي أمر. ${e.message.orEmpty()}".trim())
@@ -6675,6 +6703,7 @@ class MikroTikRepository(
                     api.executeStrict(command.path, command.params)
                     applied++
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     insertActivityLog(
                         "إصلاح AI",
                         "توقف بعد $applied من ${plan.size} أمر عند ${command.path}: ${e.message}",
@@ -6782,6 +6811,7 @@ class MikroTikRepository(
                         }
                         output.put(spec.key, safeRows)
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         errors.put("${spec.path}: ${e.message?.take(160) ?: e.javaClass.simpleName}")
                     }
                 }
@@ -6808,6 +6838,7 @@ class MikroTikRepository(
                 if (snapshot.length > 100_000) throw IOException("تقرير الفحص كبير جدًا؛ اختر أقسامًا أقل ثم أعد المحاولة")
                 deliverIfCurrent(generation) { onSuccess(snapshot) }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "تعذر جمع بيانات فعلية من الراوتر") }
             }
         }
@@ -6998,6 +7029,7 @@ class MikroTikRepository(
                 insertActivityLog("صيانة الكروت", "تم ترحيل ${expired.size} كرت منتهي إلى الحسابات المالية محليًا", host)
                 launch(AppDispatchers.main) { onSuccess(expired.size) }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 launch(AppDispatchers.main) { onError(e.message ?: "فشل الترحيل المحلي للحسابات المالية") }
             }
         }
@@ -7154,6 +7186,7 @@ class MikroTikRepository(
                     try {
                         api.executeStrict("/ip/hotspot/set", mapOf("numbers" to id, "disabled" to "no"))
                     } catch (_: Exception) {
+                        if (_ is kotlinx.coroutines.CancellationException) throw _
                         stillDisabled.add(id)
                     }
                 }
@@ -7260,6 +7293,7 @@ class MikroTikRepository(
                         umWrite(api, "user/set", mapOf("numbers" to id, "disabled" to "no"))
                         attempted.add(username)
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         if (firstWriteError == null) firstWriteError = e.message
                     }
                 }
@@ -7301,6 +7335,7 @@ class MikroTikRepository(
                     }
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 insertActivityLog("صيانة الكروت", "فشل إصلاح كروت محددة: ${e.message}", host)
                 deliverIfCurrent(generation) {
                     onError(e.message ?: "فشل إصلاح الكروت المحددة")
@@ -7365,6 +7400,7 @@ class MikroTikRepository(
                             userReadSucceeded = true
                             break
                         } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
                             userReadError = e
                         }
                     }
@@ -7385,6 +7421,7 @@ class MikroTikRepository(
                             umWrite(api, "session/remove", mapOf("numbers" to id))
                             removed++
                         } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
                             if (firstError == null) firstError = e.message
                         }
                     }
@@ -7395,6 +7432,7 @@ class MikroTikRepository(
                     }
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل تنظيف سجلات User Manager") }
             }
         }
@@ -7437,6 +7475,7 @@ class MikroTikRepository(
                     api.executeStrict("/tool/user-manager/database/rebuild")
                     rebuildNote = " وتمت إعادة بناء قاعدة البيانات على الراوتر (database/rebuild)"
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     if (isLikelyRouterTimeout(e)) {
                         rebuildNote = " — أُرسل أمر إعادة البناء database/rebuild للراوتر (قد يستغرق دون رد فوري)"
                     } else {
@@ -7495,6 +7534,7 @@ class MikroTikRepository(
                 insertActivityLog("صيانة الكروت", "تمت إعادة بناء قاعدة بيانات User Manager المحلية من الراوتر (${umUsers.size} مستخدم، ${umProfiles.size} باقة)$rebuildNote", conn.host)
                 deliverIfCurrent(generation) { onSuccess() }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل إعادة بناء قاعدة User Manager") }
             }
         }
@@ -7527,6 +7567,7 @@ class MikroTikRepository(
                     api.executeStrict("/tool/user-manager/database/rebuild-log")
                     rebuildLogNote = " وتمت إعادة بناء سجل الاستخدام على الراوتر (database/rebuild-log)"
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     if (isLikelyRouterTimeout(e)) {
                         rebuildLogNote = " — أُرسل أمر إعادة بناء السجل database/rebuild-log للراوتر (قد يستغرق دون رد فوري)"
                     } else {
@@ -7576,6 +7617,7 @@ class MikroTikRepository(
                 insertActivityLog("صيانة الكروت", "تمت إعادة تفعيل ${disabledServerIds.size} سيرفر هوتسبوت بعد التنظيف", host)
                 deliverIfCurrent(generation) { onSuccess() }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 deliverIfCurrent(generation) { onError(e.message ?: "فشل إعادة تفعيل الهوتسبوت") }
             }
         }
@@ -7637,6 +7679,7 @@ class MikroTikRepository(
                     )
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 insertActivityLog("صيانة الكروت", "أُوقف reboot لأن إعادة تفعيل Hotspot أو التحقق منها فشل: ${e.message}", host)
                 deliverIfCurrent(generation) { onError("لن يُعاد تشغيل الراوتر قبل استعادة Hotspot والتحقق منه: ${e.message}") }
             }
@@ -7670,6 +7713,7 @@ class MikroTikRepository(
                     insertActivityLog("تغيير مجلد الهوتسبوت", "تم ضبط مجلد صفحة تسجيل الدخول إلى: $dirName", capturedConnection?.host ?: "")
                     deliverIfCurrent(generation) { onSuccess() }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     deliverIfCurrent(generation) { onError("فشل تطبيق مجلد الهوتسبوت: ${e.message}") }
                 }
             } else {
@@ -7701,6 +7745,7 @@ class MikroTikRepository(
                     insertActivityLog("حالة الهوتسبوت", statusText, capturedConnection?.host ?: "")
                     deliverIfCurrent(generation) { onSuccess() }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     deliverIfCurrent(generation) { onError("فشل تغيير حالة السيرفر: ${e.message}") }
                 }
             } else {
@@ -7747,6 +7792,7 @@ class MikroTikRepository(
                     insertActivityLog("مشاركة الإنترنت", if (blockSharing) "تفعيل TTL=1" else "تعطيل TTL=1", capturedConnection?.host ?: "")
                     deliverIfCurrent(generation) { onSuccess() }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     deliverIfCurrent(generation) { onError("فشل تعديل قاعدة المانجل: ${e.message}") }
                 }
             } else {
@@ -8408,6 +8454,7 @@ class MikroTikRepository(
                 "/ip/firewall/connection/print", ".proplist=.id",
             ).size
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             // Named reason: the settings row is still valid without a
             // count; the UI says the count is unavailable instead of
             // inventing zero or failing the whole section.
@@ -8515,6 +8562,7 @@ class MikroTikRepository(
                             )
                         }
                     } catch (_: Exception) {
+                        if (_ is kotlinx.coroutines.CancellationException) throw _
                         // The backup list is best-effort beside the cloud info
                         // above, but a failed fetch must not leave a previous
                         // fetch's (or previous router's) list on screen as if
@@ -8525,6 +8573,7 @@ class MikroTikRepository(
 
                     deliverIfCurrent(generation) { onSuccess(parsed) }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     deliverIfCurrent(generation) { onError(e.localizedMessage ?: "فشل جلب بيانات الكلاود") }
                 }
             } else {
@@ -8552,6 +8601,7 @@ class MikroTikRepository(
                     insertActivityLog("تحديث الكلاود", "تم إرسال أمر التحديث الفوري لكلاود مايكروتك", capturedConnection?.host ?: "")
                     deliverIfCurrent(generation) { onSuccess() }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     deliverIfCurrent(generation) { onError(e.localizedMessage ?: "فشل تحديث الكلاود") }
                 }
             } else {
@@ -8580,6 +8630,7 @@ class MikroTikRepository(
                     insertActivityLog("إعدادات الكلاود", "تم ${if (enabled) "تفعيل" else "تعطيل"} الـ DDNS السحابي", capturedConnection?.host ?: "")
                     deliverIfCurrent(generation) { onSuccess() }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     deliverIfCurrent(generation) { onError(e.localizedMessage ?: "فشل حفظ إعدادات الكلاود") }
                 }
             } else {
@@ -8607,6 +8658,7 @@ class MikroTikRepository(
                     _cloudInfo.update { it.copy(updateTime = enabled) }
                     deliverIfCurrent(generation) { onSuccess() }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     deliverIfCurrent(generation) { onError(e.localizedMessage ?: "فشل ضبط مزامنة الوقت") }
                 }
             } else {
@@ -8650,6 +8702,7 @@ class MikroTikRepository(
                     insertActivityLog("نسخ سحابي", "تم رفع نسخة احتياطية جديدة إلى سحابة مايكروتك", capturedConnection?.host ?: "")
                     deliverIfCurrent(generation) { onSuccess() }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     deliverIfCurrent(generation) { onError(e.localizedMessage ?: "فشل رفع النسخة السحابية") }
                 }
             } else {
@@ -8682,6 +8735,7 @@ class MikroTikRepository(
                     fetchCloudData()
                     deliverIfCurrent(generation) { onSuccess() }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     deliverIfCurrent(generation) { onError(e.localizedMessage ?: "فشل حذف النسخة السحابية") }
                 }
             } else {

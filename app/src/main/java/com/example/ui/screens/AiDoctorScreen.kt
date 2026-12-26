@@ -460,6 +460,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                 }
                 apiStatus = result
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 apiStatus = e.message ?: "تعذر الاتصال بواجهة API."
             } finally {
                 isTestingApi = false
@@ -488,6 +489,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                 val result = withContext(AppDispatchers.io) { AiDoctorClient.testConnector(connectorUrl) }
                 connectorStatus = result
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 connectorStatus = e.message ?: "تعذر الوصول إلى رابط الموصل."
             } finally {
                 isTestingConnector = false
@@ -574,6 +576,7 @@ fun AiDoctorScreen(viewModel: MikroTikViewModel, onBack: () -> Unit) {
                     suggestedFixes = emptyList()
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 diagnosis = "تعذر تحليل البيانات: ${e.message ?: "خطأ اتصال أو استجابة غير متوافقة"}"
             } finally {
                 isAnalyzing = false
