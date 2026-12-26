@@ -831,8 +831,12 @@ class ParallelVoucherEngine(
                     // Reconcile BEFORE any re-add: unknown execution must
                     // never become a duplicate.
                     val found = try {
-                        worker.session?.findUser(card.username)
+                        // Capture the session first: findUser returning
+                        // null means "not on the router", a valid
+                        // reconcile answer, not a missing session.
+                        val reconcileSession = worker.session
                             ?: throw IllegalStateException("لا جلسة متاحة للمصالحة")
+                        reconcileSession.findUser(card.username)
                     } catch (reconcileError: Exception) {
                         record(
                             failed(
@@ -961,8 +965,12 @@ class ParallelVoucherEngine(
                     // Reconcile: re-activating a profile that already stuck
                     // could double-assign, so check before retrying.
                     val found = try {
-                        worker.session?.findUser(card.username)
+                        // Capture the session first: findUser returning
+                        // null means "not on the router", a valid
+                        // reconcile answer, not a missing session.
+                        val reconcileSession = worker.session
                             ?: throw IllegalStateException("لا جلسة متاحة للمصالحة")
+                        reconcileSession.findUser(card.username)
                     } catch (reconcileError: Exception) {
                         record(
                             ParallelCardOutcome(
