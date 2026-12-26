@@ -89,6 +89,9 @@ import com.example.domain.operations.SyncScope
 import com.example.domain.operations.SyncSection
 import com.example.domain.operations.SyncSectionResult
 import com.example.data.outbox.CardOutboxScheduler
+import com.example.domain.tools.FirewallFetchOutcome
+import com.example.domain.tools.FirewallSection
+import com.example.domain.tools.FirewallViewerLogic
 
 
 class MikroTikRepository(
@@ -8316,6 +8319,101 @@ class MikroTikRepository(
                 }
             }
         }
+    }
+
+    /**
+     * Reads ONE Firewall viewer section on the captured session,
+     * read-only (`print` with a restricted `.proplist`, no new
+     * connection, no write ever). The caller loads sections
+     * sequentially on demand so a weak router is never asked for
+     * everything at once. A section whose menu/package is absent
+     * fails alone with the router's own reason; a session change
+     * mid-read discards the result instead of publishing another
+     * router's rules. Cancellation is rethrown: the blocking socket
+     * read itself ends on reply/timeout, and its result is then
+     * discarded by the cancelled caller.
+     */
+    suspend fun fetchFirewallSection(
+        section: FirewallSection,
+    ): FirewallFetchOutcome {
+        val session = captureSession()
+            ?: return FirewallFetchOutcome.Failed(
+                if (_isConnected.value) requiresNativeApiMessage()
+                else "غير متصل بالراوتر"
+            )
+        val (generation, api) = session
+        return try {
+            withContext(AppDispatchers.io) {
+                if (!sessionGuard.isActive(generation)) {
+                    return@withContext FirewallFetchOutcome.StaleSession
+                }
+                val rows = if (section == FirewallSection.CONNECTION_TRACKING) {
+                    readConnectionTrackingRows(api)
+                } else {
+                    printWithProplist(api, section.command, section.proplist)
+                }
+                if (!sessionGuard.isActive(generation)) {
+                    FirewallFetchOutcome.StaleSession
+                } else {
+                    FirewallFetchOutcome.Loaded(
+                        FirewallViewerLogic.mapRows(section, rows)
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: StaleSessionException) {
+            FirewallFetchOutcome.StaleSession
+        } catch (e: Exception) {
+            FirewallFetchOutcome.Failed(
+                "تعذر قراءة قسم ${section.titleAr}: ${e.message ?: "خطأ غير معروف من الراوتر"}"
+            )
+        }
+    }
+
+    /**
+     * Connection-tracking settings plus the current connection count
+     * only — never the full connection table, which can hold thousands
+     * of rows on a weak router. Older v6 minors may not expose every
+     * timeout field (or `total-entries`): a !trap retries once with a
+     * smaller proplist, and a missing count falls back to counting
+     * `.id` rows only, discarding them immediately.
+     */
+    private fun readConnectionTrackingRows(
+        api: MikroTikNativeApi,
+    ): List<Map<String, String>> {
+        val section = FirewallSection.CONNECTION_TRACKING
+        val row = try {
+            api.executeStrict(section.command, ".proplist=${section.proplist}")
+        } catch (e: IOException) {
+            if (!api.lastErrorWasTrap()) throw e
+            try {
+                api.executeStrict(
+                    section.command,
+                    ".proplist=enabled,loose-tcp-tracking,max-entries,total-entries",
+                )
+            } catch (retry: IOException) {
+                if (!api.lastErrorWasTrap()) throw retry
+                api.executeStrict(
+                    section.command,
+                    ".proplist=enabled,max-entries",
+                )
+            }
+        }.firstOrNull() ?: throw IOException(
+            "لم يُرجع الراوتر إعدادات تتبّع الاتصالات؛ الحالة غير معروفة"
+        )
+        if (!row["total-entries"].isNullOrBlank()) return listOf(row)
+        val counted = try {
+            api.executeStrict(
+                "/ip/firewall/connection/print", ".proplist=.id",
+            ).size
+        } catch (e: Exception) {
+            // Named reason: the settings row is still valid without a
+            // count; the UI says the count is unavailable instead of
+            // inventing zero or failing the whole section.
+            return listOf(row)
+        }
+        return listOf(row + ("connection-count" to counted.toString()))
     }
 
     // Precise per-section display mapping: which RouterOS fields label each row.

@@ -45,7 +45,14 @@ import com.example.data.repository.MikroTikRepository
 import com.example.ui.components.AppFeedback
 import com.example.core.security.CryptoManager
 import com.example.core.telemetry.OperationTelemetry
+import com.example.domain.tools.FirewallFetchOutcome
+import com.example.domain.tools.FirewallLoadProgress
+import com.example.domain.tools.FirewallSection
+import com.example.domain.tools.FirewallSectionState
+import com.example.domain.tools.FirewallViewerLogic
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1595,6 +1602,199 @@ class MikroTikViewModel(
         onError: (String) -> Unit
     ) {
         repository.fetchGenericSectionData(categoryKey, onSuccess, onError)
+    }
+
+    // ---- Firewall viewer (read-only, on demand, sequential) ----
+    // Sections load one at a time only when opened/refreshed, never by
+    // polling and never in parallel: Shehab's router is weak. State is
+    // keyed to the router session generation; a logout/re-login resets
+    // it so one router's rules never show under another.
+    private val _firewallSections =
+        MutableStateFlow<Map<FirewallSection, FirewallSectionState>>(
+            FirewallViewerLogic.sections.associateWith {
+                FirewallSectionState.NotLoaded
+            }
+        )
+    val firewallSections:
+        StateFlow<Map<FirewallSection, FirewallSectionState>> =
+        _firewallSections.asStateFlow()
+
+    private val _firewallLoadProgress =
+        MutableStateFlow<FirewallLoadProgress?>(null)
+    val firewallLoadProgress: StateFlow<FirewallLoadProgress?> =
+        _firewallLoadProgress.asStateFlow()
+
+    private val firewallJobs = mutableMapOf<FirewallSection, Job>()
+    private var firewallLoadAllJob: Job? = null
+    private var firewallGeneration: Long? = null
+    // True when load-all was stopped by leaving/resetting, so its
+    // completion callback must not copy anything behind the user.
+    private var firewallLoadAllDoneSuppressed = false
+
+    private fun resetFirewallSections() {
+        firewallLoadAllDoneSuppressed = true
+        firewallJobs.values.forEach { it.cancel() }
+        firewallJobs.clear()
+        firewallLoadAllJob?.cancel()
+        firewallLoadAllJob = null
+        _firewallLoadProgress.value = null
+        _firewallSections.value = FirewallViewerLogic.sections.associateWith {
+            FirewallSectionState.NotLoaded
+        }
+    }
+
+    /**
+     * Called when the Firewall screen is shown and whenever the
+     * connection changes: a different session generation means the
+     * loaded rules belong to another router and are dropped.
+     */
+    fun syncFirewallSession() {
+        val generation = repository.currentSessionGeneration()
+        if (generation != firewallGeneration) {
+            firewallGeneration = generation
+            resetFirewallSections()
+        }
+    }
+
+    private fun setFirewallState(
+        section: FirewallSection,
+        state: FirewallSectionState,
+    ) {
+        _firewallSections.value = _firewallSections.value + (section to state)
+    }
+
+    private suspend fun loadFirewallSectionNow(section: FirewallSection) {
+        val generation = repository.currentSessionGeneration()
+        if (generation != firewallGeneration) {
+            firewallGeneration = generation
+            resetFirewallSections()
+        }
+        val previous = _firewallSections.value[section]?.dataOrNull
+        setFirewallState(section, FirewallSectionState.Loading(previous))
+        val outcome = repository.fetchFirewallSection(section)
+        if (repository.currentSessionGeneration() != generation) {
+            // Session switched under the read: drop everything rather
+            // than publish the old router's rules in the new session.
+            firewallGeneration = repository.currentSessionGeneration()
+            resetFirewallSections()
+            return
+        }
+        when (outcome) {
+            is FirewallFetchOutcome.Loaded ->
+                setFirewallState(section, FirewallSectionState.Loaded(outcome.data))
+            is FirewallFetchOutcome.Failed ->
+                setFirewallState(
+                    section,
+                    FirewallSectionState.Failed(outcome.message, previous),
+                )
+            FirewallFetchOutcome.StaleSession -> resetFirewallSections()
+        }
+    }
+
+    /** Loads one section on demand; a loaded section reloads only forced. */
+    fun loadFirewallSection(section: FirewallSection, force: Boolean = false) {
+        if (firewallLoadAllJob?.isActive == true) return
+        val current = _firewallSections.value[section]
+        if (current is FirewallSectionState.Loading) return
+        if (current is FirewallSectionState.Loaded && !force) return
+        firewallJobs[section]?.cancel()
+        firewallJobs[section] = viewModelScope.launch {
+            try {
+                loadFirewallSectionNow(section)
+            } catch (e: CancellationException) {
+                // Cancelled by leaving the screen or switching session:
+                // restore the pre-load state, never a stuck spinner.
+                val state = _firewallSections.value[section]
+                if (state is FirewallSectionState.Loading) {
+                    val previous = state.previous
+                    setFirewallState(
+                        section,
+                        if (previous != null) {
+                            FirewallSectionState.Loaded(previous)
+                        } else {
+                            FirewallSectionState.NotLoaded
+                        },
+                    )
+                }
+                throw e
+            }
+        }
+    }
+
+    /**
+     * Loads every not-yet-loaded section strictly one after another
+     * (for copy-everything), reporting real progress. [onDone] receives
+     * true when the user cancelled before the queue finished; sections
+     * already loaded stay loaded and copyable either way.
+     */
+    fun loadAllFirewallSections(onDone: (cancelled: Boolean) -> Unit) {
+        if (firewallLoadAllJob?.isActive == true) return
+        val queue = FirewallViewerLogic.sections.filter {
+            _firewallSections.value[it] !is FirewallSectionState.Loaded
+        }
+        if (queue.isEmpty()) {
+            onDone(false)
+            return
+        }
+        firewallJobs.values.forEach { it.cancel() }
+        firewallJobs.clear()
+        firewallLoadAllDoneSuppressed = false
+        firewallLoadAllJob = viewModelScope.launch {
+            var cancelled = false
+            try {
+                queue.forEachIndexed { index, section ->
+                    ensureActive()
+                    _firewallLoadProgress.value = FirewallLoadProgress(
+                        completed = index,
+                        total = queue.size,
+                        currentTitleAr = section.titleAr,
+                    )
+                    loadFirewallSectionNow(section)
+                }
+                _firewallLoadProgress.value = FirewallLoadProgress(
+                    completed = queue.size,
+                    total = queue.size,
+                    currentTitleAr = "",
+                )
+            } catch (e: CancellationException) {
+                cancelled = true
+                val loading = _firewallSections.value.filterValues {
+                    it is FirewallSectionState.Loading
+                }
+                loading.forEach { (section, state) ->
+                    val previous = (state as FirewallSectionState.Loading).previous
+                    setFirewallState(
+                        section,
+                        if (previous != null) {
+                            FirewallSectionState.Loaded(previous)
+                        } else {
+                            FirewallSectionState.NotLoaded
+                        },
+                    )
+                }
+            } finally {
+                _firewallLoadProgress.value = null
+                firewallLoadAllJob = null
+            }
+            if (!firewallLoadAllDoneSuppressed) onDone(cancelled)
+        }
+    }
+
+    /** User pressed cancel during load-all: report it, keep loaded data. */
+    fun cancelFirewallLoadAll() {
+        firewallLoadAllJob?.cancel()
+    }
+
+    /**
+     * Stops in-flight Firewall reads (leaving the screen). A blocking
+     * socket read already sent ends on reply/timeout and its result is
+     * discarded; no further section is requested.
+     */
+    fun cancelFirewallLoads() {
+        firewallLoadAllDoneSuppressed = true
+        firewallLoadAllJob?.cancel()
+        firewallJobs.values.forEach { it.cancel() }
+        firewallJobs.clear()
     }
 
     fun addNetwatch(

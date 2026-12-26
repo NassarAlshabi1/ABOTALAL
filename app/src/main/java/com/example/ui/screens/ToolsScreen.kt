@@ -53,6 +53,7 @@ sealed class ToolsActiveView {
     object LogManager : ToolsActiveView()
     object CloudManager : ToolsActiveView()
     object AiDoctor : ToolsActiveView()
+    object Firewall : ToolsActiveView()
     data class GenericTool(val key: String, val title: String, val subtitle: String) : ToolsActiveView()
 }
 
@@ -122,6 +123,13 @@ fun ToolsScreen(
 
         is ToolsActiveView.AiDoctor -> {
             AiDoctorScreen(viewModel = viewModel, onBack = { activeSubView = ToolsActiveView.MainList })
+        }
+
+        is ToolsActiveView.Firewall -> {
+            FirewallScreen(
+                viewModel = viewModel,
+                onBack = { activeSubView = ToolsActiveView.MainList }
+            )
         }
 
         is ToolsActiveView.GenericTool -> {
@@ -524,12 +532,13 @@ fun ToolsScreen(
                            SECTION 4: جدار الحماية (FIREWALL) [6] (SCREENSHOT 3)
                            ======================================================== */
                         item {
-                            SectionHeader(title = "جدار الحماية (Firewall) — عرض فقط", count = 6)
+                            SectionHeader(title = "جدار الحماية (Firewall) — عرض فقط", count = 7)
                         }
 
                         item {
                             ToolsGrid(
                                 items = listOf(
+                                    ToolGridItem("firewall_all", "كل أقسام Firewall مع النسخ (عرض فقط)", Icons.Filled.Security, Brand.primary),
                                     ToolGridItem("nat", "قواعد NAT (عرض فقط)", Icons.AutoMirrored.Filled.Rule, Brand.warning),
                                     ToolGridItem("firewall_filter", "قواعد التصفية Filter (عرض فقط)", Icons.Filled.FilterList, Brand.error),
                                     // Single address-list card: the router returns one
@@ -541,7 +550,11 @@ fun ToolsScreen(
                                     ToolGridItem("layer7", "بروتوكولات Layer7 (عرض فقط)", Icons.Filled.Layers, Brand.accent)
                                 ),
                                 onItemClick = { item ->
-                                    activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "عرض قراءة فقط — جدار الحماية وقواعد الفلترة")
+                                    if (item.id == "firewall_all") {
+                                        activeSubView = ToolsActiveView.Firewall
+                                    } else {
+                                        activeSubView = ToolsActiveView.GenericTool(item.id, item.title, "عرض قراءة فقط — جدار الحماية وقواعد الفلترة")
+                                    }
                                 }
                             )
                         }
