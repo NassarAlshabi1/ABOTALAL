@@ -686,9 +686,10 @@ object DistributorLedger {
 
     fun formatMinor(minor: Long): String {
         val sign = if (minor < 0) "-" else ""
-        val abs = kotlin.math.abs(minor)
-        val whole = abs / MINOR_PER_UNIT
-        val fraction = (abs % MINOR_PER_UNIT).toInt()
+        // Divide first: abs(Long.MIN_VALUE) stays negative and would
+        // corrupt the output; the quotient always fits.
+        val whole = kotlin.math.abs(minor / MINOR_PER_UNIT)
+        val fraction = kotlin.math.abs((minor % MINOR_PER_UNIT).toInt())
         return when {
             fraction == 0 -> "$sign$whole"
             fraction % 10 == 0 -> "$sign$whole.${fraction / 10}"

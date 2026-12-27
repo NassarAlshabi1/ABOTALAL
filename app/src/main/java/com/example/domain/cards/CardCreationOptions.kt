@@ -212,18 +212,21 @@ object CardCreationOptions {
 
     /** Nominal last sequence number, or null for an empty/invalid range. */
     fun sequenceEnd(start: Long, count: Long): Long? =
-        if (start < 1L || count < 1L) null else start + count - 1L
+        if (start < 1L || count < 1L || start > Long.MAX_VALUE - count + 1L) null
+        else start + count - 1L
 
     /** Card count of an inclusive start..end range, or null when invalid. */
     fun sequenceCount(start: Long, end: Long): Long? =
-        if (start < 1L || end < start) null else end - start + 1L
+        if (start < 1L || end < start || end - start == Long.MAX_VALUE) null
+        else end - start + 1L
 
     /** Whole print pages needed for [cards] at [cardsPerPage] per page. */
     fun pagesForCards(cards: Int, cardsPerPage: Int): Int =
         if (cards <= 0 || cardsPerPage <= 0) {
             0
         } else {
-            (cards + cardsPerPage - 1) / cardsPerPage
+            ((cards.toLong() + cardsPerPage - 1L) / cardsPerPage)
+                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         }
 
     /** Cards filling [pages] whole pages at [cardsPerPage] per page. */

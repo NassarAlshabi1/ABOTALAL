@@ -768,7 +768,18 @@ object CardImport {
         } catch (e: NumberFormatException) {
             return raw
         }
-        val plain = decimal.stripTrailingZeros().toPlainString()
+        val stripped = decimal.stripTrailingZeros()
+        // Estimate the plain length BEFORE materializing it: a 12-char
+        // cell like 1E+100000000 would otherwise allocate a 100M-char
+        // string before the length check below could reject it.
+        val scale = stripped.scale().toLong()
+        val plainLength = if (scale <= 0L) {
+            stripped.precision().toLong() - scale
+        } else {
+            maxOf(stripped.precision().toLong(), scale + 1L) + 1L
+        }
+        if (plainLength > MAX_CELL_LENGTH) return raw
+        val plain = stripped.toPlainString()
         return if (plain.length > MAX_CELL_LENGTH) raw else plain
     }
 

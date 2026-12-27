@@ -175,12 +175,47 @@ object RouterToolsLogic {
         )
     }
 
-    fun pageCount(itemCount: Int, pageSize: Int = PAGE_SIZE): Int =
-        if (itemCount <= 0) 1 else (itemCount + pageSize - 1) / pageSize
+    /**
+     * RouterOS duration (validity/uptime-limit): components like 4w2d,
+     * each unit at most once, total strictly positive and at most ten
+     * years. A shape-only regex accepted 0s (instant expiry on a sold
+     * card), 999999999999w (router-side overflow) and 1d1d.
+     */
+    fun isRouterOsDuration(value: String): Boolean {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty() || trimmed.length > 32) return false
+        val component = Regex("(\\d+)([smhdw])", RegexOption.IGNORE_CASE)
+        var rest = trimmed
+        var totalSeconds = 0L
+        val seenUnits = mutableSetOf<Char>()
+        while (rest.isNotEmpty()) {
+            val match = component.matchAt(rest, 0) ?: return false
+            val amount = match.groupValues[1].toLongOrNull() ?: return false
+            val unit = match.groupValues[2].lowercase()[0]
+            if (!seenUnits.add(unit)) return false
+            val unitSeconds = when (unit) {
+                's' -> 1L; 'm' -> 60L; 'h' -> 3_600L; 'd' -> 86_400L; else -> 604_800L
+            }
+            if (amount > MAX_DURATION_SECONDS / unitSeconds) return false
+            totalSeconds += amount * unitSeconds
+            if (totalSeconds > MAX_DURATION_SECONDS) return false
+            rest = rest.substring(match.value.length)
+        }
+        return totalSeconds > 0L
+    }
+
+    private const val MAX_DURATION_SECONDS = 10L * 365L * 86_400L
+
+    fun pageCount(itemCount: Int, pageSize: Int = PAGE_SIZE): Int {
+        val size = pageSize.coerceAtLeast(1)
+        return if (itemCount <= 0) 1
+        else ((itemCount.toLong() + size - 1L) / size).toInt()
+    }
 
     fun <T> pageSlice(items: List<T>, page: Int, pageSize: Int = PAGE_SIZE): List<T> {
-        val safePage = page.coerceIn(0, pageCount(items.size, pageSize) - 1)
-        return items.drop(safePage * pageSize).take(pageSize)
+        val size = pageSize.coerceAtLeast(1)
+        val safePage = page.coerceIn(0, pageCount(items.size, size) - 1)
+        return items.drop(safePage * size).take(size)
     }
 
     // ------------------------------------------------------------------

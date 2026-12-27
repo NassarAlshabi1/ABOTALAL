@@ -58,6 +58,18 @@ data class UserManagerUser(
         "UserManagerUser(username=$username, password=***, profile=$profile, active=$active)"
 }
 
+/**
+ * UM profile price from a router reply, in whole currency units.
+ * Fractional prices created outside the app (WinBox 10.5) round the
+ * same way the Room migration rounds them, never truncate; negative
+ * or non-finite values become 0 and huge values saturate.
+ */
+internal fun parseUmProfilePrice(raw: String?): Int {
+    val value = raw?.trim()?.toDoubleOrNull() ?: return 0
+    if (!value.isFinite() || value <= 0.0) return 0
+    return kotlin.math.round(value).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
+}
+
 data class UserManagerProfile(
     val name: String,
     val validity: String = "30d",

@@ -246,13 +246,19 @@ object RouterHealthPolicy {
     fun usedPercent(total: Long, free: Long): Int? {
         if (total <= 0L || free < 0L) return null
         val used = (total - free).coerceIn(0L, total)
-        return ((used * 100L) / total).toInt().coerceIn(0, 100)
+        return percentOf(used, total)
     }
 
     fun ratioPercent(part: Long, total: Long): Int? {
         if (total <= 0L || part < 0L) return null
-        return ((part.coerceAtMost(total) * 100L) / total).toInt().coerceIn(0, 100)
+        return percentOf(part.coerceAtMost(total), total)
     }
+
+    // BigInteger: part * 100 overflows Long when a router (or a hostile
+    // simulator) reports totals near Long.MAX_VALUE.
+    private fun percentOf(part: Long, total: Long): Int =
+        (java.math.BigInteger.valueOf(part) * java.math.BigInteger.valueOf(100L) /
+            java.math.BigInteger.valueOf(total)).toInt().coerceIn(0, 100)
 }
 
 data class HomeOperationsSummary(

@@ -1255,7 +1255,7 @@ class MikroTikRepository(
                     val name = p["name"] ?: p["name-for-users"] ?: "default"
                     val lim = limitations[name] ?: emptyMap()
                     val validity = p["validity"]?.takeIf { it.isNotBlank() } ?: ""
-                    val priceVal = p["price"]?.toDoubleOrNull()?.toInt() ?: 0
+                    val priceVal = parseUmProfilePrice(p["price"])
                     val dlLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited"
                     val upLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited"
                     UserManagerProfile(
@@ -1531,7 +1531,7 @@ class MikroTikRepository(
             UserManagerProfile(
                 name = name,
                 validity = profile["validity"]?.takeIf { it.isNotBlank() } ?: "",
-                price = profile["price"]?.toDoubleOrNull()?.toInt() ?: 0,
+                price = parseUmProfilePrice(profile["price"]),
                 downloadLimit = lim["download-limit"] ?: lim["transfer-limit"]
                     ?: lim["rate-limit-rx"] ?: profile["download-limit"] ?: "unlimited",
                 uptimeLimit = lim["uptime-limit"] ?: lim["uptime"]
@@ -2308,7 +2308,7 @@ class MikroTikRepository(
                             UserManagerProfile(
                                 name = name,
                                 validity = p["validity"]?.takeIf { it.isNotBlank() } ?: "",
-                                price = p["price"]?.toDoubleOrNull()?.toInt() ?: 0,
+                                price = parseUmProfilePrice(p["price"]),
                                 downloadLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited",
                                 uptimeLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited",
                                 templateName = linkedTemplateName(name),
@@ -3235,7 +3235,7 @@ class MikroTikRepository(
     }
 
     private fun isRouterOsDuration(value: String): Boolean =
-        Regex("^(?:\\d+[smhdw])+$", RegexOption.IGNORE_CASE).matches(value.trim())
+        com.example.domain.tools.RouterToolsLogic.isRouterOsDuration(value)
 
     /**
      * Resolves the real User Manager customer on the router (v6:
@@ -5067,7 +5067,7 @@ class MikroTikRepository(
                             UserManagerProfile(
                                 name = name,
                                 validity = p["validity"]?.takeIf { it.isNotBlank() } ?: "",
-                                price = p["price"]?.toDoubleOrNull()?.toInt() ?: 0,
+                                price = parseUmProfilePrice(p["price"]),
                                 downloadLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited",
                                 uptimeLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited",
                                 templateName = linkedTemplateName(name),
@@ -7506,7 +7506,7 @@ class MikroTikRepository(
                     UserManagerProfile(
                         name = name,
                         validity = p["validity"]?.takeIf { it.isNotBlank() } ?: "",
-                        price = p["price"]?.toDoubleOrNull()?.toInt() ?: 0,
+                        price = parseUmProfilePrice(p["price"]),
                         downloadLimit = lim["download-limit"] ?: lim["transfer-limit"] ?: lim["rate-limit-rx"] ?: p["download-limit"] ?: "unlimited",
                         uptimeLimit = lim["uptime-limit"] ?: lim["uptime"] ?: p["uptime-limit"] ?: "unlimited",
                         templateName = linkedTemplateName(name),
