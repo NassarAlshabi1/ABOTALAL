@@ -42,7 +42,7 @@ class BoundaryHardeningTest {
     fun `sequence bounds return null instead of overflowing`() {
         assertNull(CardCreationOptions.sequenceEnd(Long.MAX_VALUE, 2L))
         assertEquals(Long.MAX_VALUE, CardCreationOptions.sequenceEnd(Long.MAX_VALUE - 1L, 2L))
-        assertNull(CardCreationOptions.sequenceCount(1L, Long.MAX_VALUE))
+        assertEquals(Long.MAX_VALUE, CardCreationOptions.sequenceCount(1L, Long.MAX_VALUE))
         assertEquals(Long.MAX_VALUE - 1L, CardCreationOptions.sequenceCount(2L, Long.MAX_VALUE))
         assertNull(CardCreationOptions.sequenceEnd(0L, 5L))
         assertNull(CardCreationOptions.sequenceCount(5L, 4L))

@@ -67,7 +67,10 @@ data class UserManagerUser(
 internal fun parseUmProfilePrice(raw: String?): Int {
     val value = raw?.trim()?.toDoubleOrNull() ?: return 0
     if (!value.isFinite() || value <= 0.0) return 0
-    return kotlin.math.round(value).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
+    // Half-up like the Room migration's SQL ROUND; kotlin.math.round is
+    // banker's rounding (10.5 -> 10) and would disagree with migrated data.
+    if (value >= Int.MAX_VALUE.toDouble()) return Int.MAX_VALUE
+    return kotlin.math.floor(value + 0.5).toInt()
 }
 
 data class UserManagerProfile(
