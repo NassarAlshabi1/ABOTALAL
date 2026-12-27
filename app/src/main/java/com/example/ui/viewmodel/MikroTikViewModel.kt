@@ -1630,8 +1630,12 @@ class MikroTikViewModel(
     // True when load-all was stopped by leaving/resetting, so its
     // completion callback must not copy anything behind the user.
     private var firewallLoadAllDoneSuppressed = false
+    // Monotonic run id: a cancelled load-all's finally/onDone must not
+    // clear or report over a newer run started immediately after it.
+    private var firewallLoadAllRun = 0
 
     private fun resetFirewallSections() {
+        firewallLoadAllRun++
         firewallLoadAllDoneSuppressed = true
         firewallJobs.values.forEach { it.cancel() }
         firewallJobs.clear()
@@ -1739,6 +1743,7 @@ class MikroTikViewModel(
         firewallJobs.values.forEach { it.cancel() }
         firewallJobs.clear()
         firewallLoadAllDoneSuppressed = false
+        val run = ++firewallLoadAllRun
         firewallLoadAllJob = viewModelScope.launch {
             var cancelled = false
             try {
@@ -1773,10 +1778,12 @@ class MikroTikViewModel(
                     )
                 }
             } finally {
-                _firewallLoadProgress.value = null
-                firewallLoadAllJob = null
+                if (run == firewallLoadAllRun) {
+                    _firewallLoadProgress.value = null
+                    if (firewallLoadAllJob === coroutineContext[Job]) firewallLoadAllJob = null
+                }
             }
-            if (!firewallLoadAllDoneSuppressed) onDone(cancelled)
+            if (run == firewallLoadAllRun && !firewallLoadAllDoneSuppressed) onDone(cancelled)
         }
     }
 
@@ -1791,6 +1798,7 @@ class MikroTikViewModel(
      * discarded; no further section is requested.
      */
     fun cancelFirewallLoads() {
+        firewallLoadAllRun++
         firewallLoadAllDoneSuppressed = true
         firewallLoadAllJob?.cancel()
         firewallJobs.values.forEach { it.cancel() }

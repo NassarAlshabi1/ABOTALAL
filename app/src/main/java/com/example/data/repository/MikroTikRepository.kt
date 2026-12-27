@@ -695,7 +695,7 @@ class MikroTikRepository(
         }
     }
 
-    private val lastIfaceCounters = mutableMapOf<String, Triple<Long, Long, Long>>()
+    private val lastIfaceCounters = java.util.concurrent.ConcurrentHashMap<String, Triple<Long, Long, Long>>()
 
     private fun speedFromDelta(name: String, rx: Long, tx: Long): Pair<Double, Double> {
         val now = System.currentTimeMillis()
@@ -978,7 +978,6 @@ class MikroTikRepository(
             try { api?.close() } catch (_: Exception) {}
             throw e
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
             if (!sessionGuard.isConnecting(generation)) {
                 try { api?.close() } catch (_: Exception) {}
                 return NativeConnectResult.Cancelled
@@ -1783,13 +1782,16 @@ class MikroTikRepository(
             repositoryScope.launch(AppDispatchers.main) { onComplete(failed) }
             return
         }
+        // Reset BEFORE claiming the run: a cancel pressed after the CAS
+        // must survive, and one pressed while idle must not poison the
+        // next run.
+        operationsSyncCancelRequested = false
         if (!operationsSyncInFlight.compareAndSet(false, true)) {
             repositoryScope.launch(AppDispatchers.main) {
                 onComplete(_operationsSyncState.value)
             }
             return
         }
-        operationsSyncCancelRequested = false
         val (generation, api) = session
         val routerKey = runCatching { RouterIdentity.of(connection) }.getOrNull()
         if (routerKey == null) {
@@ -2027,7 +2029,7 @@ class MikroTikRepository(
                 return@launchSessionBound
             } finally {
                 operationsSyncInFlight.set(false)
-                operationsSyncJob = null
+                if (operationsSyncJob === coroutineContext[Job]) operationsSyncJob = null
             }
             if (!sessionGuard.isActive(generation)) return@launchSessionBound
             val total = SyncPlan.sections(scope).size
@@ -4185,10 +4187,10 @@ class MikroTikRepository(
             if (sessionGuard.isActive(generation)) {
                 _userManagerUsers.update { list -> list.map(::applyTo) }
             }
-            runCatching {
+            runCatchingCancellable {
                 cacheUserManagerSnapshot(connection, freshUsers.map(::applyTo))
             }
-            val recordNote = runCatching {
+            val recordNote = runCatchingCancellable {
                 reconcileGeneratedBatchRecords(
                     routerKey = routerKey,
                     kind = resolvedKind,
@@ -4457,7 +4459,7 @@ class MikroTikRepository(
                 _userManagerUsers.value = reconciledUsers
             }
             runCatchingCancellable { cacheUserManagerSnapshot(connection, reconciledUsers) }
-            val recordNote = runCatching {
+            val recordNote = runCatchingCancellable {
                 reconcileBulkBatchRecords(
                     routerKey = routerKey,
                     action = action,
@@ -5197,7 +5199,7 @@ class MikroTikRepository(
             return
         }
         repositoryScope.launch {
-            val journal = runCatching { dao.byId(batchId) }.getOrNull()
+            val journal = runCatchingCancellable { dao.byId(batchId) }.getOrNull()
             if (journal == null) {
                 launch(AppDispatchers.main) {
                     onError("لم يُعثر على سجل الدفعة $batchId", emptyList())
@@ -5481,7 +5483,7 @@ class MikroTikRepository(
                         updatedAt = System.currentTimeMillis(),
                         cardsJson = encodeJournalCards(snapshot)
                     )
-                    val ok = runCatching {
+                    val ok = runCatchingCancellable {
                         val outboxDao = cardOutboxDao
                         if (outboxDao == null) {
                             dao.upsert(journalEntity)
@@ -5596,7 +5598,7 @@ class MikroTikRepository(
                 // stale snapshot.
                 if (resumeJournal != null) {
                     val fresh = batchJournalDao?.let {
-                        runCatching { it.byId(resumeJournal.batchId) }.getOrNull()
+                        runCatchingCancellable { it.byId(resumeJournal.batchId) }.getOrNull()
                     }
                     if (fresh == null || fresh.state != "IN_PROGRESS" ||
                         fresh.updatedAt != resumeJournal.updatedAt ||
@@ -5917,7 +5919,7 @@ class MikroTikRepository(
                 _hotspotUsers.update { current ->
                     users + current.filter { it.name !in onRouterNames }
                 }
-                runCatching {
+                runCatchingCancellable {
                     cacheDao.insertHotspotUsers(
                         users.map { toCachedHotspotUser(it, connection) }
                     )
@@ -7186,7 +7188,8 @@ class MikroTikRepository(
                     try {
                         api.executeStrict("/ip/hotspot/set", mapOf("numbers" to id, "disabled" to "no"))
                     } catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        // Rollback must run to completion even under
+                        // cancellation: a skipped server stays disabled.
                         stillDisabled.add(id)
                     }
                 }
