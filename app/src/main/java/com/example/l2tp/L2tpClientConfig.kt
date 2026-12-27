@@ -17,6 +17,10 @@ data class L2tpClientConfig(
     val password: String,
     val displayName: String = "",
 ) {
+    // Secrets must never reach a log line through the data-class default.
+    override fun toString(): String =
+        "L2tpClientConfig(host=$host, port=$port, presharedKey=***, username=$username, password=***, displayName=$displayName)"
+
     fun writeTo(intent: Intent): Intent = intent.apply {
         putExtra(EXTRA_HOST, host)
         putExtra(EXTRA_PORT, port)

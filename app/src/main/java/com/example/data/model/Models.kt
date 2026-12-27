@@ -12,7 +12,10 @@ data class HotspotUser(
     val disabled: Boolean = false,
     val bytesOut: Long = 0,
     val bytesIn: Long = 0
-)
+) {
+    override fun toString(): String =
+        "HotspotUser(id=$id, name=$name, password=***, profile=$profile, disabled=$disabled)"
+}
 
 data class HotspotActive(
     val id: String = UUID.randomUUID().toString(),
@@ -50,6 +53,9 @@ data class UserManagerUser(
     /** Expiry confirmed by RouterOS after use; disabled cards are never swept automatically. */
     val isConfirmedExpired: Boolean
         get() = active && profileExpired && uptimeUsed.isNotBlank() && uptimeUsed != "0s"
+
+    override fun toString(): String =
+        "UserManagerUser(username=$username, password=***, profile=$profile, active=$active)"
 }
 
 data class UserManagerProfile(
@@ -196,7 +202,10 @@ data class TelegramBotItem(
      *  must not be erased by a later save — only an explicitly entered new
      *  token replaces it. Not persisted as a field; re-derived on load. */
     val tokenDecryptFailed: Boolean = false
-)
+) {
+    override fun toString(): String =
+        "TelegramBotItem(id=$id, name=$name, token=***, chatId=$chatId, isDefault=$isDefault)"
+}
 
 data class TelegramNotificationSettings(
     val notifyNewCardSold: Boolean = false,

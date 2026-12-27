@@ -154,9 +154,24 @@ internal object AiFixGuard {
         }
         require(params.isNotEmpty()) { "الأمر بلا وسائط." }
 
-        if (path == "/ip/service/set" && params["disabled"].equals("yes", ignoreCase = true)) {
+        if (path == "/ip/service/set") {
             val numbers = params["numbers"].orEmpty().split(',').map { it.trim().lowercase() }
-            require(numbers.none { it == "api" || it == "api-ssl" }) { "لا يمكن تعطيل خدمة API التي يستخدمها التطبيق." }
+            // A numeric index (numbers=3) names whatever service sits at
+            // that position in the router's own ordering, which the app
+            // cannot verify here; it could be api itself. Names only.
+            require(numbers.none { it.isNotEmpty() && it.all(Char::isDigit) }) {
+                "تعيين خدمة بفهرس رقمي في إصلاح AI مرفوض؛ استخدم اسم الخدمة."
+            }
+            if (params["disabled"].equals("yes", ignoreCase = true)) {
+                require(numbers.none { it == "api" || it == "api-ssl" }) { "لا يمكن تعطيل خدمة API التي يستخدمها التطبيق." }
+            }
+        }
+        // Enabling an open relay/proxy surface is never a safe automatic
+        // fix, whatever the model claims; disabling stays allowed.
+        if (path in setOf("/ip/proxy/set", "/ip/socks/set", "/ip/upnp/set", "/tool/bandwidth-server/set")) {
+            require(!params["enabled"].equals("yes", ignoreCase = true)) {
+                "تفعيل خدمة مفتوحة (Proxy/SOCKS/UPnP/Bandwidth) عبر إصلاح AI مرفوض."
+            }
         }
         if (path.endsWith("/firewall/filter/add") || path.endsWith("/firewall/filter/set")) {
             if (params["action"].equals("drop", ignoreCase = true) &&

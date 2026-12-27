@@ -40,9 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,6 +59,7 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.Radii
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.netCraftColors
+import com.example.ui.components.copySensitiveText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.security.SecureRandom
@@ -357,13 +356,13 @@ fun RadiusCloudScreen(onBack: () -> Unit) {
                             enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)
                         ) { Text("إنشاء دفعة كروت", fontFamily = CairoFontFamily) }
                         if (generated.isNotEmpty()) {
-                            val clipboard = LocalClipboardManager.current
+                            val clipContext = LocalContext.current
                             OutlinedButton(
                                 onClick = {
-                                    clipboard.setText(
-                                        AnnotatedString(
-                                            generated.joinToString("\n") { "${it.username}  ${it.password}" }
-                                        )
+                                    copySensitiveText(
+                                        clipContext,
+                                        "radius-cards",
+                                        generated.joinToString("\n") { "${it.username}  ${it.password}" }
                                     )
                                     status = "نُسخت ${generated.size} كروت إلى الحافظة"
                                     isError = false

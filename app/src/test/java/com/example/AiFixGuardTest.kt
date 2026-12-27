@@ -141,4 +141,30 @@ class AiFixGuardTest {
             listOf(AiFix("x", "low", "", listOf("/ip/firewall/filter/add chain=input action=accept src-address=192.168.1.0/24"))))
         assertEquals(1, plan.size)
     }
+
+    @Test
+    fun `numeric service index and open relay enable are rejected`() {
+        val dangerous = listOf(
+            "/ip/service/set numbers=3 disabled=yes",
+            "/ip/service/set numbers=1,api disabled=yes",
+            "/ip/socks/set enabled=yes",
+            "/ip/proxy/set enabled=yes",
+            "/ip/upnp/set enabled=yes",
+            "/tool/bandwidth-server/set enabled=yes"
+        )
+        for (command in dangerous) {
+            try {
+                AiFixGuard.buildSafePlan(listOf(AiFix("x", "high", "", listOf(command))))
+                org.junit.Assert.fail("must reject: $command")
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        // Named, safe counterparts still pass.
+        val plan = AiFixGuard.buildSafePlan(
+            listOf(AiFix("x", "low", "", listOf(
+                "/ip/service/set numbers=telnet disabled=yes",
+                "/ip/socks/set enabled=no"
+            ))))
+        assertEquals(2, plan.size)
+    }
 }
