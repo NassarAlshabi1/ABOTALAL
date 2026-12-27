@@ -295,7 +295,14 @@ class ParallelVoucherEngineTest {
                 sessionFactory = { FakeSession(router) }
             )
         }
-        delay(300) // let workers park inside blocking adds
+        // Wait until workers are actually parked inside blocking adds;
+        // a fixed sleep races slow CI and cancels before they park.
+        var waitedMs = 0
+        while (router.inFlightAdds.get() < 4 && waitedMs < 5_000) {
+            delay(10)
+            waitedMs += 10
+        }
+        assertEquals(4, router.inFlightAdds.get())
         job.cancel()
         job.join()
         val result = captured!!

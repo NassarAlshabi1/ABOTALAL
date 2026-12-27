@@ -194,7 +194,21 @@ def run_audit() -> dict[str, object]:
             "non_null_assertions": dict(list(bang_bang_files.items())[:10]),
             "empty_catch_blocks": empty_catch_files,
         },
-        "red_flags": check_red_flags(),
+        "red_flags": check_red_flags() + (
+            [{
+                "severity": "P2",
+                "id": "empty-catch-above-baseline",
+                "file": "app/src/main/java",
+                "detail": f"Empty catch blocks {empty_catch_total} exceed the audited baseline 26; justify each new one or handle the error.",
+            }] if empty_catch_total > 26 else []
+        ) + (
+            [{
+                "severity": "P2",
+                "id": "non-null-assertions-returned",
+                "file": "app/src/main/java",
+                "detail": f"{bang_bang_total} !! sites; the audited baseline is zero.",
+            }] if bang_bang_total > 0 else []
+        ),
     }
 
 

@@ -2696,8 +2696,12 @@ class MikroTikRepository(
 
     private fun tickNativeDashboard(api: MikroTikNativeApi, connection: RouterConnection, counter: Int, generation: Long) {
         try {
-            // Heartbeat + CPU / Resource update (Every 3 seconds)
-            val resList = api.execute("/system/resource/print")
+            // Heartbeat + CPU / Resource update (every ticker tick, 5s).
+            // proplist: only consumed fields, for the weak router CPU.
+            val resList = api.executeStrict(
+                "/system/resource/print",
+                ".proplist=total-memory,free-memory,cpu-load,uptime,version,board-name"
+            )
             if (!sessionGuard.isActive(generation)) return
             if (resList.isNotEmpty()) {
                 val res = resList.first()
@@ -2721,11 +2725,18 @@ class MikroTikRepository(
                 )
             }
 
-            // Every 9 seconds: Refresh active users & interfaces
+            // Every 3rd tick (15s): refresh active users & interfaces.
+            // executeStrict distinguishes "zero active" (publish the
+            // empty list) from a failed read (throw -> telemetry, keep
+            // the old list); plain execute conflated them and left the
+            // last user displayed as active forever.
             if (counter % 3 == 0) {
                 if (!sessionGuard.isActive(generation)) return
-                val actList = api.execute("/ip/hotspot/active/print")
-                if (actList.isNotEmpty()) {
+                val actList = api.executeStrict(
+                    "/ip/hotspot/active/print",
+                    ".proplist=.id,user,address,mac-address,uptime,bytes-in,bytes-out"
+                )
+                if (sessionGuard.isActive(generation)) {
                     _activeHotspot.value = actList.map {
                         HotspotActive(
                             id = it[".id"] ?: UUID.randomUUID().toString(),
@@ -2740,24 +2751,12 @@ class MikroTikRepository(
                 }
 
                 if (!sessionGuard.isActive(generation)) return
-                val ifList = api.execute("/interface/print")
-                if (ifList.isNotEmpty() && sessionGuard.isActive(generation)) {
-                    _interfaces.value = ifList.map {
-                        val ifName = it["name"] ?: "ether1"
-                        val rx = it["rx-byte"]?.toLongOrNull() ?: 0L
-                        val tx = it["tx-byte"]?.toLongOrNull() ?: 0L
-                        val (rxSpd, txSpd) = speedFromDelta(ifName, rx, tx)
-                        InterfaceStats(
-                            name = ifName,
-                            type = it["type"] ?: "ether",
-                            rxByte = rx,
-                            txByte = tx,
-                            rxSpeedKbps = rxSpd,
-                            txSpeedKbps = txSpd,
-                            running = it["running"] == "true",
-                            disabled = it["disabled"] == "true"
-                        )
-                    }
+                val ifList = api.executeStrict(
+                    "/interface/print",
+                    ".proplist=name,type,running,disabled,rx-byte,tx-byte"
+                )
+                if (sessionGuard.isActive(generation)) {
+                    _interfaces.value = ifList.map(::interfaceStats)
                 }
             }
         } catch (e: CancellationException) {
@@ -2774,26 +2773,33 @@ class MikroTikRepository(
         }
     }
 
+    /**
+     * One conversion for both interface readers (ticker + refresh), so
+     * the same interface cannot flip state depending on which path
+     * updated last. Missing running/disabled means not claimed: false.
+     */
+    private fun interfaceStats(row: Map<String, String>): InterfaceStats {
+        val name = row["name"].orEmpty()
+        val rx = row["rx-byte"]?.toLongOrNull() ?: 0L
+        val tx = row["tx-byte"]?.toLongOrNull() ?: 0L
+        val (rxSpeed, txSpeed) = speedFromDelta(name, rx, tx)
+        return InterfaceStats(
+            name = name,
+            type = row["type"].orEmpty(),
+            rxByte = rx,
+            txByte = tx,
+            rxSpeedKbps = rxSpeed,
+            txSpeedKbps = txSpeed,
+            running = row["running"]?.equals("true", ignoreCase = true) ?: false,
+            disabled = row["disabled"]?.equals("true", ignoreCase = true) ?: false
+        )
+    }
+
     private fun refreshNativeInterfaces(api: MikroTikNativeApi, generation: Long) {
         try {
             val rows = api.execute("/interface/print", ".proplist=name,type,running,disabled,rx-byte,tx-byte")
             if (!sessionGuard.isActive(generation)) return
-            _interfaces.value = rows.map { row ->
-                val name = row["name"].orEmpty()
-                val rxBytes = row["rx-byte"]?.toLongOrNull() ?: 0L
-                val txBytes = row["tx-byte"]?.toLongOrNull() ?: 0L
-                val (rxSpeed, txSpeed) = speedFromDelta(name, rxBytes, txBytes)
-                InterfaceStats(
-                    name = name,
-                    type = row["type"].orEmpty(),
-                    rxByte = rxBytes,
-                    txByte = txBytes,
-                    rxSpeedKbps = rxSpeed,
-                    txSpeedKbps = txSpeed,
-                    running = row["running"]?.equals("true", ignoreCase = true) ?: true,
-                    disabled = row["disabled"]?.equals("true", ignoreCase = true) ?: false
-                )
-            }
+            _interfaces.value = rows.map(::interfaceStats)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             OperationTelemetry.record(
@@ -3266,16 +3272,6 @@ class MikroTikRepository(
      *  the only valid flavor. No v7 probe or command is ever sent. */
     @Suppress("UNUSED_PARAMETER")
     private fun detectUmFlavor(api: MikroTikNativeApi): UmFlavor = UmFlavor.V6
-
-
-    /** RouterOS v6 may encode an exhausted User Manager profile as an empty
-     * actual-profile, "none", "-", or "unknown" depending on the v6 minor
-     * release. All of these mean that the assigned profile is no longer active.
-     */
-    private fun isExpiredActualProfile(assigned: String?, actual: String?): Boolean {
-        if (assigned.isNullOrBlank()) return false
-        return actual.isNullOrBlank() || actual.trim().lowercase() in setOf("none", "-", "unknown")
-    }
 
     /** Authoritative expiry signal from RouterOS: a user-profile entry in
      *  `used` state with no live entry for the same user. Works on v6 too and
