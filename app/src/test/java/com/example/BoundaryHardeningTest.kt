@@ -4,7 +4,7 @@ import com.example.data.model.parseUmProfilePrice
 import com.example.domain.cards.CardCreationOptions
 import com.example.domain.cards.CardImport
 import com.example.domain.distributor.DistributorLedger
-import com.example.domain.operations.OperationsCenter
+import com.example.domain.operations.RouterHealthPolicy
 import com.example.domain.tools.RouterToolsLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,16 +89,16 @@ class BoundaryHardeningTest {
         assertEquals(5, RouterToolsLogic.pageCount(5, 0))
         assertEquals(5, RouterToolsLogic.pageCount(5, -1))
         assertEquals(listOf(3), RouterToolsLogic.pageSlice(listOf(1, 2, 3), Int.MAX_VALUE, 0))
-        assertEquals(emptyList<Int>(), RouterToolsLogic.pageSlice(emptyList(), 0, 0))
+        assertEquals(emptyList<Int>(), RouterToolsLogic.pageSlice(emptyList<Int>(), 0, 0))
     }
 
     @Test
     fun `percent does not overflow near Long MAX`() {
-        assertEquals(100, OperationsCenter.usedPercent(Long.MAX_VALUE, 0L))
-        assertEquals(0, OperationsCenter.usedPercent(Long.MAX_VALUE, Long.MAX_VALUE))
-        assertEquals(100, OperationsCenter.ratioPercent(Long.MAX_VALUE, Long.MAX_VALUE))
-        assertEquals(49, OperationsCenter.ratioPercent(Long.MAX_VALUE / 2L, Long.MAX_VALUE))
-        assertNull(OperationsCenter.usedPercent(0L, 0L))
-        assertNull(OperationsCenter.ratioPercent(1L, 0L))
+        assertEquals(100, RouterHealthPolicy.usedPercent(Long.MAX_VALUE, 0L))
+        assertEquals(0, RouterHealthPolicy.usedPercent(Long.MAX_VALUE, Long.MAX_VALUE))
+        assertEquals(100, RouterHealthPolicy.ratioPercent(Long.MAX_VALUE, Long.MAX_VALUE))
+        assertEquals(49, RouterHealthPolicy.ratioPercent(Long.MAX_VALUE / 2L, Long.MAX_VALUE))
+        assertNull(RouterHealthPolicy.usedPercent(0L, 0L))
+        assertNull(RouterHealthPolicy.ratioPercent(1L, 0L))
     }
 }
